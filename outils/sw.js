@@ -4,7 +4,7 @@
 // mise à jour du service worker ne s'est pas propagée (particulièrement lent en PWA
 // installée sur mobile). Le cache ne sert de secours que hors-ligne.
 // Les autres ressources (icônes, manifeste) restent en stale-while-revalidate.
-var CACHE_NAME = 'worldsshop-fiche-v4';
+var CACHE_NAME = 'worldsshop-fiche-v5';
 var PRECACHE_URLS = [
   '/outils/fiche-exploitation-journaliere/',
   '/outils/manifest.webmanifest',
@@ -22,7 +22,8 @@ var CDN_URLS = [
   'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/sjcl/1.0.8/sjcl.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js',
-  'https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js'
+  'https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js',
+  'https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js'
 ];
 
 self.addEventListener('install', function(event){
