@@ -368,10 +368,12 @@
       });
     }
     // notification sur le téléphone de la gérante (ntfy) — sans donnée personnelle
+    var ntfyDone = Promise.resolve();
     if (CFG.ntfy_sujet) {
       var nbArt = Object.keys(cart).reduce(function (n, id) { return n + cart[id]; }, 0);
-      fetch('https://ntfy.sh/', {
+      ntfyDone = fetch('https://ntfy.sh/', {
         method: 'POST',
+        keepalive: true, // l'envoi continue même si l'appli e-mail s'ouvre
         body: JSON.stringify({
           topic: CFG.ntfy_sujet,
           title: '🥞 Nouvelle commande — ' + euro(total()),
@@ -403,7 +405,10 @@
     });
 
     // ouvre directement l'application e-mail avec le message prêt
-    if (mailto) setTimeout(function () { window.location.href = mailto; }, 600);
+    // on laisse partir la notification avant d'ouvrir l'appli e-mail (1,5 s maximum)
+    if (mailto) Promise.race([ntfyDone, new Promise(function (r) { setTimeout(r, 1500); })]).then(function () {
+      setTimeout(function () { window.location.href = mailto; }, 300);
+    });
 
     try { localStorage.setItem('creperie-derniere-commande', JSON.stringify({ no: state.orderNo, texte: text })); } catch (e) {}
     if (ACC) {
