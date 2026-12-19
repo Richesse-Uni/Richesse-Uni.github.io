@@ -1,29 +1,19 @@
 ---
-layout: creperie
-title: Crédits photos
-titre_onglet: "Crédits photos — So'Crêpes"
-description: "Auteurs et licences des photos d'illustration du menu So'Crêpes."
+layout: null
 permalink: /creperie/credits/
-simple: true
+sitemap: false
 ---
-{%- assign cr = site.data.creperie -%}
-<section class="cr-credits">
-  <p><a href="{{ '/creperie/#carte' | relative_url }}">← Retour au menu</a></p>
-  <h1>Crédits photos</h1>
-  <p>Les photos marquées « Photo d'illustration » sur le menu ne montrent pas nos propres crêpes : ce sont des photos libres de droits, publiées sur <a href="https://commons.wikimedia.org/" rel="noopener" target="_blank">Wikimedia Commons</a>, que nous remercions. Les autres photos sont les nôtres.</p>
-  <p>Chaque photo est utilisée selon sa licence, indiquée ci-dessous (cliquer sur le titre pour voir l'original, l'auteur et la licence complète). Les photos ont été réduites et recadrées pour le site.</p>
-  <table>
-    <thead><tr><th></th><th>Sur le menu</th><th>Photo originale</th><th>Auteur</th><th>Licence</th></tr></thead>
-    <tbody>
-      {% for ph in site.data.socrepes_photos %}
-      <tr>
-        <td><img src="{{ '/assets/imgs/socrepes/' | append: ph.fichier | relative_url }}" alt="" loading="lazy"></td>
-        <td>{{ ph.crepe }}</td>
-        <td><a href="{{ ph.source }}" rel="noopener" target="_blank">{{ ph.titre }}</a></td>
-        <td>{{ ph.auteur }}</td>
-        <td>{% if ph.licence_url != "" %}<a href="{{ ph.licence_url }}" rel="noopener license" target="_blank">{{ ph.licence }}</a>{% else %}{{ ph.licence }}{% endif %}</td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</section>
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="robots" content="noindex">
+  <title>So'Crêpes a déménagé</title>
+  <link rel="canonical" href="https://socrepes.github.io/credits/">
+  <meta http-equiv="refresh" content="0; url=https://socrepes.github.io/credits/">
+  <script>location.replace('https://socrepes.github.io/credits/' + location.search + location.hash);</script>
+</head>
+<body style="font-family:sans-serif;text-align:center;padding:40px">
+  <p>So'Crêpes a une nouvelle adresse : <a href="https://socrepes.github.io/credits/">socrepes.github.io</a></p>
+</body>
+</html>
