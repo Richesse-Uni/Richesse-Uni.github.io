@@ -1,0 +1,27 @@
+---
+layout: null
+permalink: /creperie/manifest.webmanifest
+---
+{%- assign cr = site.data.creperie -%}
+{
+  "name": {{ cr.nom | append: " — Commande de crêpes" | jsonify }},
+  "short_name": {{ cr.nom | jsonify }},
+  "description": {{ cr.slogan | jsonify }},
+  "lang": "fr",
+  "id": "{{ '/creperie/' | relative_url }}",
+  "start_url": "{{ '/creperie/' | relative_url }}?source=app",
+  "scope": "{{ '/creperie/' | relative_url }}",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fdf6f1",
+  "theme_color": "#4a1532",
+  "categories": ["food", "shopping"],
+  "icons": [
+    { "src": "{{ '/assets/imgs/socrepes/icon-192.png' | relative_url }}", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "{{ '/assets/imgs/socrepes/icon-512.png' | relative_url }}", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "{{ '/assets/imgs/socrepes/icon-maskable-512.png' | relative_url }}", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "La carte", "url": "{{ '/creperie/#carte' | relative_url }}", "icons": [{ "src": "{{ '/assets/imgs/socrepes/icon-192.png' | relative_url }}", "sizes": "192x192" }] }
+  ]
+}
