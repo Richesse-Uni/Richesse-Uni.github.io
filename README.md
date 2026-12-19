@@ -87,6 +87,14 @@ service cloud.firestore {
 
 Fichiers : layout [`_layouts/creperie.html`](_layouts/creperie.html) (en-tête, menu latéral), styles [`assets/css/creperie.css`](assets/css/creperie.css), scripts [`assets/js/creperie.js`](assets/js/creperie.js) (carte, panier, commande, paiement), [`assets/js/creperie-compte.js`](assets/js/creperie-compte.js) (menu, comptes, fidélité, paramètres) et [`assets/js/creperie-admin.js`](assets/js/creperie-admin.js) (Espace gestion, page [`creperie/admin/`](creperie/admin/index.html)).
 
+### À reprendre plus tard : notifications automatiques des commandes
+
+Décision du 19/12/2026 : on reste pour l'instant sur **WhatsApp** (à la validation, WhatsApp s'ouvre chez le client avec la commande déjà rédigée) et sur l'**Espace gestion** (`/creperie/admin/`, qui sonne à chaque commande tant que l'onglet est ouvert). **Quand on reparle de notifications, rappeler la solution ci-dessous.**
+
+- **Pourquoi ntfy ne marche pas depuis le site** : ntfy.sh refuse tout envoi venant d'une page web (requête avec en-tête `Origin` → `403 {"error":"blocked"}`), alors qu'un envoi depuis un serveur passe. L'appel ntfy du site (`assets/js/creperie.js`) échoue donc sans bruit ; l'appli ntfy (sujet `socrepes-no67uchta2wvk9`) reste installée sur le téléphone.
+- **Solution prévue** : une **Cloud Function Firebase** déclenchée à chaque nouveau document `commandes/{no}` qui envoie la notification ntfy depuis le serveur (aucune limite d'envoi côté ntfy à ce volume, rien à faire côté client).
+- **Prérequis côté gérante** : passer le projet `so-crepes` au forfait **Blaze** (paiement à l'usage, carte bancaire à enregistrer ; 2 millions d'exécutions de fonctions gratuites par mois, donc 0 € attendu pour une crêperie — vérifier la page des prix Firebase), et créer une **alerte de budget** dans Google Cloud (Facturation → Budgets et alertes) par précaution. Ensuite, déploiement guidé pas à pas depuis son compte.
+
 ## Développement local
 
 ```
