@@ -11,8 +11,8 @@ adresse: ""            # ex. "12 rue des Crêpes, 80000 Amiens"
 # Les commandes se font à l'avance : le client choisit une date et un créneau.
 # Le récapitulatif est aussi envoyé par WhatsApp et/ou e-mail.
 # WhatsApp : numéro au format international, chiffres uniquement (ex. "33612345678").
-whatsapp: ""
-email: ""
+whatsapp: "33745389057"  # 07 45 38 90 57 au format international (sans + ni espaces)
+email: "so.crepes4@gmail.com"  # ← ton adresse : à la validation, un e-mail déjà rempli s'ouvre chez le client
 telephone: ""
 devise: "€"
 minimum_livraison: 15      # montant minimum pour la livraison (0 = pas de minimum)
@@ -29,10 +29,24 @@ creneaux: ["11h30 – 12h30", "12h30 – 13h30", "16h00 – 17h00", "17h00 – 1
 # 2. Colle ici son « Client ID » (live). Tant que c'est vide, le site est en mode démo :
 #    le bouton de paiement en ligne est remplacé par « payer au retrait ».
 paypal_client_id: ""
-# Réception automatique des commandes par e-mail (facultatif mais conseillé) :
-# crée un formulaire gratuit sur formspree.io et colle ici son identifiant (ex. "xyzabcd").
-# Sinon, le client envoie lui-même son récapitulatif par WhatsApp ou e-mail.
+# Alerte e-mail à CHAQUE commande (conseillé) : formulaire gratuit Formspree (50 envois/mois).
+# 1. formspree.io → « Get started » → s'inscrire avec l'adresse qui doit recevoir les commandes
+# 2. « + New Form » → nom « Commandes So'Crêpes » → Create
+# 3. L'adresse du formulaire ressemble à https://formspree.io/f/xabcdefg : colle ici la fin (« xabcdefg »)
+# 4. À la 1re commande, Formspree envoie un e-mail de confirmation : clique sur le lien pour activer.
 formspree_id: ""
+
+# Notification sur ton téléphone à CHAQUE commande (gratuit, sans compte) : application ntfy.
+# 1. Installe « ntfy » (Play Store / App Store)
+# 2. Appuie sur « + » et abonne-toi au sujet ci-dessous (serveur par défaut ntfy.sh)
+# 3. Laisse les notifications de l'appli autorisées. C'est tout !
+# Le sujet est visible dans le code du site : la notification ne contient donc ni nom ni téléphone,
+# seulement le montant, le jour et le créneau. Le détail est dans l'Espace gestion.
+# Laisser vide ("") pour désactiver.
+ntfy_sujet: "socrepes-no67uchta2wvk9"
+# Recevoir AUSSI chaque commande par e-mail via ntfy (gratuit, sans Formspree) : mets ton adresse.
+# (Elle sera visible dans le code du site : préfère une adresse dédiée à So'Crêpes.)
+ntfy_email: ""
 paiement_au_retrait: true        # autoriser aussi le paiement sur place (espèces, CB, Lydia)
 paiement_infos: "Paiement en ligne sécurisé par PayPal (carte bancaire acceptée, sans compte PayPal), ou sur place au retrait."
 
@@ -52,6 +66,14 @@ firebase:
   storageBucket: "so-crepes.firebasestorage.app"
   messagingSenderId: "62208671858"
   appId: "1:62208671858:web:97fdd5b266d0fd3264c2eb"
+
+# --- Fidélité et suivi des clients ---------------------------------------------
+# Le client voit sa progression dans le menu ; la gérante la voit dans l'Espace gestion
+# (/creperie/admin/). La récompense est à offrir au retrait (le site ne l'applique pas tout seul).
+fidelite:
+  commandes_pour_cadeau: 5          # 1 récompense toutes les N commandes (0 = pas de programme)
+  cadeau: "1 crêpe classique offerte"
+  client_regulier: 3                # badge « Habitué » à partir de N commandes
 
 horaires:
   - jours: Lundi

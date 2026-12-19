@@ -10,6 +10,7 @@
   var load = function (k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
   var store = function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 
+  var ADMIN_URL = (($('#cr-firebase') || {}).dataset || {}).admin || '/creperie/admin/';
   var FB = {};
   try { FB = JSON.parse($('#cr-firebase').textContent) || {}; } catch (e) {}
   var ONLINE = !!(FB && FB.apiKey && FB.projectId);
@@ -27,6 +28,12 @@
 
   // ---- État du compte -----------------------------------------------------
   var user = null;          // utilisateur Firebase connecté
+  var isAdmin = false;      // gérante (document admins/{uid} dans Firestore)
+  var ready = !ONLINE;      // vrai dès que l'état de connexion est connu
+  var fidCount = null;      // nombre de commandes du client (fidélité)
+  var pending = [];         // commandes à envoyer dès que Firebase est prêt
+  var FID = {};
+  try { FID = JSON.parse(($('#cr-fidelite') || {}).textContent || '{}') || {}; } catch (e) {}
   var profil = ONLINE ? {} : load(K_PROFIL, {});
   var listeners = [];
   function emit() { listeners.forEach(function (fn) { try { fn(api.profile()); } catch (e) {} }); renderAccount(); }
@@ -39,14 +46,21 @@
     onChange: function (fn) { listeners.push(fn); },
     saveOrder: function (o) {
       o.cree_le = new Date().toISOString();
-      if (ONLINE) {
-        if (!user) return;
-        db.collection('users').doc(user.uid).collection('commandes').doc(o.no).set(o).catch(function () {});
-      } else {
+      o.statut = 'nouvelle';
+      if (!ONLINE) {
         var l = load(K_CMD, []); l.unshift(o); store(K_CMD, l.slice(0, 30));
+        fidCount = l.length; renderAccount();
+        return Promise.resolve();
       }
+      if (!db) { pending.push(o); return Promise.resolve(); }
+      return sendOrder(o);
     },
-    open: function (view) { openSide(view); }
+    open: function (view) { openSide(view); },
+    ready: function () { return ready; },
+    admin: function () { return isAdmin; },
+    user: function () { return user; },
+    db: function () { return db; },
+    fidelite: function () { return FID; }
   };
   window.SoCompte = api;
 
@@ -122,13 +136,15 @@
               '<button type="button" data-goto="profil"><span aria-hidden="true">👤</span> Mon profil <small>sur cet appareil</small></button>' +
               '<button type="button" data-goto="commandes"><span aria-hidden="true">📦</span> Mes commandes</button>';
     }
+    if (isAdmin) items = '<a href="' + ADMIN_URL + '" class="cr-side__admin"><span aria-hidden="true">📊</span> Espace gestion</a>' + items;
     $('[data-account-items]').innerHTML = items;
     $('[data-usercard]').innerHTML = logged
-      ? '<span class="cr-usercard__av">' + esc((p || '?').charAt(0).toUpperCase()) + '</span><div><strong>Bonjour ' + esc(p || '') + ' 👋</strong><small>' + esc(api.profile().email || 'Ça fait plaisir de te revoir !') + '</small></div>'
+      ? '<span class="cr-usercard__av">' + esc((p || '🥞').charAt(0).toUpperCase()) + '</span><div><strong>Bonjour' + (p ? ' ' + esc(p) : '') + ' 👋</strong><small>' + esc(api.profile().email || 'Ça fait plaisir de te revoir !') + '</small></div>'
       : '<span class="cr-usercard__av">🥞</span><div><strong>Bienvenue chez So\'Crêpes</strong><small>Connecte-toi pour commander plus vite.</small></div>';
+    $$('[data-fid]').forEach(function (b) { b.innerHTML = logged ? fidHTML() : ''; });
     $('[data-avatar]').textContent = logged && p ? p.charAt(0).toUpperCase() : '👤';
     $('[data-avatar]').classList.toggle('is-user', logged && !!p);
-    $('[data-account-label]').textContent = logged && p ? p : (ONLINE ? 'Se connecter' : 'Mon compte');
+    $('[data-account-label]').textContent = logged && p ? p : (logged || !ONLINE ? 'Mon compte' : 'Se connecter');
   }
 
   // ---- Formulaires --------------------------------------------------------
@@ -213,6 +229,36 @@
     location.reload();
   }
 
+  // Enregistre la commande : dans « commandes » (vue par la gérante) et, si le client
+  // est connecté, aussi dans son historique users/{uid}/commandes.
+  function sendOrder(o) {
+    if (user) o.uid = user.uid;
+    var jobs = [db.collection('commandes').doc(o.no).set(o)];
+    if (user) jobs.push(db.collection('users').doc(user.uid).collection('commandes').doc(o.no).set(o));
+    return Promise.all(jobs).then(function () {
+      if (user) { fidCount = (fidCount || 0) + 1; renderAccount(); }
+      return true;
+    }).catch(function () { return false; });
+  }
+  function loadFid() {
+    if (!user || !db) { fidCount = null; return Promise.resolve(); }
+    return db.collection('users').doc(user.uid).collection('commandes').get()
+      .then(function (snap) { fidCount = snap.size; }).catch(function () { fidCount = null; });
+  }
+  function checkAdmin() {
+    if (!user || !db) { isAdmin = false; return Promise.resolve(); }
+    return db.collection('admins').doc(user.uid).get()
+      .then(function (d) { isAdmin = d.exists; }).catch(function () { isAdmin = false; });
+  }
+  function fidHTML() {
+    var n = Number(FID.commandes_pour_cadeau || 0);
+    if (!n || fidCount == null) return '';
+    var r = fidCount % n, left = n - r, pct = Math.round(r / n * 100);
+    var msg = fidCount > 0 && r === 0 ? '🎁 Récompense débloquée : ' + esc(FID.cadeau) + ' ! Montre-le au retrait.' : 'Encore ' + left + ' commande' + (left > 1 ? 's' : '') + ' avant : ' + esc(FID.cadeau);
+    return '<div class="cr-fid"><div class="cr-fid__top"><strong>⭐ Fidélité</strong><span>' + (fidCount > 0 && r === 0 ? n : r) + '/' + n + '</span></div>' +
+      '<div class="cr-fid__bar"><i style="width:' + (fidCount > 0 && r === 0 ? 100 : pct) + '%"></i></div><small>' + msg + '</small></div>';
+  }
+
   // ---- Firebase -----------------------------------------------------------
   var auth = null, db = null;
   var MSG = {
@@ -239,15 +285,24 @@
         firebase.initializeApp(FB);
         auth = firebase.auth(); db = firebase.firestore();
         auth.languageCode = 'fr';
+        var first = true;
         auth.onAuthStateChanged(function (u) {
-          user = u; profil = {};
-          if (!u) return emit();
+          user = u; profil = {}; isAdmin = false; fidCount = null;
+          var done = function () {
+            ready = true;
+            if (first) { first = false; pending.splice(0).forEach(sendOrder); }
+            emit();
+          };
+          if (!u) return done();
           db.collection('users').doc(u.uid).get().then(function (d) {
             profil = Object.assign({ email: u.email, nom: u.displayName || '' }, d.exists ? d.data() : {});
-          }).catch(function () { profil = { email: u.email, nom: u.displayName || '' }; }).then(emit);
+            if (!d.exists || d.data().email !== u.email) db.collection('users').doc(u.uid).set({ email: u.email }, { merge: true }).catch(function () {});
+          }).catch(function () { profil = { email: u.email, nom: u.displayName || '' }; })
+            .then(function () { return Promise.all([checkAdmin(), loadFid()]); })
+            .then(done);
         });
       })
-      .catch(function () { ONLINE = false; api.online = false; profil = load(K_PROFIL, {}); applyMode(); emit(); });
+      .catch(function () { ONLINE = false; api.online = false; ready = true; profil = load(K_PROFIL, {}); applyMode(); emit(); });
   }
 
   function afterAuth(msg) { toast(msg); show('menu'); }
@@ -267,7 +322,7 @@
     auth.createUserWithEmailAndPassword(val(f, 'email'), f.elements.password.value)
       .then(function (cred) {
         cred.user.updateProfile({ displayName: p.nom }).catch(function () {});
-        return db.collection('users').doc(cred.user.uid).set(Object.assign({ cree_le: new Date().toISOString() }, p), { merge: true })
+        return db.collection('users').doc(cred.user.uid).set(Object.assign({ cree_le: new Date().toISOString(), email: cred.user.email }, p), { merge: true })
           .then(function () { profil = Object.assign({ email: cred.user.email }, p); emit(); });
       })
       .then(function () { f.reset(); afterAuth('Compte créé ✓ Bienvenue chez So\'Crêpes !'); })

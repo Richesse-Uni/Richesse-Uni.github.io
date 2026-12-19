@@ -274,7 +274,7 @@
 
   function newOrderNo() {
     var d = new Date();
-    return 'CR-' + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
+    return 'CR-' + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-' + Math.random().toString(36).slice(2, 8).toUpperCase();
   }
 
   function submit() {
@@ -344,22 +344,57 @@
     msg += 'On t\'attend ' + longDate(state.date) + ' (' + slot() + ').';
 
     // envoi automatique (Formspree) si configuré
-    var auto = false;
+    var auto = !!(ACC && ACC.online);
     if (CFG.formspree_id) {
       auto = true;
       fetch('https://formspree.io/f/' + encodeURIComponent(CFG.formspree_id), {
         method: 'POST', headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ _subject: 'Nouvelle commande ' + state.orderNo, email: field('email') || undefined, commande: text })
+        body: JSON.stringify({
+          _subject: '🥞 Nouvelle commande ' + state.orderNo + ' — ' + field('nom') + ' — ' + longDate(state.date) + ' ' + slot() + ' — ' + euro(total()),
+          email: field('email') || undefined,
+          numero: state.orderNo,
+          client: field('nom'),
+          telephone: field('tel'),
+          jour: longDate(state.date) + ', ' + slot(),
+          mode: mode() === 'livraison' ? 'Livraison : ' + field('adresse') : 'À emporter',
+          articles: Object.keys(cart).map(function (id) { return cart[id] + ' × ' + ITEMS[id].nom; }).join(' / '),
+          total: euro(total()),
+          paiement: state.paid ? 'Payé en ligne (PayPal ' + state.paid + ') — vérifier le montant' : 'À payer au retrait',
+          note: field('note') || '—',
+          commande: text
+        })
       }).then(function (r) { if (!r.ok) throw 0; }).catch(function () {
         $('[data-done-msg]').textContent += ' ⚠️ L\'envoi automatique a échoué : envoie-nous ton récapitulatif avec un des boutons ci-dessous.';
       });
     }
-    msg += auto ? ' Ta commande nous a été transmise.' : ' Pour la confirmer, envoie-nous ton récapitulatif :';
+    // notification sur le téléphone de la gérante (ntfy) — sans donnée personnelle
+    if (CFG.ntfy_sujet) {
+      var nbArt = Object.keys(cart).reduce(function (n, id) { return n + cart[id]; }, 0);
+      fetch('https://ntfy.sh/', {
+        method: 'POST',
+        body: JSON.stringify({
+          topic: CFG.ntfy_sujet,
+          title: '🥞 Nouvelle commande — ' + euro(total()),
+          message: longDate(state.date) + ', ' + slot() + ' · ' + nbArt + ' article' + (nbArt > 1 ? 's' : '') + ' · ' +
+            (mode() === 'livraison' ? 'livraison' : 'à emporter') + ' · ' + (state.paid ? 'payée en ligne' : 'à payer au retrait') + '\nN° ' + state.orderNo,
+          tags: ['pancakes'],
+          priority: 4,
+          click: location.origin + (CFG.admin_url || '/creperie/admin/'),
+          email: CFG.ntfy_email || undefined
+        })
+      }).catch(function () {});
+    }
+
+    // E-mail déjà rédigé : le client n'a plus qu'à appuyer sur « Envoyer »
+    var mailto = CFG.email ? 'mailto:' + CFG.email + '?subject=' + encodeURIComponent('Commande ' + state.orderNo + ' — ' + field('nom') + ' — ' + longDate(state.date) + ' ' + slot()) +
+      '&body=' + encodeURIComponent('Bonjour So\'Crêpes,\n\nVoici ma commande :\n\n' + text + '\n\nMerci !') : '';
+    if (mailto) msg += ' Dernière étape : envoie-nous ta commande par e-mail. Le message est déjà rédigé, tu n\'as qu\'à appuyer sur « Envoyer ».';
+    else msg += auto ? ' Ta commande nous a été transmise.' : ' Pour la confirmer, envoie-nous ton récapitulatif :';
     $('[data-done-msg]').textContent = msg;
 
     var acts = '';
     if (CFG.whatsapp) acts += '<a class="cr-btn cr-btn--wa" target="_blank" rel="noopener" href="https://wa.me/' + CFG.whatsapp + '?text=' + encodeURIComponent(text) + '">WhatsApp</a>';
-    if (CFG.email) acts += '<a class="cr-btn cr-btn--ghost" href="mailto:' + CFG.email + '?subject=' + encodeURIComponent('Commande ' + state.orderNo) + '&body=' + encodeURIComponent(text) + '">E-mail</a>';
+    if (mailto) acts = '<a class="cr-btn cr-btn--primary cr-btn--block" data-mailto href="' + mailto + '">📧 Envoyer ma commande par e-mail</a>' + acts;
     acts += '<button type="button" class="cr-btn cr-btn--ghost" data-copy>Copier le récap</button>';
     $('[data-send-actions]').innerHTML = acts;
     var cp = $('[data-copy]');
@@ -367,12 +402,20 @@
       (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast('Récapitulatif copié 📋'); }, function () { toast('Copie impossible : sélectionne le texte.'); });
     });
 
+    // ouvre directement l'application e-mail avec le message prêt
+    if (mailto) setTimeout(function () { window.location.href = mailto; }, 600);
+
     try { localStorage.setItem('creperie-derniere-commande', JSON.stringify({ no: state.orderNo, texte: text })); } catch (e) {}
     if (ACC) {
-      ACC.saveOrder({
+      var sent = ACC.saveOrder({
         no: state.orderNo, jour: longDate(state.date), date: state.date, creneau: slot(), mode: mode(),
         articles: Object.keys(cart).map(function (id) { return cart[id] + ' × ' + ITEMS[id].nom; }),
-        total: euro(total()), paye: !!state.paid, ref_paiement: state.paid || '', texte: text
+        total: euro(total()), total_centimes: total(), paye: !!state.paid, ref_paiement: state.paid || '', texte: text,
+        client_nom: field('nom'), client_tel: field('tel'), client_email: field('email'),
+        adresse: mode() === 'livraison' ? field('adresse') : '', note: field('note')
+      });
+      if (ACC.online && sent && sent.then) sent.then(function (ok) {
+        if (ok === false) $('[data-done-msg]').textContent += ' ⚠️ L\'envoi automatique a échoué : envoie-nous ton récapitulatif avec un des boutons ci-dessous.';
       });
     }
     cart = {}; save();

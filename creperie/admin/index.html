@@ -1,0 +1,89 @@
+---
+layout: creperie
+title: Espace gestion
+titre_onglet: "Espace gestion — So'Crêpes"
+description: "Espace réservé à la gérante de So'Crêpes : commandes et suivi des clients."
+permalink: /creperie/admin/
+admin: true
+---
+{%- assign cr = site.data.creperie -%}
+<section class="ad" data-admin-root>
+  <div class="cr-wrap">
+    <header class="ad-head">
+      <div>
+        <span class="cr-eyebrow">Réservé à la gérante</span>
+        <h1 class="cr-h2">Espace gestion</h1>
+      </div>
+      <div class="ad-head__actions" data-when="ok" hidden>
+        <button type="button" class="cr-btn cr-btn--ghost cr-btn--sm ad-alerts" data-alerts>🔕 Activer les alertes</button>
+        <button type="button" class="cr-btn cr-btn--ghost cr-btn--sm" data-refresh>↻ Actualiser</button>
+        <button type="button" class="cr-btn cr-btn--ghost cr-btn--sm" data-export>⬇︎ Exporter les clients (CSV)</button>
+      </div>
+    </header>
+
+    <!-- États d'accès -->
+    <div class="ad-msg" data-when="loading"><p>⏳ Chargement…</p></div>
+    <div class="ad-msg" data-when="offline" hidden>
+      <p>⚠️ La base en ligne (Firebase) n'est pas joignable. Vérifie ta connexion internet, puis recharge la page.</p>
+    </div>
+    <div class="ad-msg" data-when="login" hidden>
+      <p>Connecte-toi avec ton compte So'Crêpes pour accéder à l'espace gestion.</p>
+      <button type="button" class="cr-btn cr-btn--primary" data-side-open="connexion">Se connecter</button>
+    </div>
+    <div class="ad-msg" data-when="notadmin" hidden>
+      <p><strong>Ce compte n'a pas encore accès à l'espace gestion.</strong> Pour l'activer (une seule fois) :</p>
+      <ol>
+        <li>Ouvre la console Firebase → <strong>Firestore Database</strong> → onglet <strong>Données</strong>.</li>
+        <li>Clique sur <strong>« + Commencer une collection »</strong> et nomme-la <code>admins</code>.</li>
+        <li>Comme <strong>ID du document</strong>, colle ton identifiant ci-dessous, ajoute un champ <code>nom</code> (texte) avec ton prénom, puis <strong>Enregistrer</strong>.</li>
+        <li>Reviens ici et recharge la page.</li>
+      </ol>
+      <p class="ad-uid">Ton identifiant : <code data-uid></code> <button type="button" class="cr-btn cr-btn--ghost cr-btn--sm" data-copy-uid>Copier</button></p>
+    </div>
+    <div class="ad-msg ad-msg--err" data-when="error" hidden><p data-error-text></p></div>
+
+    <!-- Tableau de bord -->
+    <div data-when="ok" hidden>
+      <p class="ad-live"><span class="ad-live__dot" aria-hidden="true"></span> En direct : les nouvelles commandes s'affichent toutes seules.{% if cr.formspree_id == "" %} <strong>Alerte e-mail pas encore activée</strong> (voir <code>formspree_id</code> dans les réglages).{% else %} Tu reçois aussi chaque commande par e-mail.{% endif %}{% if cr.ntfy_sujet != "" %} 📱 Notification téléphone : appli <strong>ntfy</strong>, sujet <code>{{ cr.ntfy_sujet }}</code>{% if cr.ntfy_email != "" %}, copie par e-mail à {{ cr.ntfy_email }}{% endif %}.{% endif %}</p>
+      <div class="ad-kpis" data-kpis></div>
+
+      <div class="ad-tabs" role="tablist">
+        <button type="button" role="tab" class="cr-tab is-active" data-tab="commandes" aria-selected="true">📦 Commandes</button>
+        <button type="button" role="tab" class="cr-tab" data-tab="clients" aria-selected="false">👥 Clients</button>
+      </div>
+
+      <div data-panel="commandes">
+        <div class="ad-tools">
+          <div class="cr-filters" role="group" aria-label="Filtrer les commandes">
+            <button type="button" class="cr-chip is-active" data-ofilter="avenir">À venir</button>
+            <button type="button" class="cr-chip" data-ofilter="jour">Aujourd'hui</button>
+            <button type="button" class="cr-chip" data-ofilter="nouvelle">Nouvelles</button>
+            <button type="button" class="cr-chip" data-ofilter="toutes">Toutes</button>
+          </div>
+          <label class="cr-search"><span aria-hidden="true">🔎</span><input type="search" placeholder="Nom, téléphone, n° de commande…" data-osearch aria-label="Chercher une commande"></label>
+        </div>
+        <div class="ad-orders" data-orders-list></div>
+      </div>
+
+      <div data-panel="clients" hidden>
+        <div class="ad-tools">
+          <div class="cr-filters" role="group" aria-label="Filtrer les clients">
+            <button type="button" class="cr-chip is-active" data-cfilter="tous">Tous</button>
+            <button type="button" class="cr-chip" data-cfilter="habitues">⭐ Habitués</button>
+            <button type="button" class="cr-chip" data-cfilter="cadeau">🎁 Récompense à offrir</button>
+            <button type="button" class="cr-chip" data-cfilter="nouveaux">🌱 Nouveaux</button>
+          </div>
+          <label class="cr-search"><span aria-hidden="true">🔎</span><input type="search" placeholder="Nom, téléphone, e-mail…" data-csearch aria-label="Chercher un client"></label>
+        </div>
+        <div class="ad-tablewrap">
+          <table class="ad-table">
+            <thead><tr><th>Client</th><th>Contact</th><th class="num">Commandes</th><th class="num">Total dépensé</th><th>Dernière commande</th><th>Statut</th></tr></thead>
+            <tbody data-clients-body></tbody>
+          </table>
+        </div>
+        <p class="cr-hint-soft">Un client est reconnu par son compte s'il en a un, sinon par son numéro de téléphone. ⭐ Habitué : {{ cr.fidelite.client_regulier }} commandes ou plus. 🎁 Récompense ({{ cr.fidelite.cadeau }}) toutes les {{ cr.fidelite.commandes_pour_cadeau }} commandes.</p>
+      </div>
+    </div>
+  </div>
+</section>
+<div class="cr-toast" data-toast role="status" aria-live="polite"></div>
