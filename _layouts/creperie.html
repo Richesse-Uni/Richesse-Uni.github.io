@@ -36,7 +36,7 @@
           <span class="cr-avatar" data-avatar aria-hidden="true">👤</span>
           <span class="cr-account-btn__label" data-account-label>Se connecter</span>
         </button>
-        {% unless page.admin %}<button class="cr-cart-btn" type="button" data-open-cart aria-label="Ouvrir le panier">
+        {% unless page.admin or page.simple %}<button class="cr-cart-btn" type="button" data-open-cart aria-label="Ouvrir le panier">
           <span aria-hidden="true">🛒</span>
           <span class="cr-cart-btn__label">Panier</span>
           <span class="cr-badge" data-cart-count>0</span>
@@ -64,7 +64,7 @@
           <a href="{{ '/creperie/#carte' | relative_url }}" data-side-link><span aria-hidden="true">🥞</span> La carte</a>
           <a href="{{ '/creperie/#box' | relative_url }}" data-side-link><span aria-hidden="true">🎁</span> La box So'Crêpes</a>
           <a href="{{ '/creperie/#comment' | relative_url }}" data-side-link><span aria-hidden="true">📝</span> Comment ça marche</a>
-          {% unless page.admin %}<button type="button" data-open-cart><span aria-hidden="true">🛒</span> Mon panier <b class="cr-side__count" data-cart-count>0</b></button>{% endunless %}
+          {% unless page.admin or page.simple %}<button type="button" data-open-cart><span aria-hidden="true">🛒</span> Mon panier <b class="cr-side__count" data-cart-count>0</b></button>{% endunless %}
         </nav>
         <p class="cr-side__label">Mon compte</p>
         <div class="cr-side__nav" data-account-items></div>
@@ -172,12 +172,12 @@
         {% for r in cr.reseaux %}{% if r[1] != "" %}<li><a href="{{ r[1] }}" rel="noopener" target="_blank">{{ r[0] | capitalize }}</a></li>{% endif %}{% endfor %}
       </ul>
     </div>
-    <p class="cr-wrap cr-footer__copy">© {{ site.time | date: "%Y" }} {{ cr.nom }} — Fait maison, avec amour ♥</p>
+    <p class="cr-wrap cr-footer__copy">© {{ site.time | date: "%Y" }} {{ cr.nom }} — Fait maison, avec amour ♥ · <a href="{{ '/creperie/credits/' | relative_url }}">Crédits photos</a></p>
   </footer>
 
   <script id="cr-firebase" type="application/json" data-admin="{{ '/creperie/admin/' | relative_url }}">{{ cr.firebase | jsonify }}</script>
   <script id="cr-fidelite" type="application/json">{{ cr.fidelite | jsonify }}</script>
   <script src="{{ '/assets/js/creperie-compte.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>
-  {% if page.admin %}<script src="{{ '/assets/js/creperie-admin.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>{% else %}<script src="{{ '/assets/js/creperie.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>{% endif %}
+  {% if page.admin %}<script src="{{ '/assets/js/creperie-admin.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>{% elsif page.simple %}{% else %}<script src="{{ '/assets/js/creperie.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>{% endif %}
 </body>
 </html>

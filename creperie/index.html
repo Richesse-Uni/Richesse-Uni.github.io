@@ -110,7 +110,7 @@ permalink: /creperie/
         {% for p in c.crepes %}
         {%- capture tags_txt -%}{% for t in p.tags %}{{ t }} {% endfor %}{%- endcapture -%}
         <article class="cr-card" data-item="{{ p.id }}" data-tags="{{ tags_txt | strip }}" data-text="{{ p.nom | downcase }} {{ p.description | downcase }} {{ c.nom | downcase }}">
-          {% if p.photo %}<div class="cr-card__art cr-card__art--photo"><img src="{{ '/assets/imgs/socrepes/' | append: p.photo | relative_url }}" alt="{{ p.nom }}" loading="lazy"></div>{% else %}<div class="cr-card__art cr-art--{{ c.id }}" aria-hidden="true"><span>{{ p.emoji }}</span></div>{% endif %}
+          {% if p.photo %}<div class="cr-card__art cr-card__art--photo"><img src="{{ '/assets/imgs/socrepes/' | append: p.photo | relative_url }}" alt="{{ p.nom }}" loading="lazy">{% if p.photo contains 'illus/' %}<small class="cr-card__illus">Photo d'illustration</small>{% endif %}</div>{% else %}<div class="cr-card__art cr-art--{{ c.id }}" aria-hidden="true"><span>{{ p.emoji }}</span></div>{% endif %}
           <div class="cr-card__body">
             <div class="cr-card__tags">
               {% if p.tags contains "populaire" %}<span class="cr-tag cr-tag--hot">🔥 Populaire</span>{% endif %}
