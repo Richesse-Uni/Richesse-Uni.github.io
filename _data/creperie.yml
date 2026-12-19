@@ -46,10 +46,12 @@ paiement_infos: "Paiement en ligne sécurisé par PayPal (carte bancaire accept�
 # 4. Copier ici les valeurs de la configuration de l'application Web.
 # Tant que apiKey est vide : mode « sur cet appareil » (infos gardées dans le navigateur).
 firebase:
-  apiKey: ""
-  authDomain: ""
-  projectId: ""
-  appId: ""
+  apiKey: "AIzaSyAk0ZKwMGVD3CXzZ8SVm2wjgT86bcAjeAw"
+  authDomain: "so-crepes.firebaseapp.com"
+  projectId: "so-crepes"
+  storageBucket: "so-crepes.firebasestorage.app"
+  messagingSenderId: "62208671858"
+  appId: "1:62208671858:web:97fdd5b266d0fd3264c2eb"
 
 horaires:
   - jours: Lundi
