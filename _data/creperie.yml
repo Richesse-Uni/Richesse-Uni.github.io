@@ -53,6 +53,14 @@ firebase:
   messagingSenderId: "62208671858"
   appId: "1:62208671858:web:97fdd5b266d0fd3264c2eb"
 
+# --- Fidélité et suivi des clients ---------------------------------------------
+# Le client voit sa progression dans le menu ; la gérante la voit dans l'Espace gestion
+# (/creperie/admin/). La récompense est à offrir au retrait (le site ne l'applique pas tout seul).
+fidelite:
+  commandes_pour_cadeau: 5          # 1 récompense toutes les N commandes (0 = pas de programme)
+  cadeau: "1 crêpe classique offerte"
+  client_regulier: 3                # badge « Habitué » à partir de N commandes
+
 horaires:
   - jours: Lundi
     heures: Fermé

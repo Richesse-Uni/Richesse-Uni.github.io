@@ -274,7 +274,7 @@
 
   function newOrderNo() {
     var d = new Date();
-    return 'CR-' + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
+    return 'CR-' + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-' + Math.random().toString(36).slice(2, 8).toUpperCase();
   }
 
   function submit() {
@@ -344,7 +344,7 @@
     msg += 'On t\'attend ' + longDate(state.date) + ' (' + slot() + ').';
 
     // envoi automatique (Formspree) si configuré
-    var auto = false;
+    var auto = !!(ACC && ACC.online);
     if (CFG.formspree_id) {
       auto = true;
       fetch('https://formspree.io/f/' + encodeURIComponent(CFG.formspree_id), {
@@ -369,10 +369,15 @@
 
     try { localStorage.setItem('creperie-derniere-commande', JSON.stringify({ no: state.orderNo, texte: text })); } catch (e) {}
     if (ACC) {
-      ACC.saveOrder({
+      var sent = ACC.saveOrder({
         no: state.orderNo, jour: longDate(state.date), date: state.date, creneau: slot(), mode: mode(),
         articles: Object.keys(cart).map(function (id) { return cart[id] + ' × ' + ITEMS[id].nom; }),
-        total: euro(total()), paye: !!state.paid, ref_paiement: state.paid || '', texte: text
+        total: euro(total()), total_centimes: total(), paye: !!state.paid, ref_paiement: state.paid || '', texte: text,
+        client_nom: field('nom'), client_tel: field('tel'), client_email: field('email'),
+        adresse: mode() === 'livraison' ? field('adresse') : '', note: field('note')
+      });
+      if (ACC.online && sent && sent.then) sent.then(function (ok) {
+        if (ok === false) $('[data-done-msg]').textContent += ' ⚠️ L\'envoi automatique a échoué : envoie-nous ton récapitulatif avec un des boutons ci-dessous.';
       });
     }
     cart = {}; save();
