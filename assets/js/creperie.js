@@ -387,16 +387,21 @@
       }).catch(function () {});
     }
 
-    // E-mail déjà rédigé : le client n'a plus qu'à appuyer sur « Envoyer »
+    // Message déjà rédigé : le client n'a plus qu'à appuyer sur « Envoyer »
+    // WhatsApp en priorité (ouvert automatiquement), e-mail en solution de secours
+    var intro = 'Bonjour So\'Crêpes,\n\nVoici ma commande :\n\n' + text + '\n\nMerci !';
+    var wa = CFG.whatsapp ? 'https://wa.me/' + CFG.whatsapp + '?text=' + encodeURIComponent(intro) : '';
     var mailto = CFG.email ? 'mailto:' + CFG.email + '?subject=' + encodeURIComponent('Commande ' + state.orderNo + ' — ' + field('nom') + ' — ' + longDate(state.date) + ' ' + slot()) +
-      '&body=' + encodeURIComponent('Bonjour So\'Crêpes,\n\nVoici ma commande :\n\n' + text + '\n\nMerci !') : '';
-    if (mailto) msg += ' Dernière étape : envoie-nous ta commande par e-mail. Le message est déjà rédigé, tu n\'as qu\'à appuyer sur « Envoyer ».';
+      '&body=' + encodeURIComponent(intro) : '';
+    var auto1 = wa || mailto;
+    if (wa) msg += ' Dernière étape : envoie-nous ta commande sur WhatsApp. Le message est déjà rédigé, tu n\'as qu\'à appuyer sur « Envoyer ».';
+    else if (mailto) msg += ' Dernière étape : envoie-nous ta commande par e-mail. Le message est déjà rédigé, tu n\'as qu\'à appuyer sur « Envoyer ».';
     else msg += auto ? ' Ta commande nous a été transmise.' : ' Pour la confirmer, envoie-nous ton récapitulatif :';
     $('[data-done-msg]').textContent = msg;
 
     var acts = '';
-    if (CFG.whatsapp) acts += '<a class="cr-btn cr-btn--wa" target="_blank" rel="noopener" href="https://wa.me/' + CFG.whatsapp + '?text=' + encodeURIComponent(text) + '">WhatsApp</a>';
-    if (mailto) acts = '<a class="cr-btn cr-btn--primary cr-btn--block" data-mailto href="' + mailto + '">📧 Envoyer ma commande par e-mail</a>' + acts;
+    if (wa) acts += '<a class="cr-btn cr-btn--wa cr-btn--block" data-wa href="' + wa + '">💬 Envoyer ma commande sur WhatsApp</a>';
+    if (mailto) acts += '<a class="cr-btn ' + (wa ? 'cr-btn--ghost' : 'cr-btn--primary cr-btn--block') + '" data-mailto href="' + mailto + '">📧 ' + (wa ? 'Par e-mail' : 'Envoyer ma commande par e-mail') + '</a>';
     acts += '<button type="button" class="cr-btn cr-btn--ghost" data-copy>Copier le récap</button>';
     $('[data-send-actions]').innerHTML = acts;
     var cp = $('[data-copy]');
@@ -404,10 +409,10 @@
       (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast('Récapitulatif copié 📋'); }, function () { toast('Copie impossible : sélectionne le texte.'); });
     });
 
-    // ouvre directement l'application e-mail avec le message prêt
-    // on laisse partir la notification avant d'ouvrir l'appli e-mail (1,5 s maximum)
-    if (mailto) Promise.race([ntfyDone, new Promise(function (r) { setTimeout(r, 1500); })]).then(function () {
-      setTimeout(function () { window.location.href = mailto; }, 300);
+    // ouvre directement WhatsApp (ou l'e-mail) avec le message prêt,
+    // après avoir laissé partir la notification et l'enregistrement (1,5 s maximum)
+    if (auto1) Promise.race([ntfyDone, new Promise(function (r) { setTimeout(r, 1500); })]).then(function () {
+      setTimeout(function () { window.location.href = auto1; }, 700);
     });
 
     try { localStorage.setItem('creperie-derniere-commande', JSON.stringify({ no: state.orderNo, texte: text })); } catch (e) {}
