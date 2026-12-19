@@ -1,0 +1,62 @@
+{%- assign cr = site.data.creperie -%}
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#3b2314">
+  <title>{% if page.titre_onglet %}{{ page.titre_onglet }}{% else %}{{ page.title }} · {{ cr.nom }}{% endif %}</title>
+  <meta name="description" content="{% if page.description %}{{ page.description }}{% else %}{{ cr.slogan }}{% endif %}">
+  <meta property="og:title" content="{{ cr.nom }} — Commande de crêpes">
+  <meta property="og:description" content="{{ cr.slogan }}">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🥞</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ '/assets/css/creperie.css' | relative_url }}">
+</head>
+<body>
+  <a class="cr-skip" href="#contenu">Aller au contenu</a>
+
+  <header class="cr-header">
+    <div class="cr-wrap cr-header__in">
+      <a class="cr-brand" href="{{ '/creperie/' | relative_url }}">
+        <span class="cr-brand__logo" aria-hidden="true">🥞</span>
+        <span>{{ cr.nom }}</span>
+      </a>
+      <nav class="cr-nav" aria-label="Navigation principale">
+        <a href="#carte">La carte</a>
+        <a href="#comment">Comment ça marche</a>
+        <a href="#infos">Horaires & infos</a>
+      </nav>
+      <button class="cr-cart-btn" type="button" data-open-cart aria-label="Ouvrir le panier">
+        <span aria-hidden="true">🛒</span>
+        <span class="cr-cart-btn__label">Panier</span>
+        <span class="cr-badge" data-cart-count>0</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="contenu">
+    {{ content }}
+  </main>
+
+  <footer class="cr-footer">
+    <div class="cr-wrap cr-footer__in">
+      <div>
+        <p class="cr-footer__brand"><span aria-hidden="true">🥞</span> {{ cr.nom }}</p>
+        <p>{{ cr.slogan }}</p>
+      </div>
+      <ul class="cr-footer__list">
+        {% if cr.adresse != "" %}<li>📍 {{ cr.adresse }}</li>{% else %}<li>📍 {{ cr.ville }}</li>{% endif %}
+        {% if cr.telephone != "" %}<li>📞 <a href="tel:{{ cr.telephone | remove: ' ' }}">{{ cr.telephone }}</a></li>{% endif %}
+        {% if cr.email != "" %}<li>✉️ <a href="mailto:{{ cr.email }}">{{ cr.email }}</a></li>{% endif %}
+        {% for r in cr.reseaux %}{% if r[1] != "" %}<li><a href="{{ r[1] }}" rel="noopener" target="_blank">{{ r[0] | capitalize }}</a></li>{% endif %}{% endfor %}
+      </ul>
+    </div>
+    <p class="cr-wrap cr-footer__copy">© {{ site.time | date: "%Y" }} {{ cr.nom }} — Fait avec amour et beaucoup de beurre.</p>
+  </footer>
+
+  <script src="{{ '/assets/js/creperie.js' | relative_url }}" defer></script>
+</body>
+</html>

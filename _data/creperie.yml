@@ -1,0 +1,378 @@
+# Site de commande de crêpes (/creperie/).
+# Tout se modifie ici : nom, contact, horaires, catégories et crêpes.
+# Un champ laissé vide ("") n'est pas affiché.
+
+nom: "Crêpes d'Or"
+slogan: "Des crêpes et galettes faites minute, à commander en deux clics."
+ville: Amiens
+adresse: ""            # ex. "12 rue des Crêpes, 80000 Amiens"
+
+# --- Commande ----------------------------------------------------------------
+# Les commandes se font à l'avance : le client choisit une date et un créneau.
+# Le récapitulatif est aussi envoyé par WhatsApp et/ou e-mail.
+# WhatsApp : numéro au format international, chiffres uniquement (ex. "33612345678").
+whatsapp: ""
+email: ""
+telephone: ""
+devise: "€"
+minimum_livraison: 15      # montant minimum pour la livraison (0 = pas de minimum)
+frais_livraison: 2.5       # frais de livraison (0 = gratuite)
+# Délai minimum de commande, en jours (ex. 2 = commande au plus tôt pour après-demain).
+# Une crêpe peut demander plus (champ `delai` sur la crêpe, ex. gâteau entier).
+delai_minimum_jours: 2
+delai_maximum_jours: 30          # on ne peut pas commander plus loin que ça
+jours_fermes: [1]                # jours sans retrait : 0 = dimanche, 1 = lundi … 6 = samedi
+creneaux: ["11h30 – 12h30", "12h30 – 13h30", "16h00 – 17h00", "17h00 – 18h00", "18h00 – 19h00", "19h00 – 20h00"]
+
+# --- Paiement en ligne (PayPal : carte bancaire ou compte PayPal) -------------
+# 1. Crée un compte PayPal Business, puis une « app » sur developer.paypal.com
+# 2. Colle ici son « Client ID » (live). Tant que c'est vide, le site est en mode démo :
+#    le bouton de paiement en ligne est remplacé par « payer au retrait ».
+paypal_client_id: ""
+# Réception automatique des commandes par e-mail (facultatif mais conseillé) :
+# crée un formulaire gratuit sur formspree.io et colle ici son identifiant (ex. "xyzabcd").
+# Sinon, le client envoie lui-même son récapitulatif par WhatsApp ou e-mail.
+formspree_id: ""
+paiement_au_retrait: true        # autoriser aussi le paiement sur place (espèces, CB, Lydia)
+paiement_infos: "Paiement en ligne sécurisé par PayPal (carte bancaire acceptée, sans compte PayPal), ou sur place au retrait."
+
+horaires:
+  - jours: Lundi
+    heures: Fermé
+  - jours: Mardi – Vendredi
+    heures: "11h30 – 14h30 · 16h00 – 21h00"
+  - jours: Samedi
+    heures: "11h00 – 22h00"
+  - jours: Dimanche
+    heures: "14h00 – 20h00"
+
+reseaux:
+  instagram: ""
+  tiktok: ""
+  snapchat: ""
+
+# --- Carte -------------------------------------------------------------------
+# Une catégorie = un onglet. Pour chaque crêpe :
+#   id (unique, sans espace), nom, description, prix, emoji,
+#   tags facultatifs : vege, nouveau, populaire, epice
+#   delai facultatif : nombre de jours minimum pour la commander (sinon delai_minimum_jours)
+categories:
+  - id: chocolat
+    nom: Crêpes au chocolat
+    emoji: "🍫"
+    accroche: "Pour les fans de chocolat, du plus simple au plus fondant."
+    crepes:
+      - id: nutella
+        nom: Pâte à tartiner
+        description: "La grande classique, généreusement tartinée de pâte à tartiner noisette."
+        prix: 4.00
+        emoji: "🍫"
+        tags: [vege, populaire]
+      - id: chocolat-maison
+        nom: Chocolat noir maison
+        description: "Sauce chocolat noir 64 % faite maison."
+        prix: 4.20
+        emoji: "🟫"
+        tags: [vege]
+      - id: chocolat-blanc
+        nom: Chocolat blanc & coco
+        description: "Sauce chocolat blanc et noix de coco râpée."
+        prix: 4.50
+        emoji: "🥥"
+        tags: [vege]
+      - id: chocolat-banane
+        nom: Chocolat banane
+        description: "Pâte à tartiner, rondelles de banane et noisettes concassées."
+        prix: 5.50
+        emoji: "🍌"
+        tags: [vege, populaire]
+      - id: chocolat-poire
+        nom: Poire Belle-Hélène
+        description: "Poires fondantes, sauce chocolat chaud et amandes effilées."
+        prix: 5.80
+        emoji: "🍐"
+        tags: [vege]
+      - id: bueno
+        nom: Bueno
+        description: "Pâte à tartiner, morceaux de barre chocolatée et sauce chocolat blanc."
+        prix: 6.50
+        emoji: "🍫"
+        tags: [vege, nouveau]
+      - id: triple-chocolat
+        nom: Triple chocolat
+        description: "Chocolat noir, au lait et blanc, copeaux de chocolat et chantilly."
+        prix: 6.80
+        emoji: "🤎"
+        tags: [vege]
+
+  - id: classiques
+    nom: Crêpes classiques
+    emoji: "🥞"
+    accroche: "Les recettes de toujours, simples et bonnes."
+    crepes:
+      - id: beurre-sucre
+        nom: Beurre sucre
+        description: "Beurre demi-sel et sucre de canne."
+        prix: 3.00
+        emoji: "🧈"
+        tags: [vege]
+      - id: sucre-citron
+        nom: Sucre citron
+        description: "Sucre et un filet de citron pressé minute."
+        prix: 3.20
+        emoji: "🍋"
+        tags: [vege]
+      - id: confiture
+        nom: Confiture
+        description: "Fraise, abricot ou fruits rouges (précise ton choix en note)."
+        prix: 3.80
+        emoji: "🍓"
+        tags: [vege]
+      - id: miel-citron
+        nom: Miel & citron
+        description: "Miel de fleurs et zeste de citron."
+        prix: 4.00
+        emoji: "🍯"
+        tags: [vege]
+      - id: caramel-beurre-sale
+        nom: Caramel beurre salé
+        description: "Caramel maison au beurre salé, comme en Bretagne."
+        prix: 4.50
+        emoji: "🍮"
+        tags: [vege, populaire]
+      - id: creme-marrons
+        nom: Crème de marrons
+        description: "Crème de marrons et chantilly."
+        prix: 4.50
+        emoji: "🌰"
+        tags: [vege]
+
+  - id: fourrees
+    nom: Crêpes fourrées & roulées
+    emoji: "🌯"
+    accroche: "Roulées ou pliées en chausson, avec un cœur fondant à l'intérieur."
+    crepes:
+      - id: fourree-patissiere
+        nom: Fourrée crème pâtissière
+        description: "Crème pâtissière vanille, pliée en chausson et dorée au beurre."
+        prix: 5.50
+        emoji: "🍮"
+        tags: [vege]
+      - id: roulee-nutella-banane
+        nom: Roulée chocolat banane
+        description: "Roulée et coupée en tronçons : pâte à tartiner et banane."
+        prix: 5.80
+        emoji: "🌯"
+        tags: [vege, populaire]
+      - id: fourree-cheesecake
+        nom: Fourrée cheesecake fraise
+        description: "Crème fromage frais vanillée, fraises et biscuit émietté."
+        prix: 6.50
+        emoji: "🍰"
+        tags: [vege, nouveau]
+      - id: fourree-pomme-cannelle
+        nom: Fourrée pomme cannelle
+        description: "Compote de pommes maison à la cannelle, façon chausson."
+        prix: 5.50
+        emoji: "🍏"
+        tags: [vege]
+      - id: fourree-tiramisu
+        nom: Fourrée tiramisu
+        description: "Crème mascarpone, café, biscuits imbibés et cacao."
+        prix: 6.80
+        emoji: "☕"
+        tags: [vege]
+      - id: roulee-orange
+        nom: Roulée crème d'orange
+        description: "Crème légère à l'orange, roulée et nappée de sirop d'agrumes."
+        prix: 5.80
+        emoji: "🍊"
+        tags: [vege]
+
+  - id: fruits
+    nom: Crêpes aux fruits
+    emoji: "🍓"
+    accroche: "Des fruits frais et des coulis maison."
+    crepes:
+      - id: fraise-chantilly
+        nom: Fraise chantilly
+        description: "Fraises fraîches, chantilly maison et coulis de fraise."
+        prix: 6.00
+        emoji: "🍓"
+        tags: [vege, populaire]
+      - id: pomme-caramel
+        nom: Pomme caramel
+        description: "Pommes poêlées, caramel beurre salé et une boule de glace vanille."
+        prix: 6.20
+        emoji: "🍎"
+        tags: [vege]
+      - id: fruits-rouges
+        nom: Fruits rouges
+        description: "Framboises, myrtilles, mûres et coulis de fruits rouges."
+        prix: 6.20
+        emoji: "🫐"
+        tags: [vege]
+      - id: tropicale
+        nom: Tropicale
+        description: "Mangue, ananas, noix de coco et coulis passion."
+        prix: 6.50
+        emoji: "🥭"
+        tags: [vege]
+
+  - id: galettes
+    nom: Galettes salées
+    emoji: "🧀"
+    accroche: "Galettes de sarrasin (naturellement sans gluten) bien croustillantes."
+    crepes:
+      - id: complete
+        nom: Complète
+        description: "Jambon, emmental râpé et œuf miroir."
+        prix: 7.50
+        emoji: "🍳"
+        tags: [populaire]
+      - id: trois-fromages
+        nom: Trois fromages
+        description: "Emmental, chèvre et mozzarella fondante."
+        prix: 7.80
+        emoji: "🧀"
+        tags: [vege]
+      - id: chevre-miel
+        nom: Chèvre miel
+        description: "Chèvre, miel, noix et salade verte."
+        prix: 8.20
+        emoji: "🍯"
+        tags: [vege]
+      - id: forestiere
+        nom: Forestière
+        description: "Champignons, crème fraîche, emmental et persil."
+        prix: 8.00
+        emoji: "🍄"
+        tags: [vege]
+      - id: poulet-curry
+        nom: Poulet curry
+        description: "Émincé de poulet, sauce curry crémeuse, oignons et emmental."
+        prix: 8.50
+        emoji: "🍗"
+        tags: [epice]
+      - id: saumon
+        nom: Saumon épinards
+        description: "Saumon fumé, épinards, crème citronnée et aneth."
+        prix: 9.50
+        emoji: "🐟"
+        tags: []
+      - id: boeuf-cheddar
+        nom: Bœuf & cheddar
+        description: "Bœuf haché, cheddar, oignons caramélisés et sauce maison."
+        prix: 9.00
+        emoji: "🥩"
+        tags: [nouveau]
+      - id: legumes-grilles
+        nom: Légumes grillés
+        description: "Poivrons, courgettes, aubergines grillés et mozzarella."
+        prix: 8.00
+        emoji: "🫑"
+        tags: [vege]
+
+  - id: monde
+    nom: Crêpes du monde
+    emoji: "🌍"
+    accroche: "Un petit tour du monde des crêpes, revisitées à notre façon."
+    crepes:
+      - id: suzette
+        nom: Crêpe Suzette (France)
+        description: "Beurre à l'orange et au sucre, la grande recette française."
+        prix: 6.50
+        emoji: "🇫🇷"
+        tags: [vege]
+      - id: palacsinta
+        nom: Palacsinta (Hongrie)
+        description: "Crêpe roulée à la confiture d'abricot et aux noix, sucre glace."
+        prix: 6.00
+        emoji: "🇭🇺"
+        tags: [vege]
+      - id: crespelle
+        nom: Crespelle (Italie)
+        description: "Crêpe roulée ricotta épinards, sauce tomate et parmesan, gratinée."
+        prix: 8.50
+        emoji: "🇮🇹"
+        tags: [vege]
+      - id: msemen
+        nom: Msemen (Maroc)
+        description: "Crêpe feuilletée servie au miel et au beurre."
+        prix: 4.50
+        emoji: "🇲🇦"
+        tags: [vege, nouveau]
+      - id: tiganites
+        nom: Tiganites (Grèce)
+        description: "Crêpes dorées au yaourt grec, miel et cannelle."
+        prix: 5.50
+        emoji: "🇬🇷"
+        tags: [vege]
+
+  - id: gateaux
+    nom: Gâteaux & box à partager
+    emoji: "🎂"
+    accroche: "Pour les anniversaires, les fêtes et les réunions : à commander à l'avance."
+    crepes:
+      - id: mille-crepes-part
+        nom: Mille crêpes (la part)
+        description: "Une part de gâteau de crêpes empilées à la crème pâtissière."
+        prix: 5.50
+        emoji: "🍰"
+        tags: [vege, populaire]
+      - id: mille-crepes-entier
+        nom: Gâteau mille crêpes entier
+        description: "8 à 10 parts. Vanille, chocolat ou fraise (précise en note). Commande 3 jours avant."
+        prix: 39.00
+        emoji: "🎂"
+        tags: [vege]
+        delai: 3
+      - id: box-mini-crepes
+        nom: Box 12 mini-crêpes
+        description: "12 mini-crêpes sucrées assorties et 3 sauces (chocolat, caramel, fruits rouges)."
+        prix: 14.90
+        emoji: "📦"
+        tags: [vege]
+      - id: plateau-fete
+        nom: Plateau fête (20 crêpes)
+        description: "10 sucrées + 10 galettes salées assorties, coupées et prêtes à partager. Commande 4 jours avant."
+        prix: 59.00
+        emoji: "🎉"
+        tags: []
+        delai: 4
+
+  - id: boissons
+    nom: Boissons
+    emoji: "🥤"
+    accroche: "Pour accompagner ta crêpe."
+    crepes:
+      - id: jus-pomme
+        nom: Jus de pomme pétillant
+        description: "Bouteille 33 cl, sans alcool."
+        prix: 3.00
+        emoji: "🍎"
+        tags: []
+      - id: chocolat-chaud
+        nom: Chocolat chaud
+        description: "Chocolat au lait entier."
+        prix: 3.00
+        emoji: "☕"
+        tags: []
+      - id: the-glace
+        nom: Thé glacé maison
+        description: "Pêche ou citron, 40 cl."
+        prix: 3.50
+        emoji: "🧋"
+        tags: []
+      - id: soda
+        nom: Soda
+        description: "Canette 33 cl, selon disponibilité."
+        prix: 2.00
+        emoji: "🥤"
+        tags: []
+      - id: eau
+        nom: Eau minérale
+        description: "Bouteille 50 cl."
+        prix: 1.50
+        emoji: "💧"
+        tags: []
