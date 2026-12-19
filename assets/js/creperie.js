@@ -367,6 +367,24 @@
         $('[data-done-msg]').textContent += ' ⚠️ L\'envoi automatique a échoué : envoie-nous ton récapitulatif avec un des boutons ci-dessous.';
       });
     }
+    // notification sur le téléphone de la gérante (ntfy) — sans donnée personnelle
+    if (CFG.ntfy_sujet) {
+      var nbArt = Object.keys(cart).reduce(function (n, id) { return n + cart[id]; }, 0);
+      fetch('https://ntfy.sh/', {
+        method: 'POST',
+        body: JSON.stringify({
+          topic: CFG.ntfy_sujet,
+          title: '🥞 Nouvelle commande — ' + euro(total()),
+          message: longDate(state.date) + ', ' + slot() + ' · ' + nbArt + ' article' + (nbArt > 1 ? 's' : '') + ' · ' +
+            (mode() === 'livraison' ? 'livraison' : 'à emporter') + ' · ' + (state.paid ? 'payée en ligne' : 'à payer au retrait') + '\nN° ' + state.orderNo,
+          tags: ['pancakes'],
+          priority: 4,
+          click: location.origin + (CFG.admin_url || '/creperie/admin/'),
+          email: CFG.ntfy_email || undefined
+        })
+      }).catch(function () {});
+    }
+
     msg += auto ? ' Ta commande nous a été transmise.' : ' Pour la confirmer, envoie-nous ton récapitulatif :';
     $('[data-done-msg]').textContent = msg;
 

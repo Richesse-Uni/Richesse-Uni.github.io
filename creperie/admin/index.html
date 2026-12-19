@@ -44,7 +44,7 @@ admin: true
 
     <!-- Tableau de bord -->
     <div data-when="ok" hidden>
-      <p class="ad-live"><span class="ad-live__dot" aria-hidden="true"></span> En direct : les nouvelles commandes s'affichent toutes seules.{% if cr.formspree_id == "" %} <strong>Alerte e-mail pas encore activée</strong> (voir <code>formspree_id</code> dans les réglages).{% else %} Tu reçois aussi chaque commande par e-mail.{% endif %}</p>
+      <p class="ad-live"><span class="ad-live__dot" aria-hidden="true"></span> En direct : les nouvelles commandes s'affichent toutes seules.{% if cr.formspree_id == "" %} <strong>Alerte e-mail pas encore activée</strong> (voir <code>formspree_id</code> dans les réglages).{% else %} Tu reçois aussi chaque commande par e-mail.{% endif %}{% if cr.ntfy_sujet != "" %} 📱 Notification téléphone : appli <strong>ntfy</strong>, sujet <code>{{ cr.ntfy_sujet }}</code>{% if cr.ntfy_email != "" %}, copie par e-mail à {{ cr.ntfy_email }}{% endif %}.{% endif %}</p>
       <div class="ad-kpis" data-kpis></div>
 
       <div class="ad-tabs" role="tablist">

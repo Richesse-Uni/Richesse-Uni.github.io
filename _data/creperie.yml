@@ -35,6 +35,18 @@ paypal_client_id: ""
 # 3. L'adresse du formulaire ressemble à https://formspree.io/f/xabcdefg : colle ici la fin (« xabcdefg »)
 # 4. À la 1re commande, Formspree envoie un e-mail de confirmation : clique sur le lien pour activer.
 formspree_id: ""
+
+# Notification sur ton téléphone à CHAQUE commande (gratuit, sans compte) : application ntfy.
+# 1. Installe « ntfy » (Play Store / App Store)
+# 2. Appuie sur « + » et abonne-toi au sujet ci-dessous (serveur par défaut ntfy.sh)
+# 3. Laisse les notifications de l'appli autorisées. C'est tout !
+# Le sujet est visible dans le code du site : la notification ne contient donc ni nom ni téléphone,
+# seulement le montant, le jour et le créneau. Le détail est dans l'Espace gestion.
+# Laisser vide ("") pour désactiver.
+ntfy_sujet: "socrepes-no67uchta2wvk9"
+# Recevoir AUSSI chaque commande par e-mail via ntfy (gratuit, sans Formspree) : mets ton adresse.
+# (Elle sera visible dans le code du site : préfère une adresse dédiée à So'Crêpes.)
+ntfy_email: ""
 paiement_au_retrait: true        # autoriser aussi le paiement sur place (espèces, CB, Lydia)
 paiement_infos: "Paiement en ligne sécurisé par PayPal (carte bancaire acceptée, sans compte PayPal), ou sur place au retrait."
 
