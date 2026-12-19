@@ -2,8 +2,8 @@
 # Tout se modifie ici : nom, contact, horaires, catégories et crêpes.
 # Un champ laissé vide ("") n'est pas affiché.
 
-nom: "Crêpes d'Or"
-slogan: "Des crêpes et galettes faites minute, à commander en deux clics."
+nom: "So'Crêpes"
+slogan: "Des crêpes faites maison, avec amour, dans leur jolie box."
 ville: Amiens
 adresse: ""            # ex. "12 rue des Crêpes, 80000 Amiens"
 
@@ -36,6 +36,21 @@ formspree_id: ""
 paiement_au_retrait: true        # autoriser aussi le paiement sur place (espèces, CB, Lydia)
 paiement_infos: "Paiement en ligne sécurisé par PayPal (carte bancaire acceptée, sans compte PayPal), ou sur place au retrait."
 
+# --- Comptes clients (Firebase, gratuit) ---------------------------------------
+# Permet aux clients de créer un compte (e-mail + mot de passe, ou Google), de retrouver
+# leurs infos et l'historique de leurs commandes sur tous leurs appareils.
+# 1. console.firebase.google.com → Ajouter un projet → ajouter une « application Web »
+# 2. Authentication → activer « Adresse e-mail/Mot de passe » (et « Google » si voulu)
+#    → Paramètres → Domaines autorisés : ajouter richesse-uni.github.io
+# 3. Firestore Database → créer, puis coller les règles indiquées dans le README
+# 4. Copier ici les valeurs de la configuration de l'application Web.
+# Tant que apiKey est vide : mode « sur cet appareil » (infos gardées dans le navigateur).
+firebase:
+  apiKey: ""
+  authDomain: ""
+  projectId: ""
+  appId: ""
+
 horaires:
   - jours: Lundi
     heures: Fermé
@@ -55,6 +70,7 @@ reseaux:
 # Une catégorie = un onglet. Pour chaque crêpe :
 #   id (unique, sans espace), nom, description, prix, emoji,
 #   tags facultatifs : vege, nouveau, populaire, epice
+#   photo facultative : nom d'un fichier de assets/imgs/socrepes/ (sinon l'emoji est affiché)
 #   delai facultatif : nombre de jours minimum pour la commander (sinon delai_minimum_jours)
 categories:
   - id: chocolat
@@ -66,6 +82,7 @@ categories:
         nom: Pâte à tartiner
         description: "La grande classique, généreusement tartinée de pâte à tartiner noisette."
         prix: 4.00
+        photo: crepes-chocolat.jpg
         emoji: "🍫"
         tags: [vege, populaire]
       - id: chocolat-maison
@@ -114,12 +131,14 @@ categories:
         nom: Beurre sucre
         description: "Beurre demi-sel et sucre de canne."
         prix: 3.00
+        photo: crepes-pliees.jpg
         emoji: "🧈"
         tags: [vege]
       - id: sucre-citron
         nom: Sucre citron
         description: "Sucre et un filet de citron pressé minute."
         prix: 3.20
+        photo: crepe-doree.jpg
         emoji: "🍋"
         tags: [vege]
       - id: confiture
@@ -162,6 +181,7 @@ categories:
         nom: Roulée chocolat banane
         description: "Roulée et coupée en tronçons : pâte à tartiner et banane."
         prix: 5.80
+        photo: roulees-chocolat-banane.jpg
         emoji: "🌯"
         tags: [vege, populaire]
       - id: fourree-cheesecake
@@ -331,6 +351,7 @@ categories:
         nom: Box 12 mini-crêpes
         description: "12 mini-crêpes sucrées assorties et 3 sauces (chocolat, caramel, fruits rouges)."
         prix: 14.90
+        photo: plateau-crepes.jpg
         emoji: "📦"
         tags: [vege]
       - id: plateau-fete

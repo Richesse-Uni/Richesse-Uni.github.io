@@ -1,7 +1,7 @@
 ---
 layout: creperie
 title: Commander
-titre_onglet: "Crêpes d'Or — Commande de crêpes et galettes en ligne"
+titre_onglet: "So'Crêpes — Crêpes faites maison à commander en ligne"
 description: "Commande tes crêpes et galettes à l'avance : chocolat, fourrées, fruits, galettes salées, crêpes du monde et gâteaux mille crêpes. Paiement en ligne sécurisé."
 permalink: /creperie/
 ---
@@ -10,9 +10,9 @@ permalink: /creperie/
 <section class="cr-hero">
   <div class="cr-wrap cr-hero__in">
     <div class="cr-hero__txt">
-      <span class="cr-pill">🧑‍🍳 Faites minute · Commande à l'avance</span>
-      <h1>Des crêpes <em>dorées</em>,<br>prêtes quand tu arrives.</h1>
-      <p class="cr-lead">{{ cr.slogan }} Choisis tes crêpes, réserve ton jour et ton créneau, paie en ligne : on s'occupe du reste.</p>
+      <span class="cr-pill">💜 Fait maison · Commande à l'avance</span>
+      <h1>Des crêpes <em>dorées</em>,<br>faites avec amour.</h1>
+      <p class="cr-lead">{{ cr.slogan }} Choisis tes crêpes, réserve ton jour et ton créneau, paie en ligne : on les prépare pour toi et on les glisse dans leur jolie box.</p>
       <div class="cr-actions">
         <a class="cr-btn cr-btn--primary" href="#carte">Voir la carte</a>
         <a class="cr-btn cr-btn--ghost" href="#comment">Comment ça marche ?</a>
@@ -23,47 +23,41 @@ permalink: /creperie/
         <li><strong>100 %</strong> paiement sécurisé</li>
       </ul>
     </div>
-    <div class="cr-hero__art" aria-hidden="true">
-      <svg viewBox="0 0 400 400" class="cr-plate">
-        <defs>
-          <radialGradient id="g-crepe" cx="45%" cy="40%" r="60%">
-            <stop offset="0" stop-color="#ffe2a8"/>
-            <stop offset=".55" stop-color="#f2b866"/>
-            <stop offset="1" stop-color="#c97a2c"/>
-          </radialGradient>
-          <radialGradient id="g-plate" cx="50%" cy="45%" r="55%">
-            <stop offset="0" stop-color="#ffffff"/>
-            <stop offset="1" stop-color="#efe3d3"/>
-          </radialGradient>
-        </defs>
-        <circle cx="200" cy="210" r="175" fill="#3b2314" opacity=".12"/>
-        <circle cx="200" cy="200" r="175" fill="url(#g-plate)"/>
-        <circle cx="200" cy="200" r="140" fill="none" stroke="#e6d6c2" stroke-width="2"/>
-        <!-- crêpe pliée en triangle -->
-        <path d="M90 250 Q200 70 310 250 Q200 300 90 250Z" fill="url(#g-crepe)"/>
-        <path d="M120 245 Q200 110 285 245" fill="none" stroke="#b8681f" stroke-width="3" opacity=".35"/>
-        <g fill="#c97a2c" opacity=".35">
-          <circle cx="170" cy="200" r="6"/><circle cx="230" cy="190" r="4"/><circle cx="205" cy="235" r="5"/><circle cx="255" cy="228" r="3"/><circle cx="150" cy="235" r="3"/>
-        </g>
-        <!-- coulis chocolat -->
-        <path d="M110 215 C150 180 175 230 205 190 S260 200 290 220" fill="none" stroke="#5a2e14" stroke-width="9" stroke-linecap="round"/>
-        <!-- fraises -->
-        <g>
-          <path d="M150 150 q12 -18 24 0 q-2 22 -12 26 q-10 -4 -12 -26z" fill="#e5484d"/>
-          <path d="M156 146 l6 -8 l6 8" fill="#3f9b4a"/>
-          <path d="M235 140 q12 -18 24 0 q-2 22 -12 26 q-10 -4 -12 -26z" fill="#e5484d"/>
-          <path d="M241 136 l6 -8 l6 8" fill="#3f9b4a"/>
-        </g>
-        <!-- chantilly -->
-        <g fill="#fffaf2" stroke="#ead9c4" stroke-width="2">
-          <circle cx="200" cy="150" r="16"/><circle cx="188" cy="160" r="12"/><circle cx="213" cy="161" r="12"/>
-        </g>
-        <!-- sucre glace -->
-        <g fill="#fff" opacity=".9"><circle cx="140" cy="230" r="2"/><circle cx="270" cy="240" r="2"/><circle cx="230" cy="250" r="1.5"/><circle cx="180" cy="250" r="1.5"/><circle cx="260" cy="205" r="1.5"/></g>
-      </svg>
-      <span class="cr-float cr-float--1">🍫</span>
-      <span class="cr-float cr-float--2">🍓</span>
-      <span class="cr-float cr-float--3">🧈</span>
+    <div class="cr-hero__art">
+      <div class="cr-hero__photos">
+        <img class="cr-hero__ph1" src="{{ '/assets/imgs/socrepes/crepe-doree.jpg' | relative_url }}" alt="Crêpe dorée faite maison" width="809" height="1400">
+        <img class="cr-hero__ph2" src="{{ '/assets/imgs/socrepes/crepes-chocolat.jpg' | relative_url }}" alt="Crêpes pliées nappées de chocolat" width="787" height="1400">
+        <img class="cr-hero__logo" src="{{ '/assets/imgs/socrepes/logo-socrepes.png' | relative_url }}" alt="Logo So'Crêpes" width="512" height="512">
+        <span class="cr-float cr-float--1" aria-hidden="true">🍯</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="cr-box-sec" id="box">
+  <div class="cr-wrap">
+    <div class="cr-box-sec__in">
+      <div class="cr-video">
+        <video src="{{ '/assets/videos/socrepes-box.mp4' | relative_url }}" poster="{{ '/assets/imgs/socrepes/video-poster.jpg' | relative_url }}" controls playsinline muted loop preload="none" aria-label="Vidéo : ouverture d'une box So'Crêpes"></video>
+      </div>
+      <div>
+        <span class="cr-eyebrow">La box So'Crêpes</span>
+        <h2 class="cr-h2">Ouvre la box, savoure le fait maison.</h2>
+        <p class="cr-lead">Chaque commande est préparée à la main, le jour même, puis rangée dans notre box rose avec un petit mot. Parfait pour un goûter, un anniversaire ou pour faire plaisir.</p>
+        <ul class="cr-checks">
+          <li>Pâte maison, crêpes fines et dorées comme on les aime</li>
+          <li>Garnitures généreuses : chocolat, fruits, caramel, miel…</li>
+          <li>Jolie box prête à offrir, avec un mot « thank you »</li>
+          <li>À emporter ou livrée, le jour et à l'heure que tu choisis</li>
+        </ul>
+        <a class="cr-btn cr-btn--primary" href="#carte">Composer ma box</a>
+      </div>
+    </div>
+    <div class="cr-gallery">
+      <img src="{{ '/assets/imgs/socrepes/crepes-pliees.jpg' | relative_url }}" alt="Crêpes pliées en triangle" loading="lazy" width="675" height="1200">
+      <img src="{{ '/assets/imgs/socrepes/plateau-crepes.jpg' | relative_url }}" alt="Plateau de crêpes pliées" loading="lazy" width="900" height="1121">
+      <img src="{{ '/assets/imgs/socrepes/roulees-chocolat-banane.jpg' | relative_url }}" alt="Crêpes roulées chocolat et banane" loading="lazy" width="787" height="1400">
+      <img src="{{ '/assets/imgs/socrepes/crepes-chocolat.jpg' | relative_url }}" alt="Crêpes au chocolat" loading="lazy" width="787" height="1400">
     </div>
   </div>
 </section>
@@ -116,7 +110,7 @@ permalink: /creperie/
         {% for p in c.crepes %}
         {%- capture tags_txt -%}{% for t in p.tags %}{{ t }} {% endfor %}{%- endcapture -%}
         <article class="cr-card" data-item="{{ p.id }}" data-tags="{{ tags_txt | strip }}" data-text="{{ p.nom | downcase }} {{ p.description | downcase }} {{ c.nom | downcase }}">
-          <div class="cr-card__art cr-art--{{ c.id }}" aria-hidden="true"><span>{{ p.emoji }}</span></div>
+          {% if p.photo %}<div class="cr-card__art cr-card__art--photo"><img src="{{ '/assets/imgs/socrepes/' | append: p.photo | relative_url }}" alt="{{ p.nom }}" loading="lazy"></div>{% else %}<div class="cr-card__art cr-art--{{ c.id }}" aria-hidden="true"><span>{{ p.emoji }}</span></div>{% endif %}
           <div class="cr-card__body">
             <div class="cr-card__tags">
               {% if p.tags contains "populaire" %}<span class="cr-tag cr-tag--hot">🔥 Populaire</span>{% endif %}
@@ -164,11 +158,12 @@ permalink: /creperie/
     </div>
   </div>
 
-  <div class="cr-wrap cr-faq">
+  <div class="cr-wrap cr-faq" id="faq">
     <h2 class="cr-h2">Questions fréquentes</h2>
     <details><summary>Combien de temps à l'avance dois-je commander ?</summary><p>Au minimum {{ cr.delai_minimum_jours }} jours avant. Certaines commandes (gâteau mille crêpes entier, plateau fête) demandent un peu plus : c'est indiqué sur la carte avec le badge ⏳. Tu peux commander jusqu'à {{ cr.delai_maximum_jours }} jours à l'avance.</p></details>
     <details><summary>Puis-je payer directement sur le site ?</summary><p>Oui : le paiement en ligne passe par PayPal, qui accepte aussi la carte bancaire sans créer de compte. Tes données bancaires ne transitent jamais par notre site.</p></details>
     <details><summary>Je veux une garniture différente, c'est possible ?</summary><p>Bien sûr ! Ajoute une note à ta commande (sans gluten, sauce en plus, parfum du gâteau…) et on fait au mieux.</p></details>
+    <details><summary>Dois-je créer un compte pour commander ?</summary><p>Non, ce n'est pas obligatoire. Mais avec un compte (menu ☰ → Créer un compte), tes infos sont remplies automatiquement et tu retrouves l'historique de tes commandes.</p></details>
     <details><summary>Et si je dois annuler ?</summary><p>Contacte-nous au moins 24 h avant ton créneau : on annule ou on décale ta commande.</p></details>
   </div>
 </section>

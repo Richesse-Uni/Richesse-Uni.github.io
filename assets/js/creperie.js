@@ -24,12 +24,14 @@
 
   // ---- État ---------------------------------------------------------------
   var KEY = 'creperie-panier-v1';
+  var ACC = window.SoCompte || null;
+  var keepCart = !ACC || ACC.params().panier !== false;
   var cart = {};
-  try { cart = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { cart = {}; }
+  if (keepCart) { try { cart = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { cart = {}; } }
   Object.keys(cart).forEach(function (id) { if (!ITEMS[id] || cart[id] < 1) delete cart[id]; });
   var state = { step: 1, date: null, paid: null, orderNo: null };
 
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(cart)); } catch (e) {} }
+  function save() { if (!keepCart) return; try { localStorage.setItem(KEY, JSON.stringify(cart)); } catch (e) {} }
   function count() { return Object.keys(cart).reduce(function (n, id) { return n + cart[id]; }, 0); }
   function subtotal() { return Object.keys(cart).reduce(function (s, id) { return s + cart[id] * ITEMS[id].prix; }, 0); }
   function mode() { var r = $('input[name="mode"]:checked'); return r ? r.value : 'retrait'; }
@@ -173,7 +175,8 @@
     });
     $('[data-paypal-zone]').hidden = true;
     $('[data-error]').hidden = true;
-    if (state.step === 2) renderDates();
+    if (state.step === 2) { renderDates(); prefill(['adresse']); }
+    if (state.step === 3) prefill(['nom', 'tel', 'email', 'adresse']);
     render();
     $('.cr-drawer__body').scrollTop = 0;
   }
@@ -225,7 +228,14 @@
   }
   function payMode() { var r = $('input[name="paiement"]:checked'); return r ? r.value : 'sur-place'; }
   function slot() { var r = $('input[name="creneau"]:checked'); return r ? r.value : ''; }
-  function field(n) { var el = $('[name="' + n + '"]'); return el ? el.value.trim() : ''; }
+  function field(n) { var el = $('[name="' + n + '"]', drawer); return el ? el.value.trim() : ''; }
+
+  // Remplit les champs vides avec le profil du compte
+  function prefill(keys) {
+    if (!ACC) return;
+    var p = ACC.profile();
+    keys.forEach(function (k) { var el = $('[name="' + k + '"]', drawer); if (el && !el.value && p[k]) el.value = p[k]; });
+  }
 
   function renderRecap() {
     $('[data-recap]').innerHTML = '<p>📅 <strong>' + (state.date ? longDate(state.date) : '—') + '</strong> · ' + slot() + '</p><p>' +
@@ -358,6 +368,13 @@
     });
 
     try { localStorage.setItem('creperie-derniere-commande', JSON.stringify({ no: state.orderNo, texte: text })); } catch (e) {}
+    if (ACC) {
+      ACC.saveOrder({
+        no: state.orderNo, jour: longDate(state.date), date: state.date, creneau: slot(), mode: mode(),
+        articles: Object.keys(cart).map(function (id) { return cart[id] + ' × ' + ITEMS[id].nom; }),
+        total: euro(total()), paye: !!state.paid, ref_paiement: state.paid || '', texte: text
+      });
+    }
     cart = {}; save();
     go(4);
     $$('[data-cart-count]').forEach(function (el) { el.textContent = 0; });
@@ -366,11 +383,14 @@
   function resetAfterOrder() {
     state = { step: 1, date: null, paid: null, orderNo: null };
     $$('input[name="creneau"]').forEach(function (r) { r.checked = false; });
-    $('[name="note"]').value = '';
+    $('[name="note"]', drawer).value = '';
     go(1);
   }
 
   // ---- Init ---------------------------------------------------------------
+  if (ACC && ACC.params().mode === 'livraison') {
+    var rl = $('input[name="mode"][value="livraison"]'); if (rl) { rl.checked = true; $('[data-address-field]').hidden = false; }
+  }
   $$('[data-price]').forEach(function (el) { el.textContent = euro(ITEMS[el.dataset.price].prix); });
   $$('[data-money]').forEach(function (el) { el.textContent = euro(Math.round(Number(el.dataset.money) * 100)); });
   $$('.cr-chip').forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });

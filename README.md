@@ -10,7 +10,7 @@ Site personnel (CV / portfolio) de Richesse Otsie, généré avec [Jekyll](https
 - [`outils/fiche-exploitation-journaliere.html`](outils/fiche-exploitation-journaliere.html) — outil de gestion de caisse développé pour Les Boutiques Louis-Prisque
 - [`iec/`](iec) — site d'**Impact Entrepreneurs Chrétiens (IEC)**, accessible sur `/iec/`
 - [`icc-amiens/`](icc-amiens) — site de l'église locale **Impact Centre Chrétien Amiens**, accessible sur `/icc-amiens/`
-- [`creperie/`](creperie) — site de **commande de crêpes en ligne** (précommande + paiement), accessible sur `/creperie/`
+- [`creperie/`](creperie) — site **So'Crêpes** de commande de crêpes en ligne (précommande, paiement, comptes clients), accessible sur `/creperie/`
 
 ## Site IEC (Impact Entrepreneurs Chrétiens)
 
@@ -30,9 +30,9 @@ Page unique sur `/icc-amiens/` : accueil, qui sommes-nous, « ICC, c'est un cent
 
 Fichiers : layout [`_layouts/icc-amiens.html`](_layouts/icc-amiens.html), styles [`assets/css/icc-amiens.css`](assets/css/icc-amiens.css), images [`assets/imgs/icc-amiens/`](assets/imgs/icc-amiens).
 
-## Site Crêperie (commande de crêpes en ligne)
+## Site So'Crêpes (commande de crêpes en ligne)
 
-Page unique sur `/creperie/` : carte par catégories (chocolat, classiques, fourrées & roulées, fruits, galettes salées, crêpes du monde, gâteaux & box, boissons), recherche et filtres, panier, **précommande** (choix du jour à partir de J+2 et d'un créneau, retrait ou livraison) et **paiement en ligne**.
+Page unique sur `/creperie/`, aux couleurs du logo So'Crêpes (photos et vidéo dans [`assets/imgs/socrepes/`](assets/imgs/socrepes) et [`assets/videos/`](assets/videos)) : carte par catégories (chocolat, classiques, fourrées & roulées, fruits, galettes salées, crêpes du monde, gâteaux & box, boissons), recherche et filtres, panier, **précommande** (choix du jour à partir de J+2 et d'un créneau, retrait ou livraison) et **paiement en ligne**.
 
 **Tout se modifie dans [`_data/creperie.yml`](_data/creperie.yml)** : nom, contact, horaires, délai minimum de commande, jours fermés, créneaux, frais de livraison, et la carte (catégories et crêpes, avec prix, emoji, badges et délai spécifique).
 
@@ -42,7 +42,25 @@ Pour activer :
 
 ⚠️ Le site est statique (GitHub Pages) : le montant payé est calculé dans le navigateur. Avant de préparer une commande payée, vérifier dans PayPal que le montant reçu correspond bien au récapitulatif (numéro de commande `CR-…` indiqué dans la transaction).
 
-Fichiers : layout [`_layouts/creperie.html`](_layouts/creperie.html), styles [`assets/css/creperie.css`](assets/css/creperie.css), script [`assets/js/creperie.js`](assets/js/creperie.js).
+**Menu ☰** (en haut à gauche) : navigation, **Mon compte** (se connecter, créer un compte, mon profil, mes commandes, se déconnecter) et **Paramètres** (taille du texte, mode de commande par défaut, animations, conservation du panier, effacement des données).
+
+**Comptes clients** : renseigner le bloc `firebase` de `_data/creperie.yml` (marche à suivre en commentaire). Tant qu'il est vide, le site fonctionne en « mode appareil » : profil et historique gardés dans le navigateur. Règles Firestore à coller dans la console Firebase (Firestore → Règles) :
+
+```
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+      match /commandes/{no} {
+        allow read, create: if request.auth != null && request.auth.uid == uid;
+      }
+    }
+  }
+}
+```
+
+Fichiers : layout [`_layouts/creperie.html`](_layouts/creperie.html) (en-tête, menu latéral), styles [`assets/css/creperie.css`](assets/css/creperie.css), scripts [`assets/js/creperie.js`](assets/js/creperie.js) (carte, panier, commande, paiement) et [`assets/js/creperie-compte.js`](assets/js/creperie-compte.js) (menu, comptes, paramètres).
 
 ## Développement local
 
