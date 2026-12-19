@@ -281,6 +281,10 @@ h1, h2, h3, h4 { font-family: "Fredoka", "DM Sans", system-ui, sans-serif; line-
 .cr-dates strong { display: block; font-family: "Fredoka", sans-serif; font-size: 1.4rem; }
 .cr-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .cr-slots span { text-align: center; padding: 10px; font-size: .92rem; }
+.cr-slots span small { display: block; font-size: .72rem; font-weight: 700; color: var(--caramel-fonce); }
+.cr-slots input:checked + span small { color: var(--dore); }
+.cr-slots .is-full span { opacity: .5; cursor: not-allowed; background: #f3ecef; }
+.cr-slots .is-full span small { text-decoration: none; display: block; color: #b23a1c; }
 .cr-hint { margin: 8px 0 0; color: var(--fraise); font-size: .9rem; }
 .cr-recap { background: var(--creme-2); border-radius: 14px; padding: 12px 16px; margin-bottom: 18px; }
 .cr-recap p { margin: 2px 0; }
@@ -535,3 +539,11 @@ html.cr-no-motion *, html.cr-no-motion *::before, html.cr-no-motion *::after { a
 @keyframes newo { 50% { transform: scale(1.01); } }
 .cr-done__actions .cr-btn--block { flex-basis: 100%; }
 .cr-done__actions { margin-bottom: 14px; }
+
+/* Installer l'application */
+.cr-install { display: flex; gap: 14px; align-items: center; background: var(--creme-2); border-radius: 18px; padding: 14px; margin-bottom: 14px; }
+.cr-install img { border-radius: 18px; flex: none; box-shadow: 0 6px 16px rgba(74, 21, 50, .15); }
+.cr-install p { margin: 0; font-size: .92rem; color: var(--doux); }
+.cr-install strong { color: var(--choco); }
+.cr-install__steps { margin: 0 0 12px; padding-left: 22px; display: grid; gap: 8px; font-size: .95rem; }
+.cr-footer__copy .cr-linkbtn { color: inherit; font: inherit; text-decoration: underline; }

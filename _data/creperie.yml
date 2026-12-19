@@ -22,6 +22,12 @@ frais_livraison: 2.5       # frais de livraison (0 = gratuite)
 delai_minimum_jours: 2
 delai_maximum_jours: 30          # on ne peut pas commander plus loin que ça
 jours_fermes: [1]                # jours sans retrait : 0 = dimanche, 1 = lundi … 6 = samedi
+# Limite par créneau : le créneau affiche « Complet » dès que l'une des deux limites est atteinte.
+# (0 = pas de limite). Les boissons ne comptent pas comme des crêpes ; un article peut compter
+# pour plusieurs crêpes avec « nb_crepes » (ex. le plateau fête = 20).
+limite_creneau:
+  commandes: 10
+  crepes: 30
 creneaux: ["11h30 – 12h30", "12h30 – 13h30", "16h00 – 17h00", "17h00 – 18h00", "18h00 – 19h00", "19h00 – 20h00"]
 
 # --- Paiement en ligne (PayPal : carte bancaire ou compte PayPal) -------------
@@ -417,6 +423,7 @@ categories:
         photo: illus/plateau-fete.jpg
         tags: []
         delai: 4
+        nb_crepes: 20
 
   - id: boissons
     nom: Boissons

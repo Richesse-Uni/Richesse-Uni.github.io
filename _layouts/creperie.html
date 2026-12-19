@@ -12,6 +12,11 @@
   <meta property="og:description" content="{{ cr.slogan }}">
   <link rel="icon" type="image/png" href="{{ '/assets/imgs/socrepes/favicon.png' | relative_url }}">
   <link rel="apple-touch-icon" href="{{ '/assets/imgs/socrepes/logo-180.png' | relative_url }}">
+  <link rel="manifest" href="{{ '/creperie/manifest.webmanifest' | relative_url }}">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="{{ cr.nom }}">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta property="og:image" content="{{ '/assets/imgs/socrepes/logo-socrepes.png' | absolute_url }}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -70,6 +75,7 @@
         <div class="cr-side__nav" data-account-items></div>
         <p class="cr-side__label">Réglages & aide</p>
         <div class="cr-side__nav">
+          <button type="button" data-install><span aria-hidden="true">📲</span> Installer l'application</button>
           <button type="button" data-goto="parametres"><span aria-hidden="true">⚙️</span> Paramètres</button>
           <a href="{{ '/creperie/#infos' | relative_url }}" data-side-link><span aria-hidden="true">🕒</span> Horaires & infos</a>
           <a href="{{ '/creperie/#faq' | relative_url }}" data-side-link><span aria-hidden="true">❓</span> Questions fréquentes</a>
@@ -131,6 +137,38 @@
       </div>
 
       <!-- Paramètres -->
+      <div class="cr-view" data-view="installer" hidden>
+        <div class="cr-install">
+          <img src="{{ '/assets/imgs/socrepes/icon-192.png' | relative_url }}" alt="" width="72" height="72">
+          <p><strong>{{ cr.nom }} sur ton écran d'accueil</strong><br>Ouvre la carte en un geste, comme une vraie appli. Gratuit, sans passer par un store, et ça ne prend presque pas de place.</p>
+        </div>
+        <div data-install-steps="ios" hidden>
+          <p class="cr-side__label">Sur iPhone / iPad (Safari)</p>
+          <ol class="cr-install__steps">
+            <li>Touche le bouton <strong>Partager</strong> <span aria-hidden="true">⬆️</span> en bas de l'écran (ou en haut sur iPad).</li>
+            <li>Fais défiler et choisis <strong>« Sur l'écran d'accueil »</strong>.</li>
+            <li>Touche <strong>« Ajouter »</strong>. C'est prêt !</li>
+          </ol>
+          <p class="cr-side__intro"><small>Si tu es dans une autre appli (Instagram, WhatsApp…), ouvre d'abord le site dans Safari.</small></p>
+        </div>
+        <div data-install-steps="android" hidden>
+          <p class="cr-side__label">Sur Android (Chrome)</p>
+          <ol class="cr-install__steps">
+            <li>Touche le menu <strong>⋮</strong> en haut à droite.</li>
+            <li>Choisis <strong>« Installer l'application »</strong> ou <strong>« Ajouter à l'écran d'accueil »</strong>.</li>
+            <li>Confirme avec <strong>« Installer »</strong>. C'est prêt !</li>
+          </ol>
+        </div>
+        <div data-install-steps="desktop" hidden>
+          <p class="cr-side__label">Sur ordinateur (Chrome, Edge)</p>
+          <ol class="cr-install__steps">
+            <li>Clique sur l'icône <strong>Installer</strong> <span aria-hidden="true">⊕</span> à droite de la barre d'adresse.</li>
+            <li>Confirme avec <strong>« Installer »</strong>.</li>
+          </ol>
+        </div>
+        <p class="cr-side__intro" data-install-done hidden>✅ L'application est déjà installée sur cet appareil.</p>
+      </div>
+
       <div class="cr-view" data-view="parametres" hidden>
         <fieldset class="cr-field">
           <legend>Taille du texte</legend>
@@ -172,9 +210,10 @@
         {% for r in cr.reseaux %}{% if r[1] != "" %}<li><a href="{{ r[1] }}" rel="noopener" target="_blank">{{ r[0] | capitalize }}</a></li>{% endif %}{% endfor %}
       </ul>
     </div>
-    <p class="cr-wrap cr-footer__copy">© {{ site.time | date: "%Y" }} {{ cr.nom }} — Fait maison, avec amour ♥ · <a href="{{ '/creperie/credits/' | relative_url }}">Crédits photos</a></p>
+    <p class="cr-wrap cr-footer__copy">© {{ site.time | date: "%Y" }} {{ cr.nom }} — Fait maison, avec amour ♥ · <a href="{{ '/creperie/credits/' | relative_url }}">Crédits photos</a> · <button type="button" class="cr-linkbtn" data-install>📲 Installer l'appli</button></p>
   </footer>
 
+  <script>if ('serviceWorker' in navigator) window.addEventListener('load', function () { navigator.serviceWorker.register('{{ '/creperie/sw.js' | relative_url }}', { scope: '{{ '/creperie/' | relative_url }}' }).catch(function () {}); });</script>
   <script id="cr-firebase" type="application/json" data-admin="{{ '/creperie/admin/' | relative_url }}">{{ cr.firebase | jsonify }}</script>
   <script id="cr-fidelite" type="application/json">{{ cr.fidelite | jsonify }}</script>
   <script src="{{ '/assets/js/creperie-compte.js' | relative_url }}?v={{ site.time | date: '%s' }}" defer></script>

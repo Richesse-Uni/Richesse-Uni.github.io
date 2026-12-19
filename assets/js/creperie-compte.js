@@ -66,7 +66,7 @@
 
   // ---- Menu latéral -------------------------------------------------------
   var side = $('[data-side]'), sideOv = $('[data-side-overlay]');
-  var TITRES = { menu: 'Menu', connexion: 'Se connecter', inscription: 'Créer un compte', profil: 'Mon profil', commandes: 'Mes commandes', parametres: 'Paramètres', compte: 'Mon compte' };
+  var TITRES = { installer: 'Installer l\'application', menu: 'Menu', connexion: 'Se connecter', inscription: 'Créer un compte', profil: 'Mon profil', commandes: 'Mes commandes', parametres: 'Paramètres', compte: 'Mon compte' };
   var lastFocus = null;
 
   function openSide(view) {
@@ -115,8 +115,32 @@
     if (e.target.closest('[data-google]')) { google(); return; }
     if (e.target.closest('[data-reset]')) { resetPassword(); return; }
     if (e.target.closest('[data-clear-data]')) { clearData(); }
+    if (e.target.closest('[data-install]')) { install(); }
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeSide(); });
+
+  // ---- Installer l'application (écran d'accueil) --------------------------
+  var deferredPrompt = null;
+  var standalone = function () { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true; };
+  var ua = navigator.userAgent || '';
+  var isIOS = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var isAndroid = /android/i.test(ua);
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); deferredPrompt = e; });
+  window.addEventListener('appinstalled', function () { deferredPrompt = null; hideInstall(); toast('📲 So\'Crêpes est installée sur ton écran d\'accueil !'); });
+  function hideInstall() { $$('[data-install]').forEach(function (b) { b.hidden = true; }); }
+  if (standalone()) hideInstall();
+  function install() {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      deferredPrompt.userChoice.then(function () { deferredPrompt = null; }).catch(function () {});
+      closeSide();
+      return;
+    }
+    var which = isIOS ? 'ios' : isAndroid ? 'android' : 'desktop';
+    if (!side.classList.contains('is-open')) openSide('installer'); else show('installer');
+    $$('[data-install-steps]', side).forEach(function (b) { b.hidden = standalone() || b.dataset.installSteps !== which; });
+    $('[data-install-done]', side).hidden = !standalone();
+  }
 
   // ---- Rendu des éléments liés au compte ---------------------------------
   function prenom() { var n = (api.profile().nom || '').trim(); return n ? n.split(/\s+/)[0] : ''; }
