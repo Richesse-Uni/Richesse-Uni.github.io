@@ -73,16 +73,72 @@
   });
 
   // ---- Données ------------------------------------------------------------
+  // Écoute en direct : chaque nouvelle commande apparaît sans recharger, avec une alerte.
+  var unsub = null, known = null, unseen = 0, baseTitle = document.title;
   function loadData() {
+    if (unsub) { unsub(); unsub = null; }
+    known = null;
     $('[data-orders-list]').innerHTML = '<p class="ad-empty">⏳ Chargement des commandes…</p>';
-    ACC.db().collection('commandes').orderBy('cree_le', 'desc').limit(2000).get().then(function (snap) {
-      orders = snap.docs.map(function (d) { var o = d.data(); o.no = o.no || d.id; return o; });
+    unsub = ACC.db().collection('commandes').orderBy('cree_le', 'desc').limit(2000).onSnapshot(function (snap) {
+      var list = snap.docs.map(function (d) { var o = d.data(); o.no = o.no || d.id; return o; });
+      var fresh = known ? list.filter(function (o) { return !known[o.no]; }) : [];
+      known = {}; list.forEach(function (o) { known[o.no] = true; });
+      orders = list;
       buildClients(); renderKpis(); renderOrders(); renderClients();
-    }).catch(function (err) {
+      if (fresh.length) alertNew(fresh);
+    }, function (err) {
       $('[data-error-text]').textContent = '⚠️ Lecture des commandes refusée (' + (err && err.code || 'erreur') + '). Vérifie que les nouvelles règles Firestore sont bien publiées et que ton compte est dans « admins ».';
       state('error');
     });
   }
+
+  // ---- Alertes : son, notification, compteur dans l'onglet -----------------
+  var K_ALERT = 'socrepes-alertes', audio = null;
+  function alertsOn() { try { return localStorage.getItem(K_ALERT) === '1'; } catch (e) { return false; } }
+  function renderAlertBtn() {
+    var b = $('[data-alerts]'); if (!b) return;
+    var perm = window.Notification ? Notification.permission : 'unsupported';
+    b.textContent = alertsOn() ? (perm === 'denied' ? '🔔 Alertes : son seulement' : '🔔 Alertes activées') : '🔕 Activer les alertes';
+    b.classList.toggle('is-on', alertsOn());
+  }
+  function beep() {
+    if (!alertsOn()) return;
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.18, 0.36].forEach(function (t, i) {
+        var o = audio.createOscillator(), g = audio.createGain();
+        o.type = 'sine'; o.frequency.value = [880, 1175, 1568][i];
+        g.gain.setValueAtTime(0.0001, audio.currentTime + t);
+        g.gain.exponentialRampToValueAtTime(0.25, audio.currentTime + t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + t + 0.16);
+        o.connect(g); g.connect(audio.destination); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + 0.18);
+      });
+    } catch (e) {}
+  }
+  function alertNew(list) {
+    var o = list[0];
+    var txt = list.length > 1 ? list.length + ' nouvelles commandes !' : 'Nouvelle commande de ' + (o.client_nom || 'un client') + ' — ' + (o.total || '') + ' pour ' + shortDate(o.date) + ' (' + (o.creneau || '') + ')';
+    toast('🔔 ' + txt);
+    beep();
+    if (alertsOn() && window.Notification && Notification.permission === 'granted') {
+      try { new Notification('🥞 So\'Crêpes — nouvelle commande', { body: txt, tag: 'socrepes-' + o.no, icon: ($('link[rel="apple-touch-icon"]') || {}).href }); } catch (e) {}
+    }
+    if (document.hidden) { unseen += list.length; document.title = '(' + unseen + ') ' + baseTitle; }
+    list.forEach(function (n) { var el = document.querySelector('.ad-order [data-statut="' + n.no + '"]'); if (el) el.closest('.ad-order').classList.add('is-new'); });
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { unseen = 0; document.title = baseTitle; } });
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest('[data-alerts]')) return;
+    var on = !alertsOn();
+    try { localStorage.setItem(K_ALERT, on ? '1' : '0'); } catch (err) {}
+    if (on) {
+      try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (err) {}
+      if (window.Notification && Notification.permission === 'default') Notification.requestPermission().then(renderAlertBtn);
+      beep(); toast('🔔 Alertes activées : garde cette page ouverte pour être prévenue.');
+    } else toast('🔕 Alertes désactivées');
+    renderAlertBtn();
+  });
+  renderAlertBtn();
 
   function clientKey(o) {
     if (o.uid) return 'u:' + o.uid;

@@ -510,3 +510,12 @@ html.cr-no-motion *, html.cr-no-motion *::before, html.cr-no-motion *::after { a
   .ad-order__when { flex-direction: row; gap: 10px; align-items: baseline; flex-wrap: wrap; }
   .ad-order__side { flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; text-align: left; }
 }
+
+/* Alertes en direct */
+.ad-live { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -8px 0 18px; color: var(--doux); font-size: .92rem; }
+.ad-live code { background: var(--creme-2); padding: 1px 6px; border-radius: 6px; }
+.ad-live__dot { width: 10px; height: 10px; border-radius: 50%; background: var(--vert); box-shadow: 0 0 0 0 rgba(47, 143, 78, .5); animation: live 1.8s infinite; }
+@keyframes live { 70% { box-shadow: 0 0 0 10px rgba(47, 143, 78, 0); } 100% { box-shadow: 0 0 0 0 rgba(47, 143, 78, 0); } }
+.ad-alerts.is-on { background: var(--choco); color: #fff; }
+.ad-order.is-new { animation: newo 2.4s ease 3; box-shadow: 0 0 0 3px var(--dore), var(--ombre); }
+@keyframes newo { 50% { transform: scale(1.01); } }

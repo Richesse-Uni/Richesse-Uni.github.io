@@ -15,6 +15,7 @@ admin: true
         <h1 class="cr-h2">Espace gestion</h1>
       </div>
       <div class="ad-head__actions" data-when="ok" hidden>
+        <button type="button" class="cr-btn cr-btn--ghost cr-btn--sm ad-alerts" data-alerts>🔕 Activer les alertes</button>
         <button type="button" class="cr-btn cr-btn--ghost cr-btn--sm" data-refresh>↻ Actualiser</button>
         <button type="button" class="cr-btn cr-btn--ghost cr-btn--sm" data-export>⬇︎ Exporter les clients (CSV)</button>
       </div>
@@ -43,6 +44,7 @@ admin: true
 
     <!-- Tableau de bord -->
     <div data-when="ok" hidden>
+      <p class="ad-live"><span class="ad-live__dot" aria-hidden="true"></span> En direct : les nouvelles commandes s'affichent toutes seules.{% if cr.formspree_id == "" %} <strong>Alerte e-mail pas encore activée</strong> (voir <code>formspree_id</code> dans les réglages).{% else %} Tu reçois aussi chaque commande par e-mail.{% endif %}</p>
       <div class="ad-kpis" data-kpis></div>
 
       <div class="ad-tabs" role="tablist">

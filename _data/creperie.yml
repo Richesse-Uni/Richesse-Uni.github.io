@@ -29,9 +29,11 @@ creneaux: ["11h30 – 12h30", "12h30 – 13h30", "16h00 – 17h00", "17h00 – 1
 # 2. Colle ici son « Client ID » (live). Tant que c'est vide, le site est en mode démo :
 #    le bouton de paiement en ligne est remplacé par « payer au retrait ».
 paypal_client_id: ""
-# Réception automatique des commandes par e-mail (facultatif mais conseillé) :
-# crée un formulaire gratuit sur formspree.io et colle ici son identifiant (ex. "xyzabcd").
-# Sinon, le client envoie lui-même son récapitulatif par WhatsApp ou e-mail.
+# Alerte e-mail à CHAQUE commande (conseillé) : formulaire gratuit Formspree (50 envois/mois).
+# 1. formspree.io → « Get started » → s'inscrire avec l'adresse qui doit recevoir les commandes
+# 2. « + New Form » → nom « Commandes So'Crêpes » → Create
+# 3. L'adresse du formulaire ressemble à https://formspree.io/f/xabcdefg : colle ici la fin (« xabcdefg »)
+# 4. À la 1re commande, Formspree envoie un e-mail de confirmation : clique sur le lien pour activer.
 formspree_id: ""
 paiement_au_retrait: true        # autoriser aussi le paiement sur place (espèces, CB, Lydia)
 paiement_infos: "Paiement en ligne sécurisé par PayPal (carte bancaire acceptée, sans compte PayPal), ou sur place au retrait."

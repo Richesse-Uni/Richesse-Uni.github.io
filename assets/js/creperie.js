@@ -349,7 +349,20 @@
       auto = true;
       fetch('https://formspree.io/f/' + encodeURIComponent(CFG.formspree_id), {
         method: 'POST', headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ _subject: 'Nouvelle commande ' + state.orderNo, email: field('email') || undefined, commande: text })
+        body: JSON.stringify({
+          _subject: '🥞 Nouvelle commande ' + state.orderNo + ' — ' + field('nom') + ' — ' + longDate(state.date) + ' ' + slot() + ' — ' + euro(total()),
+          email: field('email') || undefined,
+          numero: state.orderNo,
+          client: field('nom'),
+          telephone: field('tel'),
+          jour: longDate(state.date) + ', ' + slot(),
+          mode: mode() === 'livraison' ? 'Livraison : ' + field('adresse') : 'À emporter',
+          articles: Object.keys(cart).map(function (id) { return cart[id] + ' × ' + ITEMS[id].nom; }).join(' / '),
+          total: euro(total()),
+          paiement: state.paid ? 'Payé en ligne (PayPal ' + state.paid + ') — vérifier le montant' : 'À payer au retrait',
+          note: field('note') || '—',
+          commande: text
+        })
       }).then(function (r) { if (!r.ok) throw 0; }).catch(function () {
         $('[data-done-msg]').textContent += ' ⚠️ L\'envoi automatique a échoué : envoie-nous ton récapitulatif avec un des boutons ci-dessous.';
       });
