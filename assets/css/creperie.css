@@ -519,3 +519,5 @@ html.cr-no-motion *, html.cr-no-motion *::before, html.cr-no-motion *::after { a
 .ad-alerts.is-on { background: var(--choco); color: #fff; }
 .ad-order.is-new { animation: newo 2.4s ease 3; box-shadow: 0 0 0 3px var(--dore), var(--ombre); }
 @keyframes newo { 50% { transform: scale(1.01); } }
+.cr-done__actions .cr-btn--block { flex-basis: 100%; }
+.cr-done__actions { margin-bottom: 14px; }

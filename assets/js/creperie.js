@@ -385,18 +385,25 @@
       }).catch(function () {});
     }
 
-    msg += auto ? ' Ta commande nous a été transmise.' : ' Pour la confirmer, envoie-nous ton récapitulatif :';
+    // E-mail déjà rédigé : le client n'a plus qu'à appuyer sur « Envoyer »
+    var mailto = CFG.email ? 'mailto:' + CFG.email + '?subject=' + encodeURIComponent('Commande ' + state.orderNo + ' — ' + field('nom') + ' — ' + longDate(state.date) + ' ' + slot()) +
+      '&body=' + encodeURIComponent('Bonjour So\'Crêpes,\n\nVoici ma commande :\n\n' + text + '\n\nMerci !') : '';
+    if (mailto) msg += ' Dernière étape : envoie-nous ta commande par e-mail. Le message est déjà rédigé, tu n\'as qu\'à appuyer sur « Envoyer ».';
+    else msg += auto ? ' Ta commande nous a été transmise.' : ' Pour la confirmer, envoie-nous ton récapitulatif :';
     $('[data-done-msg]').textContent = msg;
 
     var acts = '';
     if (CFG.whatsapp) acts += '<a class="cr-btn cr-btn--wa" target="_blank" rel="noopener" href="https://wa.me/' + CFG.whatsapp + '?text=' + encodeURIComponent(text) + '">WhatsApp</a>';
-    if (CFG.email) acts += '<a class="cr-btn cr-btn--ghost" href="mailto:' + CFG.email + '?subject=' + encodeURIComponent('Commande ' + state.orderNo) + '&body=' + encodeURIComponent(text) + '">E-mail</a>';
+    if (mailto) acts = '<a class="cr-btn cr-btn--primary cr-btn--block" data-mailto href="' + mailto + '">📧 Envoyer ma commande par e-mail</a>' + acts;
     acts += '<button type="button" class="cr-btn cr-btn--ghost" data-copy>Copier le récap</button>';
     $('[data-send-actions]').innerHTML = acts;
     var cp = $('[data-copy]');
     cp.addEventListener('click', function () {
       (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast('Récapitulatif copié 📋'); }, function () { toast('Copie impossible : sélectionne le texte.'); });
     });
+
+    // ouvre directement l'application e-mail avec le message prêt
+    if (mailto) setTimeout(function () { window.location.href = mailto; }, 600);
 
     try { localStorage.setItem('creperie-derniere-commande', JSON.stringify({ no: state.orderNo, texte: text })); } catch (e) {}
     if (ACC) {
