@@ -10,7 +10,8 @@
   var ITEMS = {};
   CFG.categories.forEach(function (c) {
     c.crepes.forEach(function (p) {
-      ITEMS[p.id] = { id: p.id, nom: p.nom, prix: Math.round(Number(p.prix) * 100), emoji: p.emoji, cat: c.nom, delai: Number(p.delai || 0) };
+      ITEMS[p.id] = { id: p.id, nom: p.nom, prix: Math.round(Number(p.prix) * 100), emoji: p.emoji, cat: c.nom, delai: Number(p.delai || 0),
+        crepes: p.nb_crepes != null ? Number(p.nb_crepes) : (c.id === 'boissons' ? 0 : 1) };
     });
   });
   var DELAI_MIN = Number(CFG.delai_minimum_jours || 0);
@@ -37,6 +38,7 @@
   function mode() { var r = $('input[name="mode"]:checked'); return r ? r.value : 'retrait'; }
   function fee() { return mode() === 'livraison' ? FEE : 0; }
   function total() { return subtotal() + fee(); }
+  function cartCrepes() { return Object.keys(cart).reduce(function (n, id) { return n + cart[id] * ITEMS[id].crepes; }, 0); }
   function neededDelay() {
     return Object.keys(cart).reduce(function (d, id) { return Math.max(d, ITEMS[id].delai || 0); }, DELAI_MIN);
   }
@@ -137,7 +139,7 @@
     $('[data-delay-info]').textContent = 'Au plus tôt dans ' + need + ' jour' + (need > 1 ? 's' : '') + (need > DELAI_MIN ? ' (un article de ton panier demande plus de préparation)' : '');
   }
   document.addEventListener('change', function (e) {
-    if (e.target.name === 'date') state.date = e.target.value;
+    if (e.target.name === 'date') { state.date = e.target.value; renderSlots(); loadSlots(state.date); }
     if (e.target.name === 'mode') { $('[data-address-field]').hidden = mode() !== 'livraison'; }
     if (e.target.name === 'paiement') { $('[data-paypal-zone]').hidden = true; }
     render();
@@ -175,10 +177,66 @@
     });
     $('[data-paypal-zone]').hidden = true;
     $('[data-error]').hidden = true;
-    if (state.step === 2) { renderDates(); prefill(['adresse']); }
+    $('[data-slot-error]').hidden = true;
+    if (state.step === 2) { renderDates(); prefill(['adresse']); renderSlots(); loadSlots(state.date); }
     if (state.step === 3) prefill(['nom', 'tel', 'email', 'adresse']);
     render();
     $('.cr-drawer__body').scrollTop = 0;
+  }
+
+  // ---- Places par créneau (compteurs « creneaux/{date_créneau} » dans Firestore) ----
+  var LIM = { commandes: Number((CFG.limite_creneau || {}).commandes || 0), crepes: Number((CFG.limite_creneau || {}).crepes || 0) };
+  var LIMITS_ON = !!(ACC && ACC.online && (LIM.commandes || LIM.crepes));
+  var occ = {};            // date → { créneau → { commandes, crepes } } (null = inconnu)
+  function slotId(date, s) { return date + '_' + String(s).replace(/[^0-9a-z]/gi, ''); }
+  function slotRoom(date, s) {
+    var o = occ[date] && occ[date][s]; if (!o) return null;
+    return { commandes: LIM.commandes ? LIM.commandes - o.commandes : Infinity, crepes: LIM.crepes ? LIM.crepes - o.crepes : Infinity };
+  }
+  function slotFull(date, s) {
+    var r = slotRoom(date, s); if (!r) return false;
+    return r.commandes <= 0 || r.crepes < Math.max(1, cartCrepes());
+  }
+  function loadSlots(date, tries) {
+    if (!LIMITS_ON || !date) return;
+    var db = ACC.db();
+    if (!db) { if ((tries || 0) < 20) setTimeout(function () { loadSlots(date, (tries || 0) + 1); }, 400); return; }
+    var names = (CFG.creneaux || []);
+    Promise.all(names.map(function (s) { return db.collection('creneaux').doc(slotId(date, s)).get(); })).then(function (docs) {
+      occ[date] = {};
+      docs.forEach(function (d, i) { var v = d.exists ? d.data() : {}; occ[date][names[i]] = { commandes: Number(v.commandes || 0), crepes: Number(v.crepes || 0) }; });
+      renderSlots();
+    }).catch(function () { /* règles pas encore publiées : pas de limite affichée */ });
+  }
+  function renderSlots() {
+    $$('[data-slots] label').forEach(function (lab) {
+      var inp = lab.querySelector('input'), sp = lab.querySelector('span'), s = inp.value;
+      var r = state.date ? slotRoom(state.date, s) : null, full = state.date ? slotFull(state.date, s) : false;
+      inp.disabled = full; lab.classList.toggle('is-full', full);
+      if (full && inp.checked) inp.checked = false;
+      var info = '';
+      if (full) info = r && r.commandes > 0 ? 'Plus assez de place' : 'Complet';
+      else if (r && r.commandes <= 3) info = 'Plus que ' + r.commandes + ' place' + (r.commandes > 1 ? 's' : '');
+      sp.innerHTML = s + (info ? '<small>' + info + '</small>' : '');
+    });
+  }
+  // Réserve la place juste avant de valider. Si le créneau vient d'être rempli → false.
+  // En cas de souci technique (règles non publiées, réseau…), on ne bloque pas la commande.
+  function reserveSlot() {
+    var sid = slotId(state.date, slot());
+    if (!LIMITS_ON || state.reserved === sid) return Promise.resolve(true);
+    var db = ACC.db(); if (!db) return Promise.resolve(true);
+    var ref = db.collection('creneaux').doc(sid), n = cartCrepes(), FULL = 'complet';
+    return db.runTransaction(function (tx) {
+      return tx.get(ref).then(function (d) {
+        var v = d.exists ? d.data() : {}, c = Number(v.commandes || 0), k = Number(v.crepes || 0);
+        if ((LIM.commandes && c + 1 > LIM.commandes) || (LIM.crepes && k + n > LIM.crepes)) throw new Error(FULL);
+        tx.set(ref, { date: state.date, commandes: c + 1, crepes: k + n });
+      });
+    }).then(function () { state.reserved = sid; return true; }, function (e) {
+      if (e && e.message === FULL) return false;
+      return true;
+    });
   }
 
   // ---- Rendu --------------------------------------------------------------
@@ -280,8 +338,22 @@
   function submit() {
     if (!validate()) return;
     state.orderNo = state.orderNo || newOrderNo();
-    if (payMode() === 'en-ligne') return startPayPal();
-    finish();
+    var next = $('[data-next]'); next.disabled = true;
+    reserveSlot().then(function (ok) {
+      next.disabled = false;
+      if (!ok) {
+        delete occ[state.date];
+        go(2);
+        var full = slot();
+        $$('input[name="creneau"]').forEach(function (r) { r.checked = false; });
+        var box = $('[data-slot-error]'); box.hidden = false;
+        box.textContent = 'Oups, le créneau ' + full + ' vient d\'être complet. Choisis un autre créneau ou un autre jour.';
+        render();
+        return;
+      }
+      if (payMode() === 'en-ligne') return startPayPal();
+      finish();
+    });
   }
 
   // PayPal (chargé uniquement si un Client ID est configuré)
@@ -434,7 +506,8 @@
   }
 
   function resetAfterOrder() {
-    state = { step: 1, date: null, paid: null, orderNo: null };
+    state = { step: 1, date: null, paid: null, orderNo: null, reserved: null };
+    occ = {};
     $$('input[name="creneau"]').forEach(function (r) { r.checked = false; });
     $('[name="note"]', drawer).value = '';
     go(1);

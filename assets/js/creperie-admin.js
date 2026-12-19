@@ -65,12 +65,35 @@
   document.addEventListener('change', function (e) {
     var sel = e.target.closest('[data-statut]'); if (!sel) return;
     var no = sel.dataset.statut, val = sel.value;
+    var ord = orders.filter(function (o) { return o.no === no; })[0], old = ord ? ord.statut : '';
     ACC.db().collection('commandes').doc(no).update({ statut: val }).then(function () {
       orders.forEach(function (o) { if (o.no === no) o.statut = val; });
+      // une commande annulée libère sa place dans le créneau (et la reprend si on la rétablit)
+      if (ord && (val === 'annulee') !== (old === 'annulee')) freeSlot(ord, val === 'annulee' ? -1 : 1);
       toast('Commande ' + no + ' : ' + (STATUTS.filter(function (s) { return s[0] === val; })[0] || ['', val])[1]);
       renderKpis(); sel.closest('.ad-order').dataset.st = val;
     }).catch(function () { toast('⚠️ Impossible de changer le statut. Vérifie les règles Firestore.'); });
   });
+
+  // ---- Places des créneaux ------------------------------------------------
+  var NB = {};
+  try {
+    JSON.parse(($('#cr-cat') || {}).textContent || '[]').forEach(function (c) {
+      c.crepes.forEach(function (p) { NB[p.nom] = p.nb_crepes != null ? Number(p.nb_crepes) : (c.id === 'boissons' ? 0 : 1); });
+    });
+  } catch (e) {}
+  function orderCrepes(o) {
+    return (o.articles || []).reduce(function (n, a) {
+      var m = /^(\d+)\s*×\s*(.+)$/.exec(String(a)); if (!m) return n;
+      return n + Number(m[1]) * (NB[m[2].trim()] != null ? NB[m[2].trim()] : 1);
+    }, 0);
+  }
+  function freeSlot(o, sign) {
+    if (!o.date || !o.creneau || !window.firebase) return;
+    var inc = firebase.firestore.FieldValue.increment;
+    var id = o.date + '_' + String(o.creneau).replace(/[^0-9a-z]/gi, '');
+    ACC.db().collection('creneaux').doc(id).set({ date: o.date, commandes: inc(sign), crepes: inc(sign * orderCrepes(o)) }, { merge: true }).catch(function () {});
+  }
 
   // ---- Données ------------------------------------------------------------
   // Écoute en direct : chaque nouvelle commande apparaît sans recharger, avec une alerte.

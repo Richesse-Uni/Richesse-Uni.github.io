@@ -68,6 +68,22 @@ service cloud.firestore {
       }
     }
 
+    // Places prises par créneau (date + heure) : lisibles par tous, chaque commande ajoute
+    // exactement 1 commande et ses crêpes ; la gérante peut corriger librement.
+    match /creneaux/{id} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['date', 'commandes', 'crepes'])
+        && request.resource.data.date is string && id.matches(request.resource.data.date + '_[0-9A-Za-z]{1,40}')
+        && request.resource.data.commandes == 1
+        && request.resource.data.crepes is int && request.resource.data.crepes >= 0 && request.resource.data.crepes <= 200;
+      allow update: if gerante() || (request.resource.data.keys().hasOnly(['date', 'commandes', 'crepes'])
+        && request.resource.data.date == resource.data.date
+        && request.resource.data.commandes == resource.data.commandes + 1
+        && request.resource.data.crepes is int && request.resource.data.crepes >= resource.data.crepes
+        && request.resource.data.crepes <= resource.data.crepes + 200);
+      allow create: if gerante();
+    }
+
     // Toutes les commandes (avec ou sans compte) : seule la gérante peut les lire et changer leur statut
     match /commandes/{no} {
       allow create: if request.resource.data.keys().hasOnly(['no', 'jour', 'date', 'creneau', 'mode', 'articles', 'total', 'total_centimes', 'paye', 'ref_paiement', 'texte', 'cree_le', 'statut', 'client_nom', 'client_tel', 'client_email', 'adresse', 'note', 'uid'])

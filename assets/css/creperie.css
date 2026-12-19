@@ -281,6 +281,10 @@ h1, h2, h3, h4 { font-family: "Fredoka", "DM Sans", system-ui, sans-serif; line-
 .cr-dates strong { display: block; font-family: "Fredoka", sans-serif; font-size: 1.4rem; }
 .cr-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .cr-slots span { text-align: center; padding: 10px; font-size: .92rem; }
+.cr-slots span small { display: block; font-size: .72rem; font-weight: 700; color: var(--caramel-fonce); }
+.cr-slots input:checked + span small { color: var(--dore); }
+.cr-slots .is-full span { opacity: .5; cursor: not-allowed; background: #f3ecef; }
+.cr-slots .is-full span small { text-decoration: none; display: block; color: #b23a1c; }
 .cr-hint { margin: 8px 0 0; color: var(--fraise); font-size: .9rem; }
 .cr-recap { background: var(--creme-2); border-radius: 14px; padding: 12px 16px; margin-bottom: 18px; }
 .cr-recap p { margin: 2px 0; }

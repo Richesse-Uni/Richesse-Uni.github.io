@@ -218,6 +218,7 @@ permalink: /creperie/
         <div class="cr-slots" data-slots>
           {% for s in cr.creneaux %}<label><input type="radio" name="creneau" value="{{ s }}"><span>{{ s }}</span></label>{% endfor %}
         </div>
+        <p class="cr-error" data-slot-error hidden></p>
       </fieldset>
     </div>
 
