@@ -18,5 +18,9 @@
 <div id="annonce" role="status" aria-live="polite"></div>
 <script src="ecoute.js"></script>
 <script src="app.js"></script>
+<script>
+// Moteur web trop ancien : app.js n'a pas pu être lu.
+if (!window.Rhema) document.getElementById('vue').innerHTML = '<h1>Une mise à jour est nécessaire</h1><p>Rhema a besoin d’une version plus récente de ton navigateur. Sur Android, mets à jour « Android System WebView » et « Chrome » dans le Play Store, puis rouvre l’application.</p>';
+</script>
 </body>
 </html>

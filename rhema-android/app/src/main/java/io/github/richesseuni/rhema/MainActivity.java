@@ -242,6 +242,7 @@ public class MainActivity extends Activity {
             return new JSONObject()
                     .put("verrou", Etat.verrou(a))
                     .put("rdv", Etat.rdv(a))
+                    .put("debut", Etat.debut(a))
                     .put("superpo", Settings.canDrawOverlays(a))
                     .put("micro", micro())
                     .put("voix", SpeechRecognizer.isRecognitionAvailable(a))

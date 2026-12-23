@@ -20,7 +20,7 @@ let S = lireEtat();
 function lireEtat() {
   let brut = null;
   try { brut = JSON.parse((N ? N.charger() : localStorage.getItem('rhema')) || 'null'); } catch (e) { console.error(e); }
-  return { ...structuredClone(DEFAUT), ...brut };
+  return { ...JSON.parse(JSON.stringify(DEFAUT)), ...brut };
 }
 function sauver() {
   const t = JSON.stringify(S);
@@ -57,7 +57,7 @@ function resume(ch) {
   // « Genèse 1 à 3 », « Genèse 50, Exode 1 »
   const groupes = [];
   for (const r of ch) {
-    const [l, c] = r.split('.').map(Number), g = groupes.at(-1);
+    const [l, c] = r.split('.').map(Number), g = groupes[groupes.length - 1];
     if (g && g.l === l && g.b === c - 1) g.b = c; else groupes.push({ l, a: c, b: c });
   }
   return groupes.map(g => g.a === g.b ? titreChap(`${g.l}.${g.a}`) : `${g.l === 19 ? 'Psaumes' : nomLivre(g.l)} ${g.a} à ${g.b}`).join(', ');
@@ -83,7 +83,7 @@ function prochains(n) {
 
 /* ---------- Rendez-vous ---------- */
 const parJour = () => S.rdvs.reduce((s, r) => s + r.n * r.j.length / 7, 0);
-const fait = (id, d) => S.lectures.some(x => x.rdv === id && x.d === d);
+const fait = (id, d) => S.lectures.some(x => x.rdv === id && (x.du || x.d) === d);
 function prochainRdv() {
   for (let k = 0; k < 8; k++) {
     const d = new Date(); d.setDate(d.getDate() + k);
@@ -168,6 +168,7 @@ function synchroniserVerrou() {
     const c = S.encours;
     if (!c || (c.rdv === 'essai') !== (e.rdv === 'essai')) nouvelleSession(e.rdv, true);
     else if (!c.verrou) { c.verrou = true; c.rdv = e.rdv; sauver(); }
+    S.encours.du = jour(new Date(e.debut)); sauver(); // après minuit, la lecture compte pour la veille
     if (!autorise(location.hash)) location.replace('#/lecture');
   } else if (S.encours && S.encours.verrou) {
     if (S.encours.rdv === 'essai') S.encours = null; else S.encours.verrou = false;
@@ -183,7 +184,7 @@ function terminer() {
   let id = null;
   if (!essai) {
     id = 'j' + Date.now();
-    S.lectures.push({ d: jour(), t: Date.now(), ch: c.ch, rdv: c.rdv });
+    S.lectures.push({ d: jour(), du: c.verrou ? c.du : jour(), t: Date.now(), ch: c.ch, rdv: c.rdv });
     S.journal.unshift({ id, d: jour(), ch: c.ch, compris: '', rhema: '', pas: '' });
   }
   S.encours = null; suivi = null; sauver();
@@ -380,7 +381,7 @@ const VUES = {
         const d = JSON.parse(await e.target.files[0].text());
         if (!Array.isArray(d.rdvs) || !Array.isArray(d.journal)) throw 0;
         // Les autorisations dépendent du téléphone : on garde celles d'ici.
-        S = { ...structuredClone(DEFAUT), ...d, arme: S.arme, voixOk: S.voixOk, encours: null };
+        S = { ...JSON.parse(JSON.stringify(DEFAUT)), ...d, arme: S.arme, voixOk: S.voixOk, encours: null };
         programmer(); dire('Copie restaurée'); VUES.reglages();
       } catch (_) { dire('Ce fichier n’est pas une copie de Rhema'); }
     };

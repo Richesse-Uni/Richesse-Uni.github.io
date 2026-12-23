@@ -1,5 +1,6 @@
 package io.github.richesseuni.rhema;
 
+import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -18,6 +19,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
@@ -29,7 +31,8 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Tant que le verrou est actif, recouvre l'écran dès que la lecture n'est plus au premier plan.
+ * Tant que le verrou est actif, recouvre l'écran dès que la lecture n'est plus au premier plan,
+ * puis la ramène devant.
  * Les appels (entrants, en cours, d'urgence) passent toujours.
  */
 public class BlocageService extends Service {
@@ -41,6 +44,7 @@ public class BlocageService extends Service {
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable tic = this::tic;
     private View voile;
+    private long dernierRappel;
 
     static void demarrer(Context c) {
         try {
@@ -119,8 +123,22 @@ public class BlocageService extends Service {
             return;
         }
         boolean libre = MainActivity.devant || SystemClock.elapsedRealtime() < pauseJusqua || enAppel();
-        if (libre) decouvrir(); else couvrir();
+        if (libre) {
+            decouvrir();
+        } else {
+            couvrir();
+            // Certains écrans d'Android (Réglages…) masquent les voiles : on ramène aussi la lecture devant.
+            long t = SystemClock.elapsedRealtime();
+            if (t - dernierRappel > 1500 && ecranUtilisable()) {
+                dernierRappel = t;
+                ouvrirLecture();
+            }
+        }
         h.postDelayed(tic, 400);
+    }
+
+    private boolean ecranUtilisable() {
+        return getSystemService(PowerManager.class).isInteractive() && !getSystemService(KeyguardManager.class).isKeyguardLocked();
     }
 
     private boolean enAppel() {
@@ -132,7 +150,6 @@ public class BlocageService extends Service {
     }
 
     private void ouvrirLecture() {
-        pauseJusqua = 0;
         try {
             startActivity(lecture());
         } catch (RuntimeException e) {
@@ -178,7 +195,7 @@ public class BlocageService extends Service {
         TextView sous = texte("Lis tes chapitres à voix haute pour débloquer ton téléphone.", 17, 0xFFE6EEEC);
         sous.setPadding(0, dp(12), 0, dp(32));
         l.addView(sous);
-        l.addView(bouton("Ouvrir ma lecture", 0xFFFFC15E, 0xFF251802, x -> ouvrirLecture()));
+        l.addView(bouton("Ouvrir ma lecture", 0xFFFFC15E, 0xFF251802, x -> { suspendre(0); ouvrirLecture(); }));
         l.addView(bouton("Appel d’urgence", Color.TRANSPARENT, 0xFFFFC15E, x -> appelUrgence(this)));
         return l;
     }

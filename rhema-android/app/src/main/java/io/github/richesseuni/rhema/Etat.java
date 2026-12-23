@@ -63,16 +63,20 @@ final class Etat {
 
     static String rdv(Context c) { return prefs(c).getString("rdv", ""); }
 
+    static long debut(Context c) { return prefs(c).getLong("debut", 0); }
+
     static void verrouiller(Context c, String rdv) {
-        if (!verrou(c)) prefs(c).edit().putBoolean("actif", true).putString("rdv", rdv).commit();
+        if (!verrou(c)) prefs(c).edit().putBoolean("actif", true).putString("rdv", rdv).putLong("debut", System.currentTimeMillis()).commit();
         BlocageService.demarrer(c);
     }
 
-    /** Lecture terminée (ou sortie de secours) : le rendez-vous du jour ne sonnera plus. */
+    /** Lecture terminée (ou sortie de secours) : ce rendez-vous ne sonnera plus ce jour-là. */
     static void debloquer(Context c, String rdv, long maintenant) {
         SharedPreferences.Editor e = prefs(c).edit().putBoolean("actif", false);
+        // Une lecture finie après minuit compte pour le jour où le blocage a commencé.
+        long quand = verrou(c) ? debut(c) : maintenant;
         if (!rdv.isEmpty() && !ESSAI.equals(rdv)) {
-            String jour = jour(maintenant), faits = prefs(c).getString("faits", "");
+            String jour = jour(quand), faits = prefs(c).getString("faits", "");
             e.putString("faits", (faits.startsWith(jour) ? faits : jour + ";") + rdv + ";");
         }
         e.commit();
