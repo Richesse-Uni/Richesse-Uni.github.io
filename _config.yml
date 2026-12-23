@@ -45,6 +45,7 @@ exclude:
   - .bundle/
   - .jekyll-cache/
   - .devcontainer/
+  - rhema-android/
   - Gemfile
   - Gemfile.lock
   - package.json

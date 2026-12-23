@@ -1,0 +1,78 @@
+name: Application Rhema (Android)
+
+on:
+  push:
+    paths: ['rhema/**', 'rhema-android/**', '.github/workflows/rhema.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Écoute de la lecture (toute la Bible)
+        run: node --test rhema-android/tests/*.test.js
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.11.1 }
+      - name: Compilation
+        working-directory: rhema-android
+        run: |
+          gradle --no-daemon lintRelease assembleRelease assembleDebug
+          cp app/build/outputs/apk/release/app-release.apk rhema.apk
+          cp app/build/outputs/apk/debug/app-debug.apk rhema-debug.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: rhema, path: rhema-android/rhema*.apk, if-no-files-found: error }
+
+  blocage:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { api: [29, 34] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: rhema }
+      - name: Accès à KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Blocage sur Android ${{ matrix.api }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          script: CAPTURES=captures node rhema-android/tests/blocage-emulateur.mjs rhema-debug.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: captures-${{ matrix.api }}, path: captures }
+
+  publier:
+    if: github.ref == 'refs/heads/main'
+    needs: [apk, blocage]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: rhema }
+      - name: Lien de téléchargement stable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view rhema >/dev/null 2>&1 || gh release create rhema --target "$GITHUB_SHA" --title "Rhema pour Android" --notes "Télécharge rhema.apk depuis ton téléphone, puis ouvre-le pour l’installer."
+          gh release upload rhema rhema.apk --clobber

@@ -1,0 +1,37 @@
+plugins { id 'com.android.application' }
+
+// L'interface est celle du site (dossier ../rhema), embarquée telle quelle dans l'application.
+def interfaceWeb = tasks.register('interfaceWeb', Sync) {
+    from(rootProject.file('../rhema')) { exclude 'sw.js', 'manifest.webmanifest' }
+    into layout.buildDirectory.dir('interface/www')
+}
+
+android {
+    namespace 'io.github.richesseuni.rhema'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'io.github.richesseuni.rhema'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    // Clé publique de test : elle garde la même signature d'une version à l'autre pour que
+    // les mises à jour s'installent. À remplacer par une clé privée avant une publication sur un store.
+    signingConfigs {
+        test {
+            storeFile rootProject.file('test.keystore')
+            storePassword 'android'
+            keyAlias 'rhema'
+            keyPassword 'android'
+        }
+    }
+    buildTypes {
+        release { signingConfig signingConfigs.test }
+        debug { signingConfig signingConfigs.test }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('interface')
+    lint { abortOnError true; checkReleaseBuilds true; disable 'ExpiredTargetSdkVersion', 'OldTargetApi' }
+}
+tasks.named('preBuild') { dependsOn interfaceWeb }

@@ -1,0 +1,187 @@
+package io.github.richesseuni.rhema;
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Build;
+import android.util.AtomicFile;
+import android.util.Log;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Calendar;
+
+/** Ce qui doit survivre à un redémarrage : données de l'interface, rendez-vous et verrou. */
+final class Etat {
+    static final String TAG = "Rhema";
+    static final String ESSAI = "essai";
+
+    private Etat() {}
+
+    private static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences("verrou", Context.MODE_PRIVATE);
+    }
+
+    // --- Données de l'interface (notes, versets, progression) ---
+
+    private static AtomicFile fichier(Context c) {
+        return new AtomicFile(new File(c.getFilesDir(), "etat.json"));
+    }
+
+    static synchronized String charger(Context c) {
+        try {
+            return new String(fichier(c).readFully(), StandardCharsets.UTF_8);
+        } catch (IOException absent) {
+            return "";
+        }
+    }
+
+    static synchronized void sauver(Context c, String json) {
+        AtomicFile f = fichier(c);
+        FileOutputStream s = null;
+        try {
+            s = f.startWrite();
+            s.write(json.getBytes(StandardCharsets.UTF_8));
+            f.finishWrite(s);
+        } catch (IOException e) {
+            Log.e(TAG, "Enregistrement impossible", e);
+            if (s != null) f.failWrite(s);
+        }
+    }
+
+    // --- Verrou ---
+
+    static boolean verrou(Context c) { return prefs(c).getBoolean("actif", false); }
+
+    static String rdv(Context c) { return prefs(c).getString("rdv", ""); }
+
+    static void verrouiller(Context c, String rdv) {
+        if (!verrou(c)) prefs(c).edit().putBoolean("actif", true).putString("rdv", rdv).commit();
+        BlocageService.demarrer(c);
+    }
+
+    /** Lecture terminée (ou sortie de secours) : le rendez-vous du jour ne sonnera plus. */
+    static void debloquer(Context c, String rdv, long maintenant) {
+        SharedPreferences.Editor e = prefs(c).edit().putBoolean("actif", false);
+        if (!rdv.isEmpty() && !ESSAI.equals(rdv)) {
+            String jour = jour(maintenant), faits = prefs(c).getString("faits", "");
+            e.putString("faits", (faits.startsWith(jour) ? faits : jour + ";") + rdv + ";");
+        }
+        e.commit();
+        planifier(c, maintenant);
+        BlocageService.reveiller();
+    }
+
+    private static boolean fait(Context c, String rdv, long quand) {
+        String f = prefs(c).getString("faits", "");
+        return f.startsWith(jour(quand)) && f.contains(";" + rdv + ";");
+    }
+
+    private static String jour(long t) {
+        Calendar k = Calendar.getInstance();
+        k.setTimeInMillis(t);
+        return k.get(Calendar.YEAR) + "-" + k.get(Calendar.DAY_OF_YEAR);
+    }
+
+    // --- Rendez-vous ---
+
+    static void programmer(Context c, String json, long maintenant) {
+        if (!json.equals(prefs(c).getString("programme", ""))) {
+            // Un horaire modifié ne vaut que pour la suite : il ne bloque pas rétroactivement.
+            prefs(c).edit().putString("programme", json).putLong("vu", maintenant).commit();
+        }
+        verifier(c, maintenant);
+    }
+
+    /** Bloque si un rendez-vous est passé depuis la dernière vérification, puis arme le suivant. */
+    static void verifier(Context c, long maintenant) {
+        if (verrou(c)) {
+            BlocageService.demarrer(c);
+        } else {
+            long vu = prefs(c).getLong("vu", maintenant);
+            String du = echu(c, Math.min(vu, maintenant), maintenant);
+            if (du != null) verrouiller(c, du);
+        }
+        prefs(c).edit().putLong("vu", maintenant).commit();
+        planifier(c, maintenant);
+    }
+
+    private static JSONArray rdvs(Context c) {
+        try {
+            JSONObject p = new JSONObject(prefs(c).getString("programme", "{}"));
+            if (p.optBoolean("arme")) return p.getJSONArray("rdvs");
+        } catch (JSONException e) {
+            Log.e(TAG, "Programme illisible", e);
+        }
+        return new JSONArray();
+    }
+
+    /** Heure du rendez-vous, décalée de {@code plus} jours, ou -1 s'il n'a pas lieu ce jour-là. */
+    private static long heure(JSONObject r, int plus, long maintenant) {
+        String[] hm = r.optString("h", "06:00").split(":");
+        Calendar k = Calendar.getInstance();
+        k.setTimeInMillis(maintenant);
+        k.add(Calendar.DAY_OF_YEAR, plus);
+        k.set(Calendar.HOUR_OF_DAY, Integer.parseInt(hm[0]));
+        k.set(Calendar.MINUTE, Integer.parseInt(hm[1]));
+        k.set(Calendar.SECOND, 0);
+        k.set(Calendar.MILLISECOND, 0);
+        JSONArray jours = r.optJSONArray("j");
+        int jour = k.get(Calendar.DAY_OF_WEEK) - 1; // 0 = dimanche, comme en JavaScript
+        for (int i = 0; jours != null && i < jours.length(); i++) if (jours.optInt(i, -1) == jour) return k.getTimeInMillis();
+        return -1;
+    }
+
+    static String echu(Context c, long vu, long maintenant) {
+        JSONArray rs = rdvs(c);
+        String du = null;
+        for (int i = 0; i < rs.length(); i++) {
+            JSONObject r = rs.optJSONObject(i);
+            long t = heure(r, 0, maintenant);
+            if (t > vu && t <= maintenant && !fait(c, r.optString("id"), maintenant)) du = r.optString("id");
+        }
+        return du;
+    }
+
+    static long prochain(Context c, long maintenant) {
+        JSONArray rs = rdvs(c);
+        long mini = Long.MAX_VALUE;
+        for (int i = 0; i < rs.length(); i++) {
+            JSONObject r = rs.optJSONObject(i);
+            for (int k = 0; k < 8; k++) {
+                long t = heure(r, k, maintenant);
+                if (t > maintenant && !(k == 0 && fait(c, r.optString("id"), maintenant))) {
+                    mini = Math.min(mini, t);
+                    break;
+                }
+            }
+        }
+        return mini;
+    }
+
+    private static void planifier(Context c, long maintenant) {
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        PendingIntent pi = PendingIntent.getBroadcast(c, 1, new Intent(c, Reveil.class),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        long t = prochain(c, maintenant);
+        if (t == Long.MAX_VALUE) {
+            am.cancel(pi);
+            return;
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()) {
+            // Comme un réveil : à l'heure même quand le téléphone dort.
+            PendingIntent ouvrir = PendingIntent.getActivity(c, 2, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+            am.setAlarmClock(new AlarmManager.AlarmClockInfo(t, ouvrir), pi);
+        } else {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi);
+        }
+    }
+}

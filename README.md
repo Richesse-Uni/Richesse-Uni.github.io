@@ -10,6 +10,7 @@ Site personnel (CV / portfolio) de Richesse Otsie, généré avec [Jekyll](https
 - [`outils/fiche-exploitation-journaliere.html`](outils/fiche-exploitation-journaliere.html) — outil de gestion de caisse développé pour Les Boutiques Louis-Prisque
 - [`iec/`](iec) — site d'**Impact Entrepreneurs Chrétiens (IEC)**, accessible sur `/iec/`
 - [`icc-amiens/`](icc-amiens) — site de l'église locale **Impact Centre Chrétien Amiens**, accessible sur `/icc-amiens/`
+- [`rhema/`](rhema) + [`rhema-android/`](rhema-android) — **Rhema**, application qui bloque le téléphone à l'heure choisie jusqu'à ce que les chapitres de la Bible soient lus à voix haute ; interface web sur `/rhema/`, application Android compilée par GitHub Actions ([mode d'emploi](rhema-android/README.md))
 - [`creperie/`](creperie) — redirections vers le site **So'Crêpes**, qui a déménagé sur https://socrepes.github.io
 
 ## Site IEC (Impact Entrepreneurs Chrétiens)

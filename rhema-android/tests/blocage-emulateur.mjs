@@ -1,0 +1,101 @@
+// Vérifie le blocage sur un vrai Android (émulateur) : node rhema-android/tests/blocage-emulateur.mjs app-debug.apk
+import { execFileSync } from 'node:child_process';
+import { writeFileSync, mkdirSync } from 'node:fs';
+import assert from 'node:assert';
+
+const APP = 'io.github.richesseuni.rhema', DOSSIER = process.env.CAPTURES || 'captures';
+mkdirSync(DOSSIER, { recursive: true });
+const adb = (args, o = {}) => execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 64e6, stdio: ['pipe', 'pipe', 'pipe'], ...o });
+const sh = c => adb(['shell', c]);
+const pause = ms => new Promise(r => setTimeout(r, ms));
+const touche = k => sh(`input keyevent ${k}`);
+const devant = () => (sh('dumpsys activity activities').match(/(?:topResumedActivity|mResumedActivity|ResumedActivity)[:=].*?\s([\w.]+)\/[\w.]+/) || [])[1] || '';
+// Le voile est la seule fenêtre de type 2038 (superposition) de l'application.
+const voile = () => sh('dumpsys window windows').split(/\n(?=\s*Window #)/).some(w => w.includes(APP) && /ty=(APPLICATION_OVERLAY|2038)/.test(w) && /isVisible=true|isOnScreen=true/.test(w));
+let n = 0;
+const photo = nom => writeFileSync(`${DOSSIER}/${String(++n).padStart(2, '0')}-${nom}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64e6 }));
+async function attendre(quoi, f, s = 15) {
+  const fin = Date.now() + s * 1000;
+  for (;;) {
+    let ok = false; try { ok = await f(); } catch (e) { if (Date.now() > fin) throw e; }
+    if (ok) { console.log('✓', quoi); return; }
+    if (Date.now() > fin) { photo('echec'); console.log('devant =', devant(), 'voile =', voile()); console.log(sh(`logcat -d -t 400 | grep -iE "rhema|AndroidRuntime|ActivityTaskManager" | tail -60`)); throw new Error('Échec : ' + quoi); }
+    await pause(500);
+  }
+}
+async function toucher(texte) {
+  sh('uiautomator dump /sdcard/u.xml'); const x = sh('cat /sdcard/u.xml');
+  const m = x.match(new RegExp(`text="${texte}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`)); assert(m, `« ${texte} » absent de l'écran`);
+  sh(`input tap ${(+m[1] + +m[3]) >> 1} ${(+m[2] + +m[4]) >> 1}`);
+}
+async function js(expression) {
+  const pid = sh(`pidof ${APP}`).trim();
+  adb(['forward', 'tcp:9333', `localabstract:webview_devtools_remote_${pid}`]);
+  const [page] = await (await fetch('http://127.0.0.1:9333/json')).json();
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((ok, ko) => { ws.onopen = ok; ws.onerror = ko; });
+  const r = await new Promise(ok => { ws.onmessage = e => ok(JSON.parse(e.data)); ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true, awaitPromise: true } })); });
+  ws.close();
+  if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails));
+  return r.result.result.value;
+}
+async function demarrage() {
+  adb(['wait-for-device']);
+  for (let i = 0; i < 120; i++) { try { if (sh('getprop sys.boot_completed').trim() === '1') break; } catch (_) {} await pause(1000); }
+  await pause(4000); touche(82); sh('wm dismiss-keyguard');
+}
+
+await demarrage();
+adb(['install', '-r', '-g', process.argv[2]]);
+sh(`appops set ${APP} SYSTEM_ALERT_WINDOW allow`);
+const [h, m] = sh('date +%H:%M').trim().split(':').map(Number), t = h * 60 + m + 2;
+assert(t < 1439, 'trop près de minuit');
+const heure = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+const etat = { nom: 'Test', pret: true, arme: true, voixOk: true, rdvs: [{ id: 'r1', h: heure, n: 1, j: [0, 1, 2, 3, 4, 5, 6] }], pos: [19, 117] };
+adb(['shell', `run-as ${APP} sh -c 'mkdir -p files && cat > files/etat.json'`], { input: JSON.stringify(etat) });
+sh(`am start -n ${APP}/.MainActivity`);
+await attendre('l’application s’ouvre', async () => (await js('S.nom + location.hash')).startsWith('Test'), 40);
+photo('accueil');
+assert.equal(await js('S.arme'), true, 'le blocage est resté armé');
+touche(3);
+await attendre('avant l’heure, le téléphone est libre', () => devant() !== APP && !voile());
+
+await attendre(`à ${heure}, la lecture s’impose toute seule`, () => devant() === APP, 200);
+await pause(2500); photo('verrou');
+touche(4); await pause(1000); assert.equal(devant(), APP); console.log('✓ le bouton Retour ne sort pas');
+touche(3); await attendre('Accueil : l’écran se recouvre', voile); await pause(1500); photo('voile');
+sh('am start -a android.settings.SETTINGS'); await pause(3000); assert(voile()); photo('voile-sur-reglages'); console.log('✓ les Réglages restent cachés');
+touche(187); await pause(1500); assert(voile()); console.log('✓ les applis récentes restent cachées'); touche(3);
+
+adb(['root']); await pause(3000); adb(['wait-for-device']);
+sh(`kill -9 $(pidof ${APP})`);
+await attendre('processus tué : le blocage revient', () => voile() || devant() === APP, 60);
+
+adb(['reboot']); await pause(8000); await demarrage();
+await attendre('après redémarrage : toujours bloqué', () => voile() || devant() === APP, 90);
+photo('apres-redemarrage');
+touche(3); await attendre('voile après redémarrage', voile, 30);
+
+adb(['emu', 'gsm', 'call', '5551234']);
+await attendre('un appel entrant passe', () => !voile(), 20); photo('appel');
+adb(['emu', 'gsm', 'cancel', '5551234']);
+await attendre('le blocage reprend après l’appel', () => voile() || devant() === APP, 30);
+if (!voile()) { touche(3); await attendre('voile', voile); }
+
+await toucher('Appel d’urgence');
+await attendre('l’appel d’urgence ouvre le téléphone', () => !voile() && /dialer|contacts|phone/.test(devant()), 20); photo('urgence');
+touche(3); await attendre('puis le blocage reprend', voile, 75);
+
+await toucher('Ouvrir ma lecture');
+await attendre('retour à la lecture', () => devant() === APP && !voile());
+await attendre('page prête', async () => await js('document.readyState === "complete" && !!S.encours && S.encours.verrou'), 30);
+await js('voix.possible = () => true; S.encours.etape = "lire"; VUES.lecture()'); await pause(1500);
+await js('document.querySelector("#micro").click()'); await pause(1500);
+await js('Rhema.natif("voix", { e: "final", t: "bonjour je ne lis pas la bible je parle d autre chose" })');
+touche(3); await attendre('parler d’autre chose ne débloque pas', voile); await toucher('Ouvrir ma lecture');
+await attendre('retour à la lecture', () => devant() === APP && !voile()); await pause(1000); photo('lecture');
+await js('chapitre(19, 117).then(vs => vs.forEach(t => Rhema.natif("voix", { e: "final", t: t.toLowerCase() })))');
+await attendre('lire le Psaume 117 débloque', async () => !JSON.parse(await js('Natif.etat()')).verrou); await pause(1500); photo('debloque');
+touche(3); await pause(2500); assert(devant() !== APP && !voile()); console.log('✓ le téléphone est libre');
+photo('libre');
+const alarme = sh(`dumpsys alarm`).includes(APP); assert(alarme); console.log('✓ le rendez-vous de demain est programmé');

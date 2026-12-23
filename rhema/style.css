@@ -1,0 +1,164 @@
+/* « Ta parole est une lampe à mes pieds » : pendant la lecture, l'écran est de nuit
+   et chaque mot entendu s'allume. */
+@font-face { font-family: Literata; src: url(fonts/literata.woff2) format("woff2"); font-weight: 200 900; font-display: swap; }
+@font-face { font-family: "Instrument Sans"; src: url(fonts/instrument-sans.woff2) format("woff2"); font-weight: 400 700; font-display: swap; }
+
+:root {
+  color-scheme: light;
+  --fond: #e9efee; --carte: #fbfdfc; --encre: #14262c; --doux: #51666d; --trait: #cbd8d7;
+  --action: #0d5560; --sur-action: #ffffff; --lampe: #b86e00; --lampe-fond: #ffe3ad; --alerte: #a5301f;
+  --m1: #ffe08a; --m2: #b9e6c3; --m3: #bfdcff; --m4: #f7c6d4;
+  --haut: env(safe-area-inset-top, 0px); --bas: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --fond: #0f1c22; --carte: #182a31; --encre: #e6eeec; --doux: #9db2b8; --trait: #2c434b;
+    --action: #8fd3d4; --sur-action: #0b2026; --lampe: #ffc15e; --lampe-fond: #47361a; --alerte: #ff9f8c;
+    --m1: #6b5518; --m2: #1f5a3a; --m3: #234b78; --m4: #6e2f45;
+  }
+}
+body.nuit {
+  color-scheme: dark;
+  --fond: #0f1c22; --carte: #182a31; --encre: #e6eeec; --doux: #9db2b8; --trait: #2c434b;
+  --action: #ffc15e; --sur-action: #251802; --lampe: #ffc15e; --lampe-fond: #47361a; --alerte: #ff9f8c;
+  --m1: #6b5518; --m2: #1f5a3a; --m3: #234b78; --m4: #6e2f45;
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--fond); color: var(--encre); min-height: 100dvh;
+  font: 400 1rem/1.5 "Instrument Sans", system-ui, sans-serif; -webkit-tap-highlight-color: transparent;
+}
+main { max-width: 40rem; margin: 0 auto; padding: calc(1.5rem + var(--haut)) 1.25rem calc(6.5rem + var(--bas)); outline: none; }
+h1 { font: 600 1.75rem/1.2 Literata, Georgia, serif; text-wrap: balance; }
+h2 { font-weight: 600; font-size: 1.0625rem; line-height: 1.3; }
+.bible { font-family: Literata, Georgia, serif; }
+.doux { color: var(--doux); }
+.petit { font-size: .875rem; }
+.pile > * + * { margin-top: 1rem; }
+.pile-l > * + * { margin-top: 2rem; }
+.rang { display: flex; align-items: center; gap: .75rem; }
+.entre { justify-content: space-between; }
+.grandir { flex: 1; min-width: 0; }
+
+button, .bouton, input, textarea, select { font: inherit; color: inherit; }
+button, .bouton {
+  min-height: 3rem; padding: .625rem 1.125rem; border-radius: .75rem; border: 1px solid var(--trait);
+  background: var(--carte); cursor: pointer; font-weight: 600; text-decoration: none; text-align: center;
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+}
+.principal { background: var(--action); border-color: var(--action); color: var(--sur-action); }
+.large { width: 100%; }
+button.petit, .bouton.petit { font-size: .875rem; }
+.nu { background: none; border-color: transparent; color: var(--action); padding-inline: .5rem; }
+button:active { transform: translateY(1px); }
+button:disabled { opacity: .45; cursor: default; transform: none; }
+:focus-visible { outline: 3px solid var(--lampe); outline-offset: 2px; }
+
+input[type=text], input[type=time], textarea, select {
+  width: 100%; min-height: 3rem; padding: .625rem .875rem; border-radius: .75rem;
+  border: 1px solid var(--trait); background: var(--carte);
+}
+textarea { min-height: 7rem; line-height: 1.55; resize: vertical; field-sizing: content; }
+label { display: block; }
+label > span:first-child, .etiquette { display: block; font-weight: 600; margin-bottom: .375rem; }
+label .aide { display: block; font-weight: 400; color: var(--doux); font-size: .875rem; margin-bottom: .5rem; }
+
+.carte { background: var(--carte); border-radius: 1rem; padding: 1.25rem; }
+.liste { list-style: none; padding: 0; }
+.liste > li + li { border-top: 1px solid var(--trait); }
+.liste > li { padding: .875rem 0; }
+
+#nav {
+  position: fixed; inset: auto 0 0; background: var(--carte); border-top: 1px solid var(--trait);
+  padding: .25rem .25rem calc(.25rem + var(--bas)); display: flex; justify-content: center; z-index: 5;
+}
+#nav a {
+  flex: 1; max-width: 7rem; min-height: 3.25rem; display: grid; place-content: center; justify-items: center; gap: .125rem;
+  color: var(--doux); text-decoration: none; font-size: .75rem; font-weight: 600; border-radius: .75rem;
+}
+#nav a[aria-current] { color: var(--action); }
+#nav svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Accueil */
+.heure { font: 600 3.25rem/1 Literata, Georgia, serif; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.tours { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+.tour { height: .75rem; border-radius: .375rem; background: var(--trait); overflow: hidden; }
+.tour i { display: block; height: 100%; background: var(--action); }
+.trois li { display: flex; gap: .75rem; align-items: baseline; }
+.trois .vide { color: var(--doux); }
+.puce { flex: none; width: .75rem; height: .75rem; border-radius: 50%; border: 2px solid var(--lampe); }
+.puce.plein { background: var(--lampe); }
+
+/* Texte biblique */
+.texte { font: 400 1.1875rem/1.7 Literata, Georgia, serif; }
+.verset { padding: .25rem .375rem; margin: 0 -.375rem; border-radius: .5rem; cursor: pointer; }
+.verset sup { font: 600 .75rem/1 "Instrument Sans", sans-serif; color: var(--doux); margin-right: .375rem; vertical-align: .35em; }
+.verset .cle { color: var(--lampe); margin-left: .25rem; }
+.m1 { background: var(--m1); } .m2 { background: var(--m2); } .m3 { background: var(--m3); } .m4 { background: var(--m4); }
+.grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.25rem, 1fr)); gap: .5rem; }
+.grille a { min-height: 3.25rem; padding: 0; font-variant-numeric: tabular-nums; }
+.livres { columns: 2; column-gap: 1.25rem; }
+.livres a { display: block; padding: .625rem 0; color: inherit; text-decoration: none; border-bottom: 1px solid var(--trait); break-inside: avoid; overflow-wrap: anywhere; }
+
+/* Lecture à voix haute */
+.nuit .verset { color: var(--doux); transition: color .3s; }
+.nuit .verset.actuel { background: var(--carte); }
+.nuit .verset.passe, .nuit .verset .lu { color: #ffe9bd; }
+.nuit .verset.actuel .lu { text-shadow: 0 0 1.1em rgb(255 193 94 / .55); }
+.entete-lecture { position: sticky; top: 0; background: var(--fond); padding: calc(.75rem + var(--haut)) 0 .75rem; z-index: 3; }
+.lecture main, main.lecture { padding-top: 0; padding-bottom: 15rem; }
+.jauge { height: .375rem; border-radius: .25rem; background: var(--trait); overflow: hidden; margin-top: .625rem; }
+.jauge i { display: block; height: 100%; background: var(--lampe); transition: width .3s; }
+.micro {
+  position: fixed; inset: auto 0 0; background: var(--carte); border-top: 1px solid var(--trait); z-index: 4;
+  padding: .875rem 1.25rem calc(1rem + var(--bas));
+}
+.micro > div { max-width: 40rem; margin: 0 auto; }
+.micro button.principal { min-height: 3.75rem; font-size: 1.0625rem; }
+.entendu { min-height: 2.75rem; font-size: .875rem; line-height: 1.375rem; color: var(--doux); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; margin-bottom: .625rem; }
+.entendu.alerte { color: var(--alerte); }
+.ecoute { background: transparent !important; color: var(--lampe) !important; }
+.onde { display: inline-flex; gap: 3px; align-items: center; height: 1.25rem; }
+.onde i { width: 4px; height: 100%; border-radius: 2px; background: currentColor; transform: scaleY(.3); animation: onde 1s ease-in-out infinite alternate; }
+.onde i:nth-child(2) { animation-delay: .25s; } .onde i:nth-child(3) { animation-delay: .5s; }
+@keyframes onde { to { transform: scaleY(1); } }
+
+/* Seuil */
+.seuil { min-height: calc(100dvh - 4rem); display: flex; flex-direction: column; justify-content: center; }
+main.plein { padding-bottom: calc(2rem + var(--bas)); }
+.parole { font: 400 1.25rem/1.6 Literata, Georgia, serif; color: var(--encre); }
+.parole::first-letter { text-transform: uppercase; }
+
+/* Réglages */
+.pas { display: inline-flex; align-items: center; gap: .25rem; }
+.pas button { width: 3rem; padding: 0; font-size: 1.25rem; }
+.pas output { min-width: 2.25rem; text-align: center; font-weight: 600; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.jours { display: grid; grid-template-columns: repeat(7, 1fr); gap: .25rem; }
+.jours button { padding: 0; min-height: 2.75rem; }
+.jours button[aria-pressed=true] { background: var(--action); border-color: var(--action); color: var(--sur-action); }
+label.bascule { display: flex; gap: 1rem; align-items: center; justify-content: space-between; cursor: pointer; }
+.bascule input { appearance: none; flex: none; width: 3.25rem; height: 2rem; border-radius: 1rem; background: var(--doux); position: relative; cursor: pointer; transition: background .15s; }
+.bascule input::after { content: ""; position: absolute; top: .25rem; left: .25rem; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--carte); transition: transform .15s; }
+.bascule input:checked { background: var(--action); }
+.bascule input:checked::after { transform: translateX(1.25rem); }
+.bascule input:disabled { opacity: .45; }
+.ok { color: var(--action); font-weight: 600; }
+.note { background: var(--lampe-fond); border-radius: .75rem; padding: .875rem 1rem; }
+
+/* Versets retenus */
+.cache { filter: blur(.4rem); user-select: none; }
+
+dialog { border: 0; padding: 1.25rem 1.25rem calc(1.25rem + var(--bas)); width: 100%; max-width: 40rem; margin: auto auto 0; border-radius: 1.25rem 1.25rem 0 0; background: var(--carte); color: var(--encre); }
+dialog::backdrop { background: rgb(5 14 18 / .55); }
+.couleurs { display: flex; gap: .75rem; }
+.couleurs button { width: 3rem; padding: 0; border-radius: 50%; border: 2px solid var(--trait); }
+.couleurs button[aria-pressed=true] { border-color: var(--encre); }
+
+#annonce { position: fixed; left: 50%; top: calc(4.5rem + var(--haut)); transform: translateX(-50%); background: var(--encre); color: var(--fond); padding: .75rem 1.125rem; border-radius: .75rem; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 9; max-width: calc(100% - 2.5rem); }
+#annonce.vu { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .onde i { transform: scaleY(.7); } }
