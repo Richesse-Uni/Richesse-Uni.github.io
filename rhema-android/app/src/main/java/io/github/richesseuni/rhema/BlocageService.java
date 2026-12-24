@@ -44,7 +44,8 @@ public class BlocageService extends Service {
     private static final Pattern APPELS = Pattern.compile("whatsapp|telegram|facebook\\.orca|securesms|skype|viber|teams|tachyon|\\.meet|zoom|discord|imo");
     private static final Pattern REVEIL = Pattern.compile("clock|alarm");
     private static BlocageService courant;
-    private static volatile long pauseDebut, pauseFin;
+    /** telephoneVu : moment où l'écran demandé est apparu pendant la pause, 0 avant. */
+    private static volatile long pauseDebut, pauseFin, telephoneVu;
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable tic = this::tic;
@@ -74,9 +75,26 @@ public class BlocageService extends Service {
 
     /** Laisse passer le téléphone ou une demande d'autorisation. */
     static void suspendre(long ms) {
+        telephoneVu = 0;
         pauseDebut = SystemClock.elapsedRealtime();
         pauseFin = pauseDebut + ms;
         reveiller();
+    }
+
+    /**
+     * Une application passe devant. Quitter le téléphone pour l'accueil ou une autre application termine la pause pour de bon :
+     * Android annonce parfois le téléphone une seconde fois, en retard, alors que l'accueil est déjà affiché.
+     */
+    static void passeDevant(Context c, String app) {
+        long t = SystemClock.elapsedRealtime();
+        if (t >= pauseFin || app.equals(c.getPackageName())) return;
+        if (telephone(c, app)) {
+            if (telephoneVu == 0) telephoneVu = t;
+        } else if (telephoneVu != 0 && t - telephoneVu > 700) pauseFin = 0; // avant 700 ms, l'annonce peut dater d'avant l'ouverture du téléphone
+    }
+
+    private static boolean telephone(Context c, String app) {
+        return TELEPHONE.matcher(app).find() || app.equals(c.getSystemService(TelecomManager.class).getDefaultDialerPackage());
     }
 
     static void appelUrgence(Context c) {
@@ -203,7 +221,7 @@ public class BlocageService extends Service {
         if (app == null || pause && t - pauseDebut < 2500) return true; // le temps que l'écran demandé s'ouvre
         // Revenu à la lecture : la pause est finie. Pendant un appel, on laisse voir de quoi répondre ou raccrocher.
         if (app.equals(getPackageName())) return enAppel || sonne;
-        if (TELEPHONE.matcher(app).find() || app.equals(getSystemService(TelecomManager.class).getDefaultDialerPackage())) return true;
+        if (telephone(this, app)) return true;
         return enAppel && APPELS.matcher(app).find() || sonne && REVEIL.matcher(app).find();
     }
 
