@@ -275,6 +275,7 @@ function barre(actif) {
   nav.innerHTML = [['jour', '#/', 'Aujourd’hui'], ['bible', '#/bible', 'Bible'], ['journal', '#/journal', 'Journal'], ['versets', '#/versets', 'Versets'], ['reglages', '#/reglages', 'Réglages']]
     .map(([k, h, t]) => `<a href="${h}" ${k === actif ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICONES[k]}</svg>${t}</a>`).join('');
 }
+let passage = 0; // change à chaque navigation : une page lente à charger ne s'affiche pas par-dessus la suivante
 function poser(html, { actif = null, classe = '' } = {}) {
   vue.className = classe; vue.innerHTML = html; barre(actif); window.scrollTo(0, 0);
 }
@@ -288,6 +289,7 @@ const htmlVerset = (r, i, texte, contenu) => {
 /* ---------- Vues ---------- */
 const VUES = {
   async accueil() {
+    const p0 = passage;
     const r = prochainRdv(), an = jour().slice(0, 4);
     const lus = S.lectures.filter(x => x.d.startsWith(an)).reduce((n, x) => n + x.ch.length, 0);
     const retenus = retenusDuJour(), [sr, invitation] = souffleDuJour(), c = S.encours;
@@ -295,6 +297,7 @@ const VUES = {
     const [verset, textes] = [await texteVerset(sr), await Promise.all(retenus.map(x => texteVerset(x.r)))];
     const e = etatNatif(), revoir = aRevoir().length;
     const quand = !r ? 'Aucun rendez-vous' : r.k === 0 ? 'Aujourd’hui' : r.k === 1 ? 'Demain' : new Date(r.d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long' });
+    if (p0 !== passage) return;
     poser(`<div class="pile-l">
       <h1>${S.nom ? `Bonjour ${esc(S.nom)}` : 'Bonjour'}</h1>
       ${N ? '<div id="maj-accueil"></div>' : ''}
@@ -400,11 +403,13 @@ const VUES = {
   sortie() { document.body.classList.toggle('nuit', !!S.encours?.verrou); vueSortie(); },
 
   async journal(id) {
+    const p0 = passage;
     if (id) {
       const e = S.journal.find(x => x.id === id);
       if (!e) return aller('#/journal');
       const ret = S.retenus.filter(x => x.d >= e.d && e.ch.some(c => x.r.startsWith(c + '.')));
       const textes = await Promise.all(ret.map(x => texteVerset(x.r)));
+      if (p0 !== passage) return;
       const champ = (k, t, aide) => `<label><span>${t}</span><span class="aide">${aide}</span><textarea data-k="${k}">${esc(e[k])}</textarea></label>`;
       const manque = VERSETS_JOUR - ret.length;
       poser(`<div class="pile-l">
@@ -468,7 +473,8 @@ function rythme() {
 
 /* ---------- Lecture : les étapes ---------- */
 async function vueSeuil(c) {
-  const [r, invitation] = souffleDuJour(), t = await texteVerset(r);
+  const p0 = passage, [r, invitation] = souffleDuJour(), t = await texteVerset(r);
+  if (p0 !== passage) return;
   poser(`<div class="seuil pile-l">
     <div class="pile"><h1>${c.rdv === 'essai' ? 'Essai du blocage' : c.verrou ? `C’est l’heure${S.nom ? ', ' + esc(S.nom) : ''}` : 'Avant de lire'}</h1>
       <p>${c.verrou ? 'Ton téléphone se débloquera quand tu auras lu à voix haute' : 'À lire à voix haute'} : <strong>${esc(resume(c.ch))}</strong>.</p><p>${tour(CONSEILS)}</p></div>
@@ -484,7 +490,8 @@ const pied = c => c.verrou
 function brancherPied() { const b = $('[data-a=urgence]'); if (b) b.onclick = () => N.urgence(); }
 
 async function vueLire(c) {
-  const r = c.ch[c.i], [l, n] = r.split('.').map(Number), vs = await chapitre(l, n);
+  const p0 = passage, r = c.ch[c.i], [l, n] = r.split('.').map(Number), vs = await chapitre(l, n);
+  if (p0 !== passage) return;
   if (N) N.preparerEcoute();
   suivi = new Ecoute.Suivi(vs, c.lus);
   poser(`<div class="entete-lecture"><div class="rang entre"><h1 style="font-size:1.375rem">${titreChap(r)}</h1><span class="doux petit" id="ou"></span></div><div class="jauge"><i id="jauge"></i></div></div>
@@ -791,6 +798,7 @@ function partager(t) {
 
 /* ---------- Navigation ---------- */
 function afficher() {
+  const p0 = ++passage;
   voix.arreter(); if (feuille.open) feuille.close();
   deselectionner(); parole.arreter();
   document.body.classList.toggle('nuit', !!S.encours?.verrou); montrerAppel();
@@ -801,7 +809,7 @@ function afficher() {
   }
   if (!autorise(h)) return location.replace('#/lecture');
   const [, v, ...a] = h.split('/').map(decodeURIComponent);
-  Promise.resolve((VUES[v] && v !== 'accueil' ? VUES[v](...a) : VUES.accueil())).catch(e => { console.error(e); poser(`<div class="pile"><h1>Cette page n’a pas pu s’ouvrir</h1><p>Vérifie ta connexion, puis réessaie.</p><a class="bouton principal" href="#/">Aujourd’hui</a></div>`, { actif: 'jour' }); });
+  Promise.resolve((VUES[v] && v !== 'accueil' ? VUES[v](...a) : VUES.accueil())).catch(e => { console.error(e); if (p0 === passage) poser(`<div class="pile"><h1>Cette page n’a pas pu s’ouvrir</h1><p>Vérifie ta connexion, puis réessaie.</p><a class="bouton principal" href="#/">Aujourd’hui</a></div>`, { actif: 'jour' }); });
 }
 addEventListener('hashchange', afficher);
 

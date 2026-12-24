@@ -146,6 +146,7 @@ function choisirTags(rs) {
 }
 
 async function vueNotes(quoi = S.vue.notes || 'lectures') {
+  const p0 = passage;
   S.vue.notes = quoi;
   const onglets = { lectures: 'Lectures', notes: 'Notes', tags: 'Étiquettes', marques: 'Surlignés' };
   const ligne = async (r, plus = '') => `<li><a class="ligne" href="${lienVerset(r)}"><strong>${titreVerset(r)}</strong><br><span class="bible ${S.marques[r] && quoi === 'marques' ? 'm' + S.marques[r] : ''}">${esc(await texteVerset(r))}</span></a>${plus}</li>`;
@@ -161,6 +162,7 @@ async function vueNotes(quoi = S.vue.notes || 'lectures') {
       : '<p class="doux">Range tes versets par thème : touche un verset puis « Étiquettes ».</p>';
   }
   if (quoi === 'marques') { const rs = Object.keys(S.marques).sort(triRef); h = rs.length ? `<ul class="liste">${(await Promise.all(rs.map(r => ligne(r)))).join('')}</ul>` : '<p class="doux">Touche un verset puis une couleur pour le surligner.</p>'; }
+  if (p0 !== passage) return;
   poser(`<div class="pile"><h1>Journal</h1><div class="onglets" role="group" aria-label="Afficher">${Object.entries(onglets).map(([k, t]) => `<button data-q="${k}" aria-pressed="${k === quoi}">${t}</button>`).join('')}</div>${h}</div>`, { actif: 'journal' });
   vue.querySelectorAll('[data-q]').forEach(b => b.onclick = () => vueNotes(b.dataset.q));
   vue.querySelectorAll('[data-n]').forEach(b => b.onclick = () => ecrireNote(S.notes[b.dataset.n]));
@@ -259,7 +261,7 @@ const parole = {
     if (e === 'verset') { this.i = i; vue.querySelector('.parle')?.classList.remove('parle'); const p = enVue(`${s.l}.${s.c}.${i + 1}`); if (p) { p.classList.add('parle'); p.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }
     if (e === 'fini' && this.joue && i + 1 >= (await chapVersion(S.vue.version, s.l, s.c)).length) {
       if (s.c >= nbChap(s.l)) return this.arreter();
-      this.suite = null; await VUES.bible(s.l, s.c + 1); history.replaceState(null, '', `#/bible/${s.l}/${s.c + 1}`); this.lancer(s.l, s.c + 1);
+      this.suite = null; const p0 = passage; await VUES.bible(s.l, s.c + 1); if (p0 !== passage) return; history.replaceState(null, '', `#/bible/${s.l}/${s.c + 1}`); this.lancer(s.l, s.c + 1);
     }
   },
   montrer() {
@@ -320,6 +322,7 @@ function htmlSemaine() {
 /* ---------- Vues ---------- */
 Object.assign(VUES, {
   async bible(l, c, cible) {
+    const p0 = passage;
     if (!l) {
       const bloc = (t, a, b) => `<section class="pile"><h2>${t}</h2><div class="livres">${suite(a, b).map(i => `<a href="#/bible/${i}">${nomLivre(i)}</a>`).join('')}</div></section>`;
       return poser(`<div class="pile-l"><h1>Bible</h1><a class="bouton large champ" href="#/chercher">Chercher un mot ou « Jean 3.16 »</a>
@@ -330,6 +333,7 @@ Object.assign(VUES, {
     if (!c) return poser(`<div class="pile-l"><h1>${nomLivre(l)}</h1><div class="grille">${suite(1, nbChap(l)).map(i => `<a class="bouton" href="#/bible/${l}/${i}">${i}</a>`).join('')}</div><a class="bouton nu" href="#/bible">Tous les livres</a></div>`, { actif: 'bible' });
     c = +c;
     const r = `${l}.${c}`, choix = S.encours?.verrou, ver = choix ? 'lsg' : S.vue.version, vs = await chapVersion(ver, l, c);
+    if (p0 !== passage) return;
     document.body.classList.toggle('nuit', !!choix);
     const p = c > 1 ? [l, c - 1] : l > 1 ? [l - 1, nbChap(l - 1)] : null, s = c < nbChap(l) ? [l, c + 1] : l < 66 ? [l + 1, 1] : null;
     let contenu = null;
@@ -338,6 +342,7 @@ Object.assign(VUES, {
       contenu = (t, i) => { const par = new Map(ms[i].filter(x => x.length > 1).map(([n, k]) => [k, langue(l) + n])); return parMots(t, (k, m) => par.has(k) ? `<span class="mot" data-s="${par.get(k)}">${esc(m)}</span>` : ''); };
     }
     if (!choix) { S.histo = [r, ...S.histo.filter(x => x !== r)].slice(0, 12); sauver(); }
+    if (p0 !== passage) return;
     poser(`${choix ? `<div class="pile"><h1>${titreChap(r)}</h1><p>Touche le verset que tu veux retenir.</p></div>` : `<div class="tete"><a class="bouton nu titre" href="#/bible/${l}">${titreChap(r)}</a><span class="grandir"></span>
         <button data-b="version" aria-label="Version : ${VERSIONS[ver][1]}">${VERSIONS[ver][0]}</button><button data-b="mots" aria-pressed="${S.vue.mots}" aria-label="Mots d’origine">${l < 40 ? 'א' : 'α'}</button>
         <button data-b="ecouter" aria-label="Écouter le chapitre"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/></svg></button><button data-b="aa" aria-label="Affichage du texte">Aa</button></div>`}
@@ -362,14 +367,17 @@ Object.assign(VUES, {
   },
 
   async mot(s) {
+    const p0 = passage;
     const e = (await lexique())[s]; if (!e) return aller('#/bible');
     const n = +s.slice(1), rs = [], livres = s[0] === 'H' ? suite(1, 39) : suite(40, 66), ms = await Promise.all(livres.map(mots));
     ms.forEach((b, i) => b.forEach((c, j) => c.forEach((v, k) => { const ici = v.filter(x => x[0] === n); if (ici.length) rs.push([`${livres[i]}.${j + 1}.${k + 1}`, new Set(ici.map(x => x[1]))]); })));
+    if (p0 !== passage) return;
     poser(`<div class="pile">${entete(s, e)}<h2>${pluriel(rs.length, 'verset')}</h2><div id="res"></div></div>`, { actif: 'bible' });
     await parPaquets($('#res'), rs, async ([r, is]) => `<li><a class="ligne" href="${lienVerset(r)}"><strong>${titreVerset(r)}</strong><br><span class="bible">${parMots(await texteVerset(r), (i, m) => is.has(i) ? `<mark>${esc(m)}</mark>` : '')}</span></a></li>`);
   },
 
   async chercher(q = '', ou = 'tout') {
+    const p0 = passage;
     poser(`<div class="pile"><h1>Chercher</h1><form class="rang"><input type="search" id="q" class="grandir" value="${esc(q)}" placeholder="grâce, « Jean 3.16 »" aria-label="Mot ou référence" enterkeyhint="search"><button class="principal">Chercher</button></form>
       <div class="onglets" role="group" aria-label="Où chercher">${[['tout', 'Toute la Bible'], ['at', 'Ancien'], ['nt', 'Nouveau']].map(([k, t]) => `<button data-q="${k}" aria-pressed="${k === ou}">${t}</button>`).join('')}</div><div id="res"></div></div>`, { actif: 'bible' });
     const lancer = o => { const t = $('#q').value.trim(); if (t) aller(`#/chercher/${encodeURIComponent(t)}/${o}`); };
@@ -379,6 +387,7 @@ Object.assign(VUES, {
     const el = $('#res'), ref = trouverRef(q);
     el.innerHTML = '<p class="doux">Recherche…</p>';
     const { rs, ms } = plat(q) ? await chercher(q, ou) : { rs: [], ms: [] };
+    if (p0 !== passage) return;
     if (!el.isConnected) return;
     const lien = ref ? `<a class="bouton principal large" href="#/bible/${[ref.l, ref.c, ref.v].filter(Boolean).join('/')}">Ouvrir ${ref.v ? titreVerset(`${ref.l}.${ref.c}.${ref.v}`) : ref.c ? titreChap(`${ref.l}.${ref.c}`) : nomLivre(ref.l)}</a>` : '';
     el.innerHTML = `<div class="pile">${lien}${rs.length || !lien ? `<p class="doux">${rs.length ? pluriel(rs.length, 'verset') : 'Aucun verset. Essaie un seul mot, ou le début du mot.'}</p>` : ''}<div id="liste"></div></div>`;
@@ -386,7 +395,9 @@ Object.assign(VUES, {
   },
 
   async versets() {
+    const p0 = passage;
     const liste = [...S.retenus].reverse(), textes = await Promise.all(liste.map(x => texteVerset(x.r))), n = aRevoir().length; let date = '';
+    if (p0 !== passage) return;
     poser(`<div class="pile"><h1>Versets retenus</h1>
       ${n ? `<a class="bouton principal large" href="#/memoire">Réciter à voix haute, ${pluriel(n, 'verset')}</a>` : liste.length ? `<p>Rien à revoir aujourd’hui. Prochain rappel : ${dateLongue(liste.map(x => x.p).sort()[0])}.</p>` : ''}
       ${liste.length ? `<ul class="liste">${liste.map((x, i) => {
@@ -399,11 +410,13 @@ Object.assign(VUES, {
   },
 
   async memoire(seul) {
+    const p0 = passage;
     const file = seul ? S.retenus.filter(x => x.r === seul) : aRevoir(); let faits = 0;
     const suivant = async () => {
       const x = file[faits];
       if (!x) return poser(`<div class="seuil pile"><h1>${faits ? 'C’est fait pour aujourd’hui' : 'Rien à revoir aujourd’hui'}</h1><p>${faits ? 'Tes versets reviendront de plus en plus rarement, juste avant que tu les oublies.' : 'Retiens un verset pendant ta lecture, il apparaîtra ici.'}</p><a class="bouton principal large" href="#/versets">Mes versets</a></div>`, { classe: 'plein' });
       const t = await texteVerset(x.r), s = new Ecoute.Suivi([t]), V = s.versets[0]; let aide = (x.b || 0) < 1 ? 1 : 0;
+      if (p0 !== passage) return;
       poser(`<div class="seuil pile-l"><div class="pile"><p class="doux">${file.length > 1 ? `${faits + 1} sur ${file.length}` : 'De mémoire'}</p><h1>${titreVerset(x.r)}</h1>
         <p class="parole trous" id="trous"></p><p class="doux petit" id="ent" aria-live="polite">Récite-le. Les mots apparaissent quand je les entends.</p></div>
         <div class="pile"><button class="principal large" data-a="dire">Réciter à voix haute</button>
