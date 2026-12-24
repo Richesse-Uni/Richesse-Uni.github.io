@@ -589,7 +589,7 @@ function partager(t) {
 function afficher() {
   voix.arreter(); if (feuille.open) feuille.close();
   deselectionner(); parole.arreter();
-  document.body.classList.remove('nuit'); montrerAppel();
+  document.body.classList.toggle('nuit', !!S.encours?.verrou); montrerAppel();
   let h = location.hash || '#/';
   if (!S.pret && !S.encours?.verrou && h !== '#/bienvenue') return location.replace('#/bienvenue');
   if (!autorise(h)) return location.replace('#/lecture');

@@ -26,7 +26,7 @@ function couvert() {
   const nuit = (x, y) => NUIT.every((v, i) => Math.abs(b[o + (y * l + x) * 4 + i] - v) <= 6);
   const bords = [.1, .3, .5, .7, .9].flatMap(x => [2, 40].map(y => [Math.round(l * x), y])).concat([2, h >> 2, h >> 1, h - 200].flatMap(y => [[3, y], [l - 4, y]]));
   const ratees = bords.filter(([x, y]) => !nuit(x, y));
-  return ratees.length <= 2 ? '' : 'visible sous Rhema : ' + JSON.stringify(ratees); // l'encoche de l'appareil peut masquer un point ou deux
+  return ratees.length <= 2 ? '' : 'autre chose que l’écran de nuit : ' + ratees.map(([x, y]) => `${x},${y}=${[...b.subarray(o + (y * l + x) * 4, o + (y * l + x) * 4 + 3)].join('/')}`).join(' '); // l'encoche de l'appareil peut masquer un point ou deux
 }
 let n = 0;
 const photo = nom => writeFileSync(`${DOSSIER}/${String(++n).padStart(2, '0')}-${nom}.png`, adb(['exec-out', 'screencap', '-p'], { encoding: null }));
@@ -98,7 +98,7 @@ async function evasion(nom, action) {
   const p = action();
   for (let i = 0; i < 10; i++) {
     const vu = couvert();
-    if (vu) { photo('echec-' + nom.replace(/\W+/g, '-')); diagnostic(); throw new Error(`${nom} : ${vu}`); }
+    if (vu) { photo('echec-' + nom.replace(/\W+/g, '-')); diagnostic(); console.log(await js('document.body.className + location.hash + " fond " + getComputedStyle(document.body).backgroundColor').catch(e => e.message)); throw new Error(`${nom} : ${vu}`); }
     await pause(120);
   }
   await p; assert(fenetre(), nom); console.log('✓', nom, ': rien d’autre n’apparaît');
