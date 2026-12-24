@@ -24,18 +24,29 @@ async function attendre(quoi, f, s = 15) {
     await pause(500);
   }
 }
+function ecran() {
+  sh('uiautomator dump /sdcard/u.xml');
+  return sh('cat /sdcard/u.xml').replace(/&#(\d+);/g, (_, c) => String.fromCodePoint(+c));
+}
 async function toucher(texte) {
-  sh('uiautomator dump /sdcard/u.xml'); const x = sh('cat /sdcard/u.xml');
-  const m = x.match(new RegExp(`text="${texte}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`)); assert(m, `« ${texte} » absent de l'écran`);
+  let m, x;
+  for (let i = 0; i < 8 && !m; i++) {
+    x = ecran(); m = x.match(new RegExp(`(?:text|content-desc)="${texte}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`));
+    if (!m) await pause(1500);
+  }
+  const vus = [...x.matchAll(/(?:text|content-desc)="([^"]+)"/g)].map(y => y[1]);
+  console.log('  à l’écran :', vus.join(' | ').slice(0, 500));
+  assert(m, `« ${texte} » absent de l'écran`);
   sh(`input tap ${(+m[1] + +m[3]) >> 1} ${(+m[2] + +m[4]) >> 1}`);
 }
 async function js(expression) {
   const pid = sh(`pidof ${APP}`).trim();
   adb(['forward', 'tcp:9333', `localabstract:webview_devtools_remote_${pid}`]);
-  const [page] = await (await fetch('http://127.0.0.1:9333/json')).json();
+  const [page] = await (await fetch('http://127.0.0.1:9333/json', { signal: AbortSignal.timeout(5000) })).json();
   const ws = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((ok, ko) => { ws.onopen = ok; ws.onerror = ko; });
-  const r = await new Promise(ok => { ws.onmessage = e => ok(JSON.parse(e.data)); ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true, awaitPromise: true } })); });
+  const coupe = ko => { ws.onerror = ws.onclose = () => ko(new Error('liaison coupée')); setTimeout(() => ko(new Error('pas de réponse')), 10000); };
+  await new Promise((ok, ko) => { ws.onopen = ok; coupe(ko); });
+  const r = await new Promise((ok, ko) => { coupe(ko); ws.onmessage = e => ok(JSON.parse(e.data)); ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true, awaitPromise: true } })); });
   ws.close();
   if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails));
   return r.result.result.value;
@@ -57,7 +68,7 @@ adb(['shell', `run-as ${APP} sh -c 'mkdir -p files && cat > files/etat.json'`], 
 sh(`am start -n ${APP}/.MainActivity`);
 await attendre('l’application s’ouvre', async () => (await js('S.nom + location.hash')).startsWith('Test'), 40);
 photo('accueil');
-assert.equal(await js('S.arme'), true, 'le blocage est resté armé');
+await attendre('le blocage est resté armé', async () => (await js('S.arme')) === true);
 touche(3);
 await attendre('avant l’heure, le téléphone est libre', () => devant() !== APP && !voile());
 
@@ -92,7 +103,7 @@ await toucher('Appel d’urgence');
 await attendre('l’appel d’urgence ouvre le téléphone', () => !voile() && /dialer|contacts|phone/.test(devant()), 20); photo('urgence');
 await attendre('au bout d’une minute, le blocage reprend', () => devant() === APP, 80);
 await attendre('page prête', async () => await js('document.readyState === "complete" && !!S.encours && S.encours.verrou'), 30);
-await js('voix.possible = () => true; S.encours.etape = "lire"; VUES.lecture()'); await pause(1500);
+await pause(2000); await js('voix.possible = () => true; S.encours.etape = "lire"; VUES.lecture()'); await pause(1500);
 await js('document.querySelector("#micro").click()'); await pause(1500);
 await js('Rhema.natif("voix", { e: "final", t: "bonjour je ne lis pas la bible je parle d autre chose" })');
 assert(JSON.parse(await js('Natif.etat()')).verrou); console.log('✓ parler d’autre chose ne débloque pas'); photo('lecture');
