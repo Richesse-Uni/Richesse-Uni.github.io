@@ -205,6 +205,7 @@ if (+sh('getprop ro.build.version.sdk') >= 31) {
   adb(['install', '-r', '-d', process.argv[2]]); await pause(4000); assert.equal(code(), avant);
   sh(`appops set ${APP} REQUEST_INSTALL_PACKAGES allow`); sh(`am start -n ${APP}/.MainActivity`);
   await attendre('la mise à jour est proposée', async () => { await js('location.hash = "#/reglages"'); return /installer/i.test(await bouton()); }, 40);
+  await pause(45000); // Android ne laisse pas deux mises à jour silencieuses se suivre à moins de 30 secondes
   await js('document.querySelector("#maj-b").click()').catch(() => {});
   await attendre('la mise à jour demandée s’installe', () => code() === avant + 1, 90);
 } else {
