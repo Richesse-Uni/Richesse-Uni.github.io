@@ -166,7 +166,7 @@ public class BlocageService extends Service {
         // Sous la fenêtre, l'activité reste au premier plan : le micro lui est ainsi réservé, et rien
         // d'autre n'apparaît si Android retire la fenêtre un instant.
         boolean partie = !libre && (!MainActivity.devant || MainActivity.delaissee(e.auDessus()));
-        String etat = "devant=" + MainActivity.devant + " partie=" + partie + " libre=" + libre + " fenetre=" + e.auDessus() + " garde=" + (Garde.active != null) + " app=" + Garde.devant;
+        String etat = "devant=" + MainActivity.devant + " partie=" + partie + " libre=" + libre + " fenetre=" + e.auDessus() + " garde=" + (Garde.active != null) + " appel=" + enAppel() + " app=" + Garde.devant;
         if (!etat.equals(dernierEtat)) Log.i(Etat.TAG, dernierEtat = etat);
         long t = SystemClock.elapsedRealtime();
         if (partie && t - dernierRappel > 1200) {
@@ -193,6 +193,8 @@ public class BlocageService extends Service {
         long t = SystemClock.elapsedRealtime();
         boolean pause = t < pauseFin, enAppel = enAppel(), sonne = reveilSonne();
         String app = Garde.active == null ? null : Garde.devant;
+        // Android annonce parfois en retard l'application d'avant : si la lecture est devant, c'est elle qui compte.
+        if (app != null && MainActivity.devant && !MainActivity.delaissee(true)) app = getPackageName();
         if (app != null && URGENCE.matcher(app).find()) return true;
         if (!pause && !enAppel && !sonne) return false;
         if (app == null || pause && t - pauseDebut < 2500) return true; // le temps que l'écran demandé s'ouvre

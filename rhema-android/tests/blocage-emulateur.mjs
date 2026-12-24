@@ -5,7 +5,13 @@ import assert from 'node:assert';
 
 const APP = 'io.github.richesseuni.rhema', DOSSIER = process.env.CAPTURES || 'captures';
 mkdirSync(DOSSIER, { recursive: true });
-const adb = (args, o = {}) => execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 64e6, stdio: ['pipe', 'pipe', 'pipe'], ...o });
+const adb = (args, o = {}) => {
+  for (let i = 0; ; i++) try { return execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 64e6, stdio: ['pipe', 'pipe', 'pipe'], ...o }); }
+  catch (e) { // la liaison avec l'émulateur saute parfois : la commande n'est pas partie, on la renvoie
+    if (i > 2 || !/device offline|no devices/.test(e.message)) throw e;
+    console.log('(liaison adb perdue, nouvel essai)', args.join(' ').slice(0, 60)); execFileSync('adb', ['wait-for-device'], { timeout: 60000 });
+  }
+};
 const sh = c => adb(['shell', c]);
 const pause = ms => new Promise(r => setTimeout(r, ms));
 const touche = k => sh(`input keyevent ${k}`);
@@ -16,16 +22,17 @@ const kiosque = () => (sh('dumpsys activity activities').match(/mLockTaskModeSta
 // Lit l'image réellement affichée. Rhema couvre tout si le haut (heure, notifications) et le bas (barre d'accueil) ont sa couleur de nuit.
 const NUIT = [15, 28, 34];
 function couvert() {
-  const b = execFileSync('adb', ['exec-out', 'screencap'], { maxBuffer: 64e6 }), l = b.readUInt32LE(0), h = b.readUInt32LE(4), o = b.length - l * h * 4;
+  const b = adb(['exec-out', 'screencap'], { encoding: null }), l = b.readUInt32LE(0), h = b.readUInt32LE(4), o = b.length - l * h * 4;
   const nuit = (x, y) => NUIT.every((v, i) => Math.abs(b[o + (y * l + x) * 4 + i] - v) <= 6);
   const bords = [.1, .3, .5, .7, .9].flatMap(x => [2, 40].map(y => [Math.round(l * x), y])).concat([2, h >> 2, h >> 1, h - 200].flatMap(y => [[3, y], [l - 4, y]]));
   const ratees = bords.filter(([x, y]) => !nuit(x, y));
   return ratees.length <= 2 ? '' : 'visible sous Rhema : ' + JSON.stringify(ratees); // l'encoche de l'appareil peut masquer un point ou deux
 }
 let n = 0;
-const photo = nom => writeFileSync(`${DOSSIER}/${String(++n).padStart(2, '0')}-${nom}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64e6 }));
+const photo = nom => writeFileSync(`${DOSSIER}/${String(++n).padStart(2, '0')}-${nom}.png`, adb(['exec-out', 'screencap', '-p'], { encoding: null }));
 function diagnostic() {
   console.log(sh('logcat -d -v time -s Rhema:* ActivityTaskManager:* | tail -40'));
+  console.log(sh('dumpsys telephony.registry | grep mCallState; dumpsys audio | grep -m3 -i "mode"'));
   console.log(sh('dumpsys window | grep -E "mCurrentFocus|mFocusedApp"'));
   console.log(sh('dumpsys activity activities | grep -E "ResumedActivity|state=|\\* Task"'));
   sh('dumpsys window windows').split(/\n(?=\s*Window #)/).filter(w => w.includes(APP)).forEach(w => console.log(w.split('\n').filter(l => /Window #|ty=|isVisible|isOnScreen|mForceHide|mPolicyVis|mHidden/.test(l)).join('\n')));
