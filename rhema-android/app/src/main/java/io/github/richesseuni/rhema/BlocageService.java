@@ -123,16 +123,13 @@ public class BlocageService extends Service {
             return;
         }
         boolean libre = MainActivity.devant || SystemClock.elapsedRealtime() < pauseJusqua || enAppel();
-        if (libre) {
-            decouvrir();
-        } else {
-            couvrir();
-            // Certains écrans d'Android (Réglages…) masquent les voiles : on ramène aussi la lecture devant.
-            long t = SystemClock.elapsedRealtime();
-            if (t - dernierRappel > 1500 && ecranUtilisable()) {
-                dernierRappel = t;
-                ouvrirLecture();
-            }
+        if (libre) decouvrir(); else couvrir();
+        // Certains écrans d'Android (Réglages…) masquent les voiles : on ramène aussi la lecture devant.
+        long t = SystemClock.elapsedRealtime();
+        boolean partie = !libre || (MainActivity.delaissee() && t >= pauseJusqua && !enAppel());
+        if (partie && t - dernierRappel > 1500 && ecranUtilisable()) {
+            dernierRappel = t;
+            ouvrirLecture();
         }
         h.postDelayed(tic, 400);
     }

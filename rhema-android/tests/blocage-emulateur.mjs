@@ -31,7 +31,10 @@ function ecran() {
 async function toucher(texte) {
   let m, x;
   for (let i = 0; i < 8 && !m; i++) {
-    x = ecran(); m = x.match(new RegExp(`(?:text|content-desc)="${texte}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`));
+    x = ecran();
+    // Bulle d'Android au premier plein écran : on la ferme comme le ferait l'utilisateur.
+    if (texte !== 'Got it' && x.includes('text="Got it"')) { await toucher('Got it'); await pause(1500); continue; }
+    m = x.match(new RegExp(`(?:text|content-desc)="${texte}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`));
     if (!m) await pause(1500);
   }
   const vus = [...x.matchAll(/(?:text|content-desc)="([^"]+)"/g)].map(y => y[1]);

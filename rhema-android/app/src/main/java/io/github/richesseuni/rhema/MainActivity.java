@@ -15,6 +15,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.speech.SpeechRecognizer;
 import android.telecom.TelecomManager;
@@ -45,12 +46,26 @@ public class MainActivity extends Activity {
 
     /** Vrai quand la lecture est réellement à l'écran. */
     static volatile boolean devant;
+    /** Moment où la fenêtre a perdu le focus, 0 si elle l'a. */
+    private static volatile long sansFocus;
     private static MainActivity courante;
 
     private WebView web;
     private Voix voix;
     private ValueCallback<Uri[]> choix;
     private String aExporter;
+
+    /** Dans les applis récentes, Android laisse parfois la lecture « active » alors qu'elle n'est plus utilisée. */
+    static boolean delaissee() {
+        long t = sansFocus;
+        return devant && t != 0 && SystemClock.elapsedRealtime() - t > 2000;
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focus) {
+        super.onWindowFocusChanged(focus);
+        sansFocus = focus ? 0 : SystemClock.elapsedRealtime();
+    }
 
     static void signaler(String type) {
         MainActivity a = courante;
