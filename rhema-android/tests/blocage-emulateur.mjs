@@ -1,6 +1,8 @@
-// Vérifie le blocage sur un vrai Android (émulateur) : node rhema-android/tests/blocage-emulateur.mjs app-debug.apk
+// Vérifie le blocage sur un vrai Android (émulateur) : node rhema-android/tests/blocage-emulateur.mjs app-debug.apk app-debug-maj.apk
 import { execFileSync } from 'node:child_process';
 import { writeFileSync, readFileSync, mkdirSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert';
 
 const APP = 'io.github.richesseuni.rhema', DOSSIER = process.env.CAPTURES || 'captures';
@@ -176,6 +178,41 @@ while (+sh('date +%S') > 40) await pause(1000);
 await regler(plus(0)); await attendre('heure réglée sur la minute en cours : blocage immédiat', () => fenetre() && !couvert(), 10);
 await js('Natif.debloquer(S.encours.rdv)'); await attendre('libéré', () => !fenetre());
 console.log('Journal du téléphone :\n' + await js('Natif.journal()'));
+
+// Mise à jour par l'application elle-même, depuis un serveur local.
+const MAJ = readFileSync(process.argv[3]), code = () => +sh(`dumpsys package ${APP}`).match(/versionCode=(\d+)/)[1], avant = code();
+let empreinte = 'faux';
+const serveur = createServer((q, r) => {
+  if (q.url === '/version.json') return r.end(JSON.stringify({ code: avant + 1, nom: 'essai-maj', moteur: 'canary-1', complete: { fichier: 'complete.apk', taille: 1, sha256: '' }, legere: { fichier: 'legere.apk', taille: MAJ.length, sha256: empreinte } }));
+  const de = +(q.headers.range || '').match(/\d+/)?.[0] || 0;
+  if (q.url !== '/legere.apk') { r.statusCode = 404; return r.end(); }
+  r.statusCode = de ? 206 : 200; r.end(MAJ.subarray(de));
+}).listen(8099);
+adb(['reverse', 'tcp:8099', 'tcp:8099']);
+adb(['shell', `run-as ${APP} sh -c 'cat > files/maj-source.txt'`], { input: 'http://127.0.0.1:8099/' });
+await attendre('le moteur d’écoute est rangé à part', () => /complet/.test(sh(`run-as ${APP} ls no_backup/moteur-canary-1`)), 60);
+sh(`appops set ${APP} REQUEST_INSTALL_PACKAGES allow`);
+sh(`am start -n ${APP}/.MainActivity`); await pause(1500); await js('location.hash = "#/reglages"'); await pause(1000);
+const bouton = () => js('document.querySelector("#maj-b").textContent');
+await js('document.querySelector("#maj-b").click()');
+await attendre('un fichier modifié en route est refusé', async () => JSON.parse(await js('Natif.maj()')).etat === 'erreur' && !JSON.parse(await js('Natif.maj()')).prete, 60);
+empreinte = createHash('sha256').update(MAJ).digest('hex');
+await js('document.querySelector("#maj-b").click()');
+await attendre('première mise à jour : Android demande de confirmer', () => /packageinstaller/.test(devant()), 90); await pause(1000); photo('maj-confirmation');
+touche(4); await pause(1500); assert.equal(code(), avant); sh(`am start -n ${APP}/.MainActivity`); await pause(1500); console.log('✓ annulée, elle reste proposée :', await bouton());
+adb(['install', '-r', '-i', APP, process.argv[2]]); // comme si la version actuelle avait été posée par Rhema
+sh(`appops set ${APP} REQUEST_INSTALL_PACKAGES allow`); touche(3); await pause(4000);
+sh(`cmd jobscheduler run -f ${APP} 1`);
+await attendre('les suivantes s’installent seules, sans ouvrir l’application', () => code() === avant + 1, 120);
+serveur.close(); await pause(4000);
+assert.match(sh(`run-as ${APP} cat files/etat.json`), /"nom":"Test"/); assert(sh('dumpsys alarm').includes(APP)); console.log('✓ notes et rendez-vous gardés');
+sh(`am start -n ${APP}/.MainActivity`);
+await attendre('la nouvelle version s’ouvre', async () => JSON.parse(await js('Natif.maj()')).version === 'essai-maj', 40);
+voixEnregistree('psaume117.wav'); await js('Natif.essayer()');
+await attendre('après la mise à jour, le blocage tient toujours', () => fenetre() && !couvert(), 30);
+await attendre('page prête', async () => await js('!!S.encours && S.encours.verrou'), 20);
+await js('S.encours.etape = "lire"; VUES.lecture()'); await pause(1500); await js('document.querySelector("#micro").click()');
+await attendre('et la lecture est entendue avec le moteur déjà rangé', async () => !await verrouille(), 120);
 
 // Blocage total : Rhema propriétaire de l'appareil (mode kiosque d'Android).
 console.log(sh(`dpm set-device-owner ${APP}/.Proprietaire`).trim());

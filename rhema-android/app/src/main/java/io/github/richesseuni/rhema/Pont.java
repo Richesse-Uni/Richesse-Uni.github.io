@@ -51,6 +51,14 @@ final class Pont {
 
     @JavascriptInterface public String journal() { return Etat.journal(c); }
 
+    @JavascriptInterface public String maj() throws JSONException { return MiseAJour.lire(c).toString(); }
+
+    @JavascriptInterface public void majChercher() { MiseAJour.chercher(c, true, null); }
+
+    @JavascriptInterface public void majInstaller() { MiseAJour.installer(c); }
+
+    @JavascriptInterface public void majAuto(boolean oui) { MiseAJour.auto(c, oui); }
+
     @JavascriptInterface public void pret() { ecran.prete(); h.post(() -> ecran.envoyer("etat", null)); }
 
     @JavascriptInterface

@@ -258,6 +258,7 @@ const VUES = {
     const quand = !r ? 'Aucun rendez-vous' : r.k === 0 ? 'Aujourd’hui' : r.k === 1 ? 'Demain' : new Date(r.d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long' });
     poser(`<div class="pile-l">
       <h1>${S.nom ? `Bonjour ${esc(S.nom)}` : 'Bonjour'}</h1>
+      ${N ? '<div id="maj-accueil"></div>' : ''}
       <section class="carte pile">
         <div class="rang entre" style="align-items:flex-end">
           <div><p class="doux">${quand}</p>${r ? `<p class="heure">${heure(r.h)}</p>` : ''}</div>
@@ -288,6 +289,7 @@ const VUES = {
         <p class="doux">${titreVerset(sr)}. ${invitation}</p>
       </section>
     </div>`, { actif: 'jour' });
+    if (N) annonceMaj($('#maj-accueil'));
     $('[data-a=lire]').onclick = () => { if (!S.encours) nouvelleSession(r && r.k === 0 ? r.id : null, false); aller('#/lecture'); };
   },
 
@@ -361,13 +363,14 @@ const VUES = {
       <section class="pile"><h2>Mon parcours</h2><div id="b-parcours" class="pile"></div></section>
       <section class="pile"><h2>Blocage du téléphone</h2><div id="b-blocage" class="pile"></div></section>
       <section class="pile"><h2>Affichage</h2><div id="b-affichage" class="pile"></div></section>
+      ${N ? '<section class="pile"><h2>Mises à jour</h2><div id="b-maj" class="pile"></div></section>' : ''}
       <section class="pile"><h2>Mes données</h2>
         <label><span>Prénom</span><input type="text" id="nom" value="${esc(S.nom)}"></label>
         <p class="doux">Notes, versets et progression restent sur ce téléphone. Fais une copie avant d’en changer.</p>
         <div class="rang" style="flex-wrap:wrap"><button data-a="copie">Enregistrer une copie</button><button data-a="restaurer">Restaurer une copie</button><input type="file" id="fichier" accept="application/json,.json" hidden></div>
       </section>
       <section class="pile petit doux"><h2>Sources</h2><p>Textes : Louis Segond 1910, J. N. Darby, D. Martin (domaine public). Écoute sur Android : <a href="https://huggingface.co/nvidia/canary-180m-flash">Canary 180M Flash</a> de NVIDIA, CC BY 4.0. Mots hébreux et grecs : <a href="https://www.stepbible.org">STEPBible.org</a>, CC BY 4.0, reliés au français par calcul. Références : <a href="https://www.openbible.info">OpenBible.info</a>, CC BY.</p></section></div>`, { actif: 'reglages' });
-    blocRdv($('#b-rdv')); blocParcours($('#b-parcours')); blocBlocage($('#b-blocage')); blocAffichage($('#b-affichage'));
+    blocRdv($('#b-rdv')); blocParcours($('#b-parcours')); blocBlocage($('#b-blocage')); blocAffichage($('#b-affichage')); if (N) blocMaj($('#b-maj'));
     $('#nom').oninput = e => { S.nom = e.target.value.trim(); sauver(); };
     $('[data-a=copie]').onclick = () => {
       const t = JSON.stringify(S), nom = `rhema-${jour()}.json`;
@@ -661,6 +664,43 @@ function dicter(champ) {
   champ.closest('label').after(b); peindre();
 }
 
+/* Mises à jour : l'application se remplace elle-même, les notes et la progression restent. */
+let majour = null;
+const enMo = t => `${Math.max(1, Math.round(t / 1e6))} Mo`;
+function actionMaj(u) {
+  if (u.etat === 'cherche') return ['Je cherche…'];
+  if (u.etat === 'telecharge') return [`Téléchargement, ${u.pourcent} %`];
+  if (u.etat === 'installe') return ['Android installe la mise à jour…'];
+  if (!u.nouvelle) return ['Chercher une mise à jour', 'majChercher'];
+  if (!u.permise) return ['Autoriser Rhema à se mettre à jour', 'sources'];
+  return u.prete ? ['Installer', 'majInstaller'] : [`Télécharger et installer (${enMo(u.taille)})`, 'majChercher'];
+}
+function brancherMaj(b, faire) { if (b && faire) b.onclick = () => { if (faire === 'sources') { dire('Active « Autoriser cette source », puis reviens'); N.demander('sources'); } else N[faire](); }; }
+function blocMaj(el) {
+  const dessiner = () => {
+    const u = JSON.parse(N.maj()), [texte, faire] = actionMaj(u);
+    el.innerHTML = `<p>${u.nouvelle ? `<strong>La version ${esc(u.nouvelle)} est disponible.</strong> Tu as la ${esc(u.version)}.` : `Version ${esc(u.version)}${u.vue ? ', à jour' : ''}.`}</p>
+      ${u.message ? `<p class="${u.etat === 'erreur' ? 'note' : 'doux'}" aria-live="polite">${esc(u.message)}</p>` : ''}
+      <button class="large ${u.nouvelle && faire ? 'principal' : ''}" id="maj-b" ${faire ? '' : 'disabled'}>${texte}</button>
+      ${u.nouvelle && !u.permise ? '<p class="doux petit">Une seule fois : Android ouvre une page, active « Autoriser cette source ». Tes notes et ta progression sont gardées à chaque mise à jour.</p>' : ''}
+      <label class="bascule"><span><strong>Mettre à jour toute seule</strong><span class="aide">En Wi-Fi, jamais pendant ta lecture. Android peut te demander de confirmer.</span></span><input type="checkbox" role="switch" id="maj-auto" ${u.auto ? 'checked' : ''}></label>`;
+    brancherMaj($('#maj-b', el), faire);
+    $('#maj-auto', el).onchange = x => N.majAuto(x.target.checked);
+  };
+  majour = () => { if (el.isConnected) dessiner(); };
+  dessiner();
+}
+// Sur l'accueil : seulement quand il y a quelque chose à toucher.
+function annonceMaj(el) {
+  const dessiner = () => {
+    const u = JSON.parse(N.maj()), [texte, faire] = actionMaj(u);
+    el.innerHTML = u.nouvelle ? `<div class="note pile"><p>Rhema ${esc(u.nouvelle)} est disponible. Tes notes restent.</p><button class="large" ${faire ? '' : 'disabled'}>${texte}</button></div>` : '';
+    brancherMaj($('button', el), faire);
+  };
+  majour = () => { if (el.isConnected) dessiner(); };
+  dessiner();
+}
+
 let appelEnCours = false;
 function montrerAppel() { const b = $('#appel'); b.hidden = !(appelEnCours && S.encours?.verrou); b.onclick = () => N.appel(); }
 
@@ -688,7 +728,8 @@ window.Rhema = {
   natif(type, d) {
     if (type === 'voix') voix.recu(d.e, d.t);
     else if (type === 'verrou') { S.encours && voix.arreter(); synchroniserVerrou(); afficher(); }
-    else if (type === 'etat') { synchroniserVerrou(); blocage && blocage(); }
+    else if (type === 'etat') { synchroniserVerrou(); blocage && blocage(); majour && majour(); }
+    else if (type === 'maj') { majour && majour(); }
     else if (type === 'parole') parole.recu(d.e, d.t);
     else if (type === 'appel') { appelEnCours = d.en; montrerAppel(); }
     else if (type === 'pause') { if (voix.active) { voix.active = false; voix.parle = false; voix.sur?.message('En pause.'); voix.sur?.arret(); } }

@@ -65,7 +65,7 @@ final class Dictee {
     static boolean possible(Context c) {
         ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
         c.getSystemService(ActivityManager.class).getMemoryInfo(m);
-        return m.totalMem > 2_300_000_000L && prefs(c).getInt("chutes", 0) < 2;
+        return m.totalMem > 2_300_000_000L && prefs(c).getInt("chutes", 0) < 2 && (Moteur.range(c) || Moteur.embarque(c));
     }
 
     void demarrer() {
@@ -238,20 +238,21 @@ final class Dictee {
     private void transcrire() {
         OfflineRecognizer r = null;
         boolean premier = true;
+        Moteur.ranger(c);
         prefs(c).edit().putInt("chutes", prefs(c).getInt("chutes", 0) + 1).commit(); // effacé dès qu'une phrase est transcrite
         try {
             long t0 = SystemClock.elapsedRealtime();
             OfflineCanaryModelConfig canary = new OfflineCanaryModelConfig();
-            canary.setEncoder("moteur/encodeur.onnx");
-            canary.setDecoder("moteur/decodeur.onnx");
+            canary.setEncoder(Moteur.chemin(c, "encodeur.onnx"));
+            canary.setDecoder(Moteur.chemin(c, "decodeur.onnx"));
             canary.setSrcLang("fr");
             canary.setTgtLang("fr");
             canary.setUsePnc(true); // majuscules, virgules et apostrophes
             OfflineRecognizerConfig cfg = new OfflineRecognizerConfig();
             cfg.getModelConfig().setCanary(canary);
-            cfg.getModelConfig().setTokens("moteur/mots.txt");
+            cfg.getModelConfig().setTokens(Moteur.chemin(c, "mots.txt"));
             cfg.getModelConfig().setNumThreads(Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2)));
-            r = new OfflineRecognizer(c.getAssets(), cfg);
+            r = new OfflineRecognizer(Moteur.range(c) ? null : c.getAssets(), cfg);
             long charge = SystemClock.elapsedRealtime() - t0;
             while (!Thread.currentThread().isInterrupted()) {
                 Phrase p = file.take();

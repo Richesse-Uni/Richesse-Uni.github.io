@@ -6,6 +6,12 @@ def interfaceWeb = tasks.register('interfaceWeb', Sync) {
     into layout.buildDirectory.dir('interface/www')
 }
 
+// -Pleger : sans le moteur d'écoute, pour les mises à jour de téléphones qui l'ont déjà.
+def moteur = tasks.register('moteurEcoute', Sync) {
+    from(rootProject.file('moteur/assets')) { if (project.hasProperty('leger')) exclude '**/encodeur.onnx', '**/decodeur.onnx' }
+    into layout.buildDirectory.dir('moteur')
+}
+
 android {
     namespace 'io.github.richesseuni.rhema'
     compileSdk 34
@@ -13,8 +19,8 @@ android {
         applicationId 'io.github.richesseuni.rhema'
         minSdk 26
         targetSdk 34
-        versionCode 3
-        versionName "3.0"
+        versionCode((findProperty('code') ?: '3').toInteger())
+        versionName((findProperty('nom') ?: '3.0').toString())
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
     }
     // Clé publique de test : elle garde la même signature d'une version à l'autre pour que
@@ -33,11 +39,11 @@ android {
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     sourceSets.main.assets.srcDir layout.buildDirectory.dir('interface')
-    sourceSets.main.assets.srcDir rootProject.file('moteur/assets') // voir moteur.sh
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('moteur') // voir moteur.sh
     packagingOptions { jniLibs { useLegacyPackaging true; excludes += '**/libsherpa-onnx-c*-api.so' } }
     lint { abortOnError true; checkReleaseBuilds true; disable 'ExpiredTargetSdkVersion', 'OldTargetApi' }
 }
-tasks.named('preBuild') { dependsOn interfaceWeb }
+tasks.named('preBuild') { dependsOn interfaceWeb, moteur }
 
 dependencies {
     implementation files('../moteur/libs/sherpa-onnx.aar')

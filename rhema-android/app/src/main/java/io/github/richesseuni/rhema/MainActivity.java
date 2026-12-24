@@ -74,6 +74,8 @@ public class MainActivity extends Activity {
         setContentView(racine);
         Ecran e = Ecran.obtenir(this);
         if (!e.auDessus()) e.decouvrir();
+        MiseAJour.veiller(this);
+        new Thread(() -> Moteur.ranger(getApplicationContext()), "rangement").start();
     }
 
     @Override
@@ -84,6 +86,7 @@ public class MainActivity extends Activity {
         BlocageService.reveiller();
         plein();
         Ecran.obtenir(this).envoyer("etat", null);
+        MiseAJour.chercher(getApplicationContext(), false, null);
     }
 
     @Override
@@ -160,6 +163,7 @@ public class MainActivity extends Activity {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIF);
                 else lancer(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()), 0);
                 break;
+            case "sources": lancer(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, moi), 0); break;
             case "fiche": fiche(); break;
             case "rendre":
                 getSystemService(DevicePolicyManager.class).clearDeviceOwnerApp(getPackageName());

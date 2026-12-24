@@ -28,11 +28,21 @@ jobs:
       - name: Compilation
         working-directory: rhema-android
         run: |
-          gradle --no-daemon lintRelease assembleRelease assembleDebug
-          cp app/build/outputs/apk/release/app-release.apk rhema.apk
-          cp app/build/outputs/apk/debug/app-debug.apk rhema-debug.apk
+          # Chaque publication porte un numéro plus grand que la précédente : les téléphones la reconnaissent.
+          code=$((1000 + GITHUB_RUN_NUMBER)); nom=3.$GITHUB_RUN_NUMBER
+          gradle lintRelease assembleRelease assembleDebug -Pcode=$code -Pnom=$nom
+          mv app/build/outputs/apk/release/app-release.apk rhema.apk
+          mv app/build/outputs/apk/debug/app-debug.apk rhema-debug.apk
+          gradle assembleRelease -Pleger -Pcode=$code -Pnom=$nom
+          mv app/build/outputs/apk/release/app-release.apk rhema-maj.apk
+          gradle assembleDebug -Pleger -Pcode=$((code + 1)) -Pnom=essai-maj
+          mv app/build/outputs/apk/debug/app-debug.apk rhema-debug-maj.apk
+          moteur=$(sed -n 's/.*String ID = "\(.*\)";/\1/p' app/src/main/java/io/github/richesseuni/rhema/Moteur.java)
+          fiche() { printf '{"fichier":"%s","taille":%s,"sha256":"%s"}' "$1" "$(stat -c %s "$1")" "$(sha256sum "$1" | cut -c1-64)"; }
+          printf '{"code":%s,"nom":"%s","moteur":"%s","complete":%s,"legere":%s}' "$code" "$nom" "$moteur" "$(fiche rhema.apk)" "$(fiche rhema-maj.apk)" > version.json
+          python3 -m json.tool version.json; ls -la rhema*.apk
       - uses: actions/upload-artifact@v4
-        with: { name: rhema, path: rhema-android/rhema*.apk, if-no-files-found: error }
+        with: { name: rhema, path: "rhema-android/*.apk\nrhema-android/version.json", if-no-files-found: error }
 
   blocage:
     needs: apk
@@ -61,7 +71,7 @@ jobs:
           disable-animations: true
           ram-size: 4096M
           cores: 4
-          script: CAPTURES=captures node rhema-android/tests/blocage-emulateur.mjs rhema-debug.apk
+          script: CAPTURES=captures node rhema-android/tests/blocage-emulateur.mjs rhema-debug.apk rhema-debug-maj.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -71,6 +81,7 @@ jobs:
   publier:
     if: github.ref == 'refs/heads/main'
     needs: [apk, blocage]
+    concurrency: publication-rhema
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -83,4 +94,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release view rhema >/dev/null 2>&1 || gh release create rhema --target "$GITHUB_SHA" --title "Rhema pour Android" --notes "Télécharge rhema.apk depuis ton téléphone, puis ouvre-le pour l’installer."
-          gh release upload rhema rhema.apk --clobber
+          gh release upload rhema rhema.apk rhema-maj.apk --clobber
+          gh release upload rhema version.json --clobber # en dernier : c'est lui que lisent les téléphones
