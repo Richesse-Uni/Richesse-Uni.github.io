@@ -93,6 +93,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release view rhema >/dev/null 2>&1 || gh release create rhema --target "$GITHUB_SHA" --title "Rhema pour Android" --notes "Télécharge rhema.apk depuis ton téléphone, puis ouvre-le pour l’installer."
+          gh release view rhema >/dev/null 2>&1 || gh release create rhema --target "$GITHUB_SHA" --title "Rhema Bible pour Android" --notes "Télécharge rhema.apk depuis ton téléphone, puis ouvre-le pour l’installer."
           gh release upload rhema rhema.apk rhema-maj.apk --clobber
           gh release upload rhema version.json --clobber # en dernier : c'est lui que lisent les téléphones

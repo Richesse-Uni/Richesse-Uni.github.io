@@ -8,6 +8,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.media.AudioManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -127,6 +128,15 @@ final class Pont {
             } catch (JSONException e) {
                 Log.e(Etat.TAG, "lire", e);
             }
+        });
+    }
+
+    /** Une phrase d'accueil ou d'encouragement, même pendant le blocage. Trop court pour lire un chapitre à la place de l'utilisateur. */
+    @JavascriptInterface
+    public void parler(String texte) {
+        h.post(() -> {
+            if (ecran.enEcoute() || c.getSystemService(AudioManager.class).getMode() != AudioManager.MODE_NORMAL) return; // ni dans le micro, ni pendant un appel
+            ecran.parole.lire(new JSONArray().put(texte.substring(0, Math.min(400, texte.length()))), 0.95f);
         });
     }
 

@@ -8,7 +8,7 @@ import org.json.JSONArray;
 
 import java.util.Locale;
 
-/** Lit un chapitre avec la voix du téléphone (hors blocage). */
+/** La voix du téléphone : lit un chapitre (hors blocage), accueille et encourage. */
 final class Parole {
     interface Sortie { void dire(String evenement, String texte); }
 

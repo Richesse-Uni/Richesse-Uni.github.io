@@ -1,6 +1,7 @@
 /* Vérifie qu'un texte est lu à voix haute, mot par mot.
-   Ce que la dictée a entendu est aligné sur le texte attendu. Un mot sauté ou remplacé reste à relire ;
-   seules les erreurs de la machine (homophones, terminaisons muettes, noms propres) sont pardonnées. */
+   Ce que la dictée a entendu est aligné sur le texte attendu. Un mot sauté ou remplacé reste à relire, avec sa phrase ;
+   sont pardonnés les petits mots mal entendus dans une phrase lue (« y », « à », « de ») et les erreurs
+   de la machine (homophones, terminaisons muettes, noms propres). */
 (function (racine) {
   'use strict';
 
@@ -89,6 +90,11 @@
   }
   const jetons = texte => mots(texte).map(x => x.c);
 
+  // Petits mots de liaison : la voix les avale et la machine les perd. « pas », « roi » ou « foi » n'en sont pas.
+  const PETITS = new Set('les des une que qui sur par mes tes ses ces mon ton son nos vos aux ils lui eux est ont car'.split(' '));
+  const petit = m => m.length <= 2 || PETITS.has(m);
+  const PETITS_SUITE = 3; // au-delà, c'est un bout de phrase qui manque
+
   // Noms propres rares (bible/noms.json) : la machine les transcrit mal, ils comptent donc moins.
   let NOMS = new Set();
   function definirNoms(liste) { NOMS = new Set(liste); }
@@ -162,7 +168,7 @@
       this.mots = [];
       this.versets = versets.map((t, i) => {
         const morceaux = decouper(t), att = [], debut = this.mots.length;
-        morceaux.forEach((mo, k) => mo.j && mo.j.forEach(x => att.push({ ...x, poids: mo.poids / mo.j.length, nom: mo.nom, k, i, essais: 0, sauts: 0 })));
+        morceaux.forEach((mo, k) => mo.j && mo.j.forEach(x => att.push({ ...x, poids: mo.poids / mo.j.length, nom: mo.nom, petit: petit(x.m), k, i, essais: 0, sauts: 0 })));
         this.mots.push(...att);
         return { morceaux, att, debut, lu: new Uint8Array(att.length) };
       });
@@ -189,6 +195,23 @@
     vers(i) { this.place = i < this.versets.length ? this.versets[i].debut : this.mots.length; this.reste = []; this.relit = true; }
     estLu(g) { const i = this.mots[g].i, V = this.versets[i]; return V.lu[g - V.debut]; }
     marquer(g) { const i = this.mots[g].i, V = this.versets[i]; V.lu[g - V.debut] = 1; }
+
+    /** La phrase à relire autour d'un mot : jusqu'à la ponctuation, avec assez de mots pour la reconnaître. */
+    phrase(i, k) {
+      const M = this.versets[i].morceaux, coupe = x => !M[x].j && /[,;:.!?»«]/.test(M[x].t);
+      const compte = (a, b) => M.slice(a, b + 1).filter(m => m.j?.length).length;
+      let a = k, b = k;
+      const gauche = () => { while (a > 0 && !coupe(a - 1)) a--; }, droite = () => { while (b < M.length - 1 && !coupe(b + 1)) b++; };
+      gauche(); droite();
+      while (compte(a, b) < 5 && (a > 1 || b < M.length - 2)) { if (b < M.length - 2) { b += 2; droite(); } else { a -= 2; gauche(); } }
+      return M.slice(a, b + 1).map(m => m.t).join('').trim();
+    }
+    /** Phrases d'un verset où il manque un mot, sans répétition. */
+    phrases(i) {
+      const V = this.versets[i], l = [];
+      V.att.forEach((a, k) => { if (!V.lu[k]) { const p = this.phrase(i, a.k); if (!l.some(x => x.includes(p))) l.push(p); } });
+      return l;
+    }
 
     entendre(texte, final) {
       const rien = { avance: false, erreurs: [], perdu: false };
@@ -220,12 +243,12 @@
       const T = ou.trouves.map(([j, i]) => [ou.de + j, i]);
       T.forEach(([g]) => this.marquer(g));
 
-      // Relire seulement le mot qui manque suffit : on le reconnaît seul, dans une phrase courte.
+      // Un mot oublié se relit avec sa phrase. Seul un verset de quelques mots (« Jésus pleura ») se reconnaît mot à mot.
       let seuls = 0;
-      if (nouveaux.length <= 4 && T.length < 2) for (const d of nouveaux) {
+      if (nouveaux.length <= 5 && T.length < 2) for (const d of nouveaux) {
         if (d.m.length < 4) continue;
-        const i = [...(this.ici < this.versets.length ? [this.ici] : []), ...this.oublis].find(i => this.versets[i].att.some((a, k) => !this.versets[i].lu[k] && pareil(d.c, a.c)));
-        if (i !== undefined) { const V = this.versets[i]; V.lu[V.att.findIndex((a, k) => !V.lu[k] && pareil(d.c, a.c))] = 1; seuls++; }
+        const i = [...(this.ici < this.versets.length ? [this.ici] : []), ...this.oublis].find(i => this.versets[i].att.length <= 5 && this.versets[i].att.some((a, k) => !this.versets[i].lu[k] && pareil(d.c, a.c)));
+        if (i !== undefined) { const V = this.versets[i]; V.lu[V.att.findIndex((a, k) => !V.lu[k] && pareil(d.c, a.c))] = 1; seuls++; this.pardonner(V.debut, V.debut + V.att.length); }
       }
 
       const erreurs = [], suivi = T.length >= 6 || T.length >= Math.max(1, 0.4 * dit.length);
@@ -237,16 +260,28 @@
           this.place = g + 1;
           this.reste = dit.slice(d + 1).slice(-6);
           this.finir(this.relit || ou.relit, erreurs);
+          if (this.fiable) this.pardonner(T[0][0] - 4, this.place);
           this.relit = false;
         } else this.reste = [];
         // Un verset repris est complet, ou tout est passé : on va au prochain endroit où il manque quelque chose.
-        if (!this.fini && (this.place >= this.mots.length || this.versets[this.ici].debut === this.place && this.complet(this.ici))) {
+        if (!this.fini && (this.place >= this.mots.length || this.complet(this.ici))) {
           const i = this.versets.findIndex((_, k) => k > this.ici && !this.complet(k)); this.vers(i < 0 ? this.v : i);
         }
       } else if (T.length && suivi) this.vu = this.mots[T[T.length - 1][0]].i;
       return { avance: this.v !== avant || seuls > 0, erreurs, perdu: final && !seuls && !(T.length && suivi) };
     }
 
+    // Petits mots mal entendus au milieu d'une phrase lue : on ne revient pas dessus.
+    pardonner(a, b) {
+      for (let g = Math.max(0, a); g < Math.min(b, this.mots.length); g++) {
+        if (this.estLu(g)) continue;
+        let d = g, f = g;
+        while (d > 0 && !this.estLu(d - 1)) d--;
+        while (f < this.mots.length - 1 && !this.estLu(f + 1)) f++;
+        if (f < this.mots.length - 1 && f - d < PETITS_SUITE && this.mots.slice(d, f + 1).every(w => w.petit)) for (let x = d; x <= f; x++) this.marquer(x);
+        g = f;
+      }
+    }
     // Entre deux mots reconnus : mots déformés par la machine, remplacés par le lecteur, ou sautés.
     comprendre(T, dit, ou, erreurs) {
       const [g0, d0] = T[0];
@@ -277,21 +312,22 @@
       }
       const autres = dit.filter((_, k) => !pris.has(k));
       const sur = this.fiable && restent.length <= 3; // au-delà, ce n'est plus une erreur de la machine
+      if (this.fiable && restent.length <= PETITS_SUITE && restent.every(g => this.mots[g].petit)) return restent.forEach(g => this.marquer(g));
       restent.forEach((g, k) => {
         const w = this.mots[g];
         if (autres.length) {
           // Quelque chose a été dit à cette place. Nom propre : la machine l'écrit mal. Sinon, on redemande une fois.
           if (sur && (w.nom || ++w.essais > 1)) return this.marquer(g);
-          erreurs.push({ i: w.i, attendu: this.versets[w.i].morceaux[w.k].t, dit: autres.map(x => x.m).slice(k, k + 2).join(' ') });
+          erreurs.push({ i: w.i, k: w.k, petit: w.petit, attendu: this.versets[w.i].morceaux[w.k].t, dit: autres.map(x => x.m).slice(k, k + 2).join(' ') });
         } else {
           // Rien n'a été entendu : le mot est sauté. La machine avale parfois un petit mot, jamais longtemps un grand.
-          if (sur && ++w.sauts > (w.nom || w.m.length <= 3 ? 1 : 3)) return this.marquer(g);
-          erreurs.push({ i: w.i, attendu: this.versets[w.i].morceaux[w.k].t, dit: '' });
+          if (sur && ++w.sauts > (w.nom || w.petit ? 1 : 3)) return this.marquer(g);
+          erreurs.push({ i: w.i, k: w.k, petit: w.petit, attendu: this.versets[w.i].morceaux[w.k].t, dit: '' });
         }
       });
     }
   }
 
-  const API = { Suivi, decouper, definirNoms, jetons, mots, enLettres, cle };
+  const API = { Suivi, petit, decouper, definirNoms, jetons, mots, enLettres, cle };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else racine.Ecoute = API;
 })(typeof self !== 'undefined' ? self : this);

@@ -82,7 +82,7 @@ sh(`cmd notification allow_dnd ${APP}`);
 const [h, m] = sh('date +%H:%M').trim().split(':').map(Number), t = h * 60 + m + 2;
 assert(t < 1439, 'trop près de minuit');
 const heure = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
-const etat = { nom: 'Test', pret: true, arme: true, voixOk: true, rdvs: [{ id: 'r1', h: heure, n: 1, j: [0, 1, 2, 3, 4, 5, 6] }], pos: [19, 117] };
+const etat = { nom: 'Test', pret: true, tuto: true, arme: true, voixOk: true, rdvs: [{ id: 'r1', h: heure, n: 1, j: [0, 1, 2, 3, 4, 5, 6] }], pos: [19, 117] };
 adb(['shell', `run-as ${APP} sh -c 'mkdir -p files && cat > files/etat.json'`], { input: JSON.stringify(etat) });
 sh(`am start -n ${APP}/.MainActivity`);
 await attendre('l’application s’ouvre', async () => (await js('S.nom + location.hash')).startsWith('Test'), 40);
@@ -193,7 +193,8 @@ adb(['reverse', 'tcp:8099', 'tcp:8099']);
 adb(['shell', `run-as ${APP} sh -c 'cat > files/maj-source.txt'`], { input: 'http://127.0.0.1:8099/' });
 await attendre('le moteur d’écoute est rangé à part', () => /complet/.test(sh(`run-as ${APP} ls no_backup/moteur-canary-1`)), 60);
 sh(`appops set ${APP} REQUEST_INSTALL_PACKAGES allow`);
-sh(`am start -n ${APP}/.MainActivity`); await pause(1500); await js('location.hash = "#/reglages"'); await pause(1000);
+sh(`am start -n ${APP}/.MainActivity`); await pause(1500); await js('location.hash = "#/reglages"');
+await attendre('la page Réglages reste affichée', async () => await js('!!document.querySelector("#maj-b")'), 10);
 const bouton = () => js('document.querySelector("#maj-b").textContent');
 await js('document.querySelector("#maj-b").click()');
 await attendre('un fichier modifié en route est refusé', async () => JSON.parse(await js('Natif.maj()')).etat === 'erreur' && !JSON.parse(await js('Natif.maj()')).prete, 60);
@@ -206,7 +207,7 @@ if (+sh('getprop ro.build.version.sdk') >= 31) {
   sh(`appops set ${APP} REQUEST_INSTALL_PACKAGES allow`); sh(`am start -n ${APP}/.MainActivity`);
   await attendre('la mise à jour est proposée', async () => { await js('location.hash = "#/reglages"'); return /installer/i.test(await bouton()); }, 40);
   await pause(45000); // Android ne laisse pas deux mises à jour silencieuses se suivre à moins de 30 secondes
-  await js('document.querySelector("#maj-b").click()').catch(() => {});
+  await js('setTimeout(() => document.querySelector("#maj-b").click()), 1'); // l'installation peut fermer l'application avant la réponse
   await attendre('la mise à jour demandée s’installe', () => code() === avant + 1, 90);
 } else {
   await js('document.querySelector("#maj-b").click()');
