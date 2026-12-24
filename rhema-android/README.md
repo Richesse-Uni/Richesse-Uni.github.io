@@ -27,9 +27,15 @@ Sur Xiaomi, Tecno, Infinix, Oppo ou Huawei, activer aussi le **démarrage automa
 
 La dictée est **dans l'application** et marche sans Internet : [Canary 180M Flash](https://huggingface.co/nvidia/canary-180m-flash) de NVIDIA (CC BY 4.0), avec [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) et Silero VAD (MIT). Le micro reste ouvert pendant toute la lecture, et les phrases sont transcrites l'une après l'autre : un téléphone lent prend du retard sans perdre de mot. Il faut environ 600 Mo de mémoire libre. Sinon, Rhema utilise la reconnaissance vocale d'Android, moins précise.
 
-`rhema/ecoute.js` aligne ce qui a été entendu sur le texte. Un chapitre n'est lu que lorsque **chaque mot** l'a été. Un mot sauté ou remplacé est signalé, et le redire suffit. Pardonnés, car ce sont des erreurs de la machine : les homophones, les terminaisons muettes, un nom propre rare mal transcrit, un mot redit deux fois à sa place et toujours mal reconnu. Les « l' » et « n' » ne sont pas vérifiés seuls. Rhema ne distingue pas une voix humaine d'un enregistrement.
+`rhema/ecoute.js` aligne ce qui a été entendu sur le texte. Un mot long sauté ou remplacé reste à relire avec sa phrase (voir plus bas). Pardonnés aussi, car ce sont des erreurs de la machine : les homophones, les terminaisons muettes, un nom propre rare mal transcrit, un mot redit deux fois à sa place et toujours mal reconnu. Les « l' » et « n' » ne sont pas vérifiés seuls. Rhema ne distingue pas une voix humaine d'un enregistrement.
 
 Si le téléphone ne s'est pas bloqué à l'heure : Réglages › Blocage du téléphone › **Ce que le blocage a fait**.
+
+## Ce qui est exigé à la lecture
+
+- Les petits mots (`y`, `à`, `de`, `les`, `que`…) mal entendus sont pardonnés, trois de suite au plus, si la phrase autour est lue. La liste est dans `rhema/ecoute.js` (`PETITS`) ; `pas`, `roi` ou `foi` n'en font pas partie.
+- Un mot long sauté ou remplacé est souligné. Le redire seul ne suffit pas : l'écran donne la phrase à relire.
+- Rhema parle au début et à la fin (`CONSEILS` et `FINS` dans `rhema/app.js`), jamais quand le micro écoute ni pendant un appel.
 
 ## Mises à jour
 

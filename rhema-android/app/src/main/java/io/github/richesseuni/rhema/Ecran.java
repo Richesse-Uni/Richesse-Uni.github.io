@@ -92,12 +92,18 @@ final class Ecran {
 
     // --- Écoute : la dictée intégrée, ou celle d'Android si le téléphone manque de mémoire ---
 
+    private boolean ecoute;
+
+    boolean enEcoute() { return ecoute; }
+
     void ecouter() {
+        ecoute = true;
         if (Dictee.possible(c)) dictee.demarrer();
         else voix.demarrer();
     }
 
     void taire(boolean finir) {
+        ecoute = false;
         dictee.arreter(finir);
         voix.arreter();
     }

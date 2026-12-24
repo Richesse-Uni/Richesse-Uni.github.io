@@ -238,3 +238,17 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace,
 .cases .n1 { background: color-mix(in srgb, var(--action) 45%, var(--trait)); } .cases .n2 { background: color-mix(in srgb, var(--action) 72%, var(--trait)); } .cases .n3 { background: var(--action); }
 
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .onde i { transform: scaleY(.7); } }
+
+/* Tutoriel */
+.tuto { gap: 1.25rem; }
+.demo { background: #0f1c22; color: #9fb3b5; border-radius: 1rem; padding: 1.75rem 1.25rem; font: 400 1.5rem/1.7 Literata, Georgia, serif; }
+.demo.centre { display: flex; flex-direction: column; align-items: center; gap: .25rem; font: 500 1rem/1.5 inherit; color: #e6eeec; }
+.demo .heure { color: #ffe9bd; }
+.demo .lu { color: #ffe9bd; }
+.demo .manque { color: #ffb4a0; text-decoration: underline dotted 2px; text-underline-offset: .3em; }
+.points { margin: 0; padding: 0; list-style: none; display: grid; gap: 1rem; }
+.tuto .points { margin: 1.25rem 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .demo.anime .lu { animation: allumer .4s both; animation-delay: calc(.6s + var(--k) * .3s); }
+  @keyframes allumer { from { color: #9fb3b5; } }
+}

@@ -131,6 +131,44 @@ const SOUFFLE = [
 ];
 const souffleDuJour = () => SOUFFLE[Math.floor(Date.parse(jour()) / 864e5) % SOUFFLE.length];
 
+/* ---------- Rhema te parle : à l'heure de lire et à la fin ---------- */
+const CONSEILS = [
+  'Suis la ponctuation : une petite pause à la virgule, une plus longue au point. Le sens vient mieux.',
+  'Ne lis pas pour finir. Lis pour comprendre ce que Dieu te dit.',
+  'Ce temps nourrit ta relation avec Dieu. Rien ne presse.',
+  'C’est en revenant chaque jour à la Parole que tu grandis.',
+  'Si une phrase te touche, arrête-toi et relis-la.',
+  'Demande au Saint-Esprit de t’éclairer, puis commence.',
+  'Cherche une chose en lisant : qu’est-ce que ce texte montre de Dieu ?',
+  'Même les jours de fatigue, la Parole travaille en toi. Lis doucement.',
+  'Articule et lis à ton rythme. T’entendre lire t’aide à retenir.',
+  'Demande-toi en lisant : qu’est-ce que je peux vivre dès aujourd’hui ?',
+];
+const FINS = [
+  'C’est lu. Prends un instant pour écrire ce que tu as compris.',
+  'Tu as terminé ta lecture. Garde un verset avec toi aujourd’hui.',
+  'Bien. Remercie Dieu pour ce que tu viens de lire, et note ce qu’il t’a dit.',
+];
+const tour = l => l[S.lectures.length % l.length];
+const guide = {
+  essai: false,
+  dire(t) {
+    this.essai = false;
+    if (S.guide === false) return;
+    if (N) N.parler(t);
+    else if (window.speechSynthesis) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; speechSynthesis.speak(u); }
+  },
+  taire() { if (N) N.seTaire(); else if (window.speechSynthesis) speechSynthesis.cancel(); },
+  erreur(t) { if (this.essai) dire(t); this.essai = false; },
+  accueil: c => `${S.nom ? S.nom + ', c' : 'C'}’est ton temps de lecture. Aujourd’hui : ${resume(c.ch)}. ${tour(CONSEILS)}`,
+};
+function blocGuide(el) {
+  el.innerHTML = `<label class="bascule"><span><strong>Rhema te parle</strong><span class="aide">Elle t’accueille à l’heure de lire, te donne un conseil et t’encourage à la fin. Le volume est celui de la musique.</span></span><input type="checkbox" role="switch" ${S.guide === false ? '' : 'checked'}></label><button class="large">Écouter un exemple</button>`;
+  const b = $('button', el); b.hidden = S.guide === false;
+  $('input', el).onchange = e => { S.guide = e.target.checked; sauver(); b.hidden = !S.guide; if (!S.guide) guide.taire(); };
+  b.onclick = () => { guide.dire(guide.accueil({ ch: prochains(3) })); guide.essai = true; };
+}
+
 /* ---------- Voix ---------- */
 const Reco = window.SpeechRecognition || window.webkitSpeechRecognition;
 const voix = {
@@ -216,6 +254,7 @@ function terminer() {
   S.encours = null; suivi = null; sauver();
   if (N) N.debloquer(c.rdv || '');
   dire(c.verrou ? 'Téléphone débloqué' : 'Lecture terminée');
+  if (!essai) guide.dire(tour(FINS));
   aller(essai ? '#/reglages' : '#/journal/' + id);
 }
 const retenusDuJour = () => S.retenus.filter(x => x.d === jour());
@@ -293,6 +332,36 @@ const VUES = {
     $('[data-a=lire]').onclick = () => { if (!S.encours) nouvelleSession(r && r.k === 0 ? r.id : null, false); aller('#/lecture'); };
   },
 
+  tutoriel() {
+    const demo = (t, manque = -1) => { let k = 0; return `<p class="demo${manque < 0 ? ' anime' : ''}" aria-hidden="true">${t.split(' ').map(m => `<span class="${k === manque ? 'manque' : 'lu'}" style="--k:${k++}">${m}</span>`).join(' ')}</p>`; };
+    const pages = [
+      N ? `<h1>À l’heure choisie, ton téléphone se bloque</h1><div class="demo centre" aria-hidden="true"><span class="heure">06 h 00</span><span>C’est l’heure de lire</span></div>
+        <p>Tu choisis l’heure et le nombre de chapitres. Le téléphone se débloque quand tu as tout lu à voix haute.</p><p>Rhema t’accueille aussi à voix haute, avec un conseil de lecture.</p>`
+        : `<h1>Un rendez-vous chaque jour avec la Bible</h1><div class="demo centre" aria-hidden="true"><span class="heure">06 h 00</span><span>C’est l’heure de lire</span></div>
+        <p>Tu choisis l’heure et le nombre de chapitres. Ta lecture est validée quand tu as tout lu à voix haute.</p>`,
+      `<h1>Lis à voix haute, chaque mot s’allume</h1>${demo('Ta parole est une lampe à mes pieds')}
+        <p>Touche « Lire à voix haute », puis lis normalement. Les mots s’allument après une petite pause, quand Rhema les a compris.</p><p>Lire dans sa tête ne compte pas.</p>`,
+      `<h1>S’il manque un mot, relis la phrase</h1>${demo('Et une lumière sur mon sentier', 2)}
+        <p>Un mot long que Rhema n’a pas entendu se souligne. Relis toute la phrase, pas seulement le mot.</p><p>Les petits mots, comme « y », « à » ou « de », ne te retiennent pas si le reste de la phrase est lu.</p>`,
+      `<h1>Garde ce que Dieu te dit</h1><ul class="points"><li><strong>Touche un verset</strong> pour le surligner, le noter ou le retenir.</li><li><strong>Retiens 3 versets</strong> par jour : tu les revois dans Versets.</li><li><strong>Après la lecture</strong>, écris ou dicte ce que tu as compris et ton rhema.</li></ul>
+        <p>Avec 10 chapitres par jour, tu lis toute la Bible 3 fois dans l’année.</p>`,
+      ...(N ? [`<h1>En cas de besoin</h1><ul class="points"><li><strong>Appel d’urgence</strong> reste possible pendant le blocage, et tu peux répondre aux appels.</li><li><strong>Je ne peux pas lire</strong> débloque sans lecture, une fois par semaine et après 2 minutes d’attente.</li></ul>
+        <p>${S.pret ? 'Pour revoir ce tutoriel, va dans Réglages.' : 'Il te reste à choisir ton heure et à donner les autorisations. Fais aussi le test de voix.'}</p>`] : []),
+    ];
+    let e = 0;
+    const finir = () => { S.tuto = true; sauver(); aller(S.pret ? '#/' : '#/bienvenue'); };
+    const montrer = () => {
+      const fin = e === pages.length - 1;
+      poser(`<div class="seuil pile-l"><div class="rang entre"><span class="doux petit">${e + 1} sur ${pages.length}</span>${fin ? '' : '<button class="nu" data-a="passer">Passer</button>'}</div>
+        <div class="pile tuto">${pages[e]}</div>
+        <div class="rang">${e ? '<button data-a="retour">Retour</button>' : ''}<button class="principal grandir" data-a="suite">${!fin ? 'Suivant' : S.pret ? 'J’ai compris' : 'Préparer Rhema'}</button></div></div>`, { classe: 'plein' });
+      if (!fin) $('[data-a=passer]').onclick = finir;
+      if (e) $('[data-a=retour]').onclick = () => { e--; montrer(); };
+      $('[data-a=suite]').onclick = () => { if (fin) return finir(); e++; montrer(); };
+    };
+    montrer();
+  },
+
   bienvenue() {
     let e = 0;
     const etapes = [
@@ -363,14 +432,16 @@ const VUES = {
       <section class="pile"><h2>Mon parcours</h2><div id="b-parcours" class="pile"></div></section>
       <section class="pile"><h2>Blocage du téléphone</h2><div id="b-blocage" class="pile"></div></section>
       <section class="pile"><h2>Affichage</h2><div id="b-affichage" class="pile"></div></section>
+      <section class="pile"><h2>La voix de Rhema</h2><div id="b-guide" class="pile"></div></section>
+      <section class="pile"><h2>Aide</h2><a class="bouton large" href="#/tutoriel">Revoir le tutoriel</a></section>
       ${N ? '<section class="pile"><h2>Mises à jour</h2><div id="b-maj" class="pile"></div></section>' : ''}
       <section class="pile"><h2>Mes données</h2>
         <label><span>Prénom</span><input type="text" id="nom" value="${esc(S.nom)}"></label>
-        <p class="doux">Notes, versets et progression restent sur ce téléphone. Fais une copie avant d’en changer.</p>
+        <p class="doux">Notes, versets et progression restent sur ce téléphone${N ? ' et, si tu utilises la sauvegarde Google, dans ton compte à toi' : ''}. Fais une copie avant d’en changer.</p>
         <div class="rang" style="flex-wrap:wrap"><button data-a="copie">Enregistrer une copie</button><button data-a="restaurer">Restaurer une copie</button><input type="file" id="fichier" accept="application/json,.json" hidden></div>
       </section>
       <section class="pile petit doux"><h2>Sources</h2><p>Textes : Louis Segond 1910, J. N. Darby, D. Martin (domaine public). Écoute sur Android : <a href="https://huggingface.co/nvidia/canary-180m-flash">Canary 180M Flash</a> de NVIDIA, CC BY 4.0. Mots hébreux et grecs : <a href="https://www.stepbible.org">STEPBible.org</a>, CC BY 4.0, reliés au français par calcul. Références : <a href="https://www.openbible.info">OpenBible.info</a>, CC BY.</p></section></div>`, { actif: 'reglages' });
-    blocRdv($('#b-rdv')); blocParcours($('#b-parcours')); blocBlocage($('#b-blocage')); blocAffichage($('#b-affichage')); if (N) blocMaj($('#b-maj'));
+    blocRdv($('#b-rdv')); blocParcours($('#b-parcours')); blocBlocage($('#b-blocage')); blocAffichage($('#b-affichage')); blocGuide($('#b-guide')); if (N) blocMaj($('#b-maj'));
     $('#nom').oninput = e => { S.nom = e.target.value.trim(); sauver(); };
     $('[data-a=copie]').onclick = () => {
       const t = JSON.stringify(S), nom = `rhema-${jour()}.json`;
@@ -383,7 +454,7 @@ const VUES = {
         const d = JSON.parse(await e.target.files[0].text());
         if (!Array.isArray(d.rdvs) || !Array.isArray(d.journal)) throw 0;
         // Les autorisations dépendent du téléphone : on garde celles d'ici.
-        S = { ...JSON.parse(JSON.stringify(DEFAUT)), ...d, arme: S.arme, voixOk: S.voixOk, encours: null };
+        S = { ...JSON.parse(JSON.stringify(DEFAUT)), ...d, arme: S.arme, voixOk: S.voixOk, tuto: S.tuto, encours: null };
         programmer(); dire('Copie restaurée'); appliquerTheme(); VUES.reglages();
       } catch (_) { dire('Ce fichier n’est pas une copie de Rhema'); }
     };
@@ -400,10 +471,11 @@ async function vueSeuil(c) {
   const [r, invitation] = souffleDuJour(), t = await texteVerset(r);
   poser(`<div class="seuil pile-l">
     <div class="pile"><h1>${c.rdv === 'essai' ? 'Essai du blocage' : c.verrou ? `C’est l’heure${S.nom ? ', ' + esc(S.nom) : ''}` : 'Avant de lire'}</h1>
-      <p>${c.verrou ? 'Ton téléphone se débloquera quand tu auras lu à voix haute' : 'À lire à voix haute'} : <strong>${esc(resume(c.ch))}</strong>.</p></div>
+      <p>${c.verrou ? 'Ton téléphone se débloquera quand tu auras lu à voix haute' : 'À lire à voix haute'} : <strong>${esc(resume(c.ch))}</strong>.</p><p>${tour(CONSEILS)}</p></div>
     <div class="pile"><p class="parole">${esc(t)}</p><p class="doux">${titreVerset(r)}. ${invitation}</p></div>
     <div class="pile"><button class="principal large" data-a="go">Commencer à lire</button>${pied(c)}</div></div>`, { classe: 'plein' });
-  $('[data-a=go]').onclick = () => { c.etape = 'lire'; c.auto = true; sauver(); VUES.lecture(); };
+  if (!c.salue) { c.salue = true; sauver(); guide.dire(guide.accueil(c)); }
+  $('[data-a=go]').onclick = () => { guide.taire(); c.etape = 'lire'; c.auto = true; sauver(); VUES.lecture(); };
   brancherPied();
 }
 const pied = c => c.verrou
@@ -438,7 +510,7 @@ async function vueLire(c) {
     $('#jauge').style.width = (c.i + lus / mots) / c.ch.length * 100 + '%';
     $('#ou').textContent = c.ch.length > 1 ? `Chapitre ${c.i + 1} sur ${c.ch.length}` : `Verset ${Math.min(suivi.ici + 1, vs.length)} sur ${vs.length}`;
     const o = $('#oublis'); o.hidden = !oublis.length || oublis.includes(suivi.ici);
-    if (!o.hidden) o.textContent = oublis.length === 1 ? `Revenir au verset ${oublis[0] + 1}, il y manque un mot` : `${oublis.length} versets à compléter`;
+    if (!o.hidden) o.textContent = oublis.length === 1 ? `Revenir au verset ${oublis[0] + 1}, une phrase est à relire` : `${oublis.length} versets à compléter`;
     if ((centrer || ici !== place) && ps[ici]) ps[ici].scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     place = ici;
   };
@@ -447,17 +519,18 @@ async function vueLire(c) {
     micro.innerHTML = voix.active ? `<span class="onde${voix.parle ? ' forte' : ''}" aria-hidden="true"><i></i><i></i><i></i></span>${voix.parle ? 'Je t’entends, continue' : voix.attente ? 'J’écris ce que tu as dit…' : 'Je t’écoute, lis à voix haute'}` : (place > 0 || c.i || c.lus ? 'Reprendre à voix haute' : 'Lire à voix haute');
   };
   const message = (t, alerte) => { ent.textContent = t; ent.classList.toggle('alerte', !!alerte); };
-  const reprendre = i => { suivi.vers(i); peindre(true); const m = motsManquants(suivi.versets[i]); message(m.length > 4 ? `Lis le verset ${i + 1}.` : `Verset ${i + 1}, il manque : ${m.map(x => `« ${x} »`).join(', ')}.`); };
+  const reprendre = i => { suivi.vers(i); peindre(true); message(consigne(suivi, i)); };
   const oreille = {
     entendu(t, final) {
       if (suivi.fini) return;
-      const avant = suivi.ici, { erreurs, perdu } = suivi.entendre(t, final);
+      const avant = suivi.ici, relisait = suivi.oublis.includes(avant), { erreurs, perdu } = suivi.entendre(t, final);
       if (final) { c.lus = suivi.memoire(); sauver(); }
       peindre();
       if (suivi.fini) return chapitreFini();
-      const e = erreurs.filter(x => suivi.oublis.includes(x.i) || x.i === suivi.ici)[0];
+      const l = erreurs.filter(x => suivi.oublis.includes(x.i) || x.i === suivi.ici), e = l.find(x => !x.petit) || l[0];
       if (final && suivi.ici !== avant && suivi.oublis.includes(suivi.ici)) reprendre(suivi.ici); // retour à un oubli
-      else if (e) message(e.dit ? `« ${e.dit} » au lieu de « ${e.attendu} », verset ${e.i + 1}` : `Tu as sauté « ${e.attendu} », verset ${e.i + 1}`, true);
+      else if (e) message(`${e.dit ? `J’ai entendu « ${e.dit} » au lieu de « ${e.attendu} »` : `Je n’ai pas entendu « ${e.attendu} »`}. Relis, verset ${e.i + 1} : « ${suivi.phrase(e.i, e.k)} »`, true);
+      else if (final && !perdu && relisait && suivi.oublis.includes(suivi.ici)) message(consigne(suivi, suivi.ici));
       else message(perdu ? `J’ai entendu : ${t.slice(-110)}. Je ne retrouve pas ce passage.` : t.slice(-140), perdu);
     },
     etat: bouton,
@@ -485,6 +558,12 @@ function motsLus(V) {
   V.att.forEach((a, k) => { if (!V.lu[k]) s.delete(a.k); });
   V.morceaux.forEach((m, k) => { if (!m.j) s.delete(k); else if (!m.j.length) { const n = V.morceaux.findIndex((x, y) => y > k && x.j?.length); if (n > 0 && !s.has(n)) s.delete(k); } });
   return s;
+}
+// Ce qu'il faut relire dans un verset : la phrase entière, pas le mot seul.
+function consigne(s, i) {
+  const V = s.versets[i], p = s.phrases(i), m = motsManquants(V);
+  if (p.length > 2 || m.length > 6 || !V.lu.some(x => x)) return `Lis le verset ${i + 1}.`;
+  return `Verset ${i + 1}, relis : ${p.map(x => `« ${x} »`).join(' puis ')}`;
 }
 const motsManquants = V => { const s = motsLus(V); return V.morceaux.filter((m, k) => m.j?.length && !s.has(k)).map(m => m.t); };
 
@@ -638,7 +717,7 @@ async function essaiVoix(el, fini) {
       peindre();
       const m = motsManquants(V), n = V.morceaux.filter(o => o.j?.length).length;
       if (s.fini) { fait = true; voix.arreter(); S.voixOk = true; sauver(); dire2(`Tes ${n} mots sont entendus. J’ai écrit : « ${dit || x} »`); $('#te-r', el).textContent = 'Refaire avec un autre verset'; $('#te-f', el).textContent = 'Terminer'; dire('Je t’entends bien'); }
-      else dire2(`J’ai écrit : « ${f ? dit : x} »${f ? ` Il manque ${m.length === 1 ? 'un mot' : m.length + ' mots'} sur ${n} : relis ${m.length > 3 ? 'le verset' : m.map(y => `« ${y} »`).join(', ')}.` : ''}`);
+      else dire2(`J’ai écrit : « ${f ? dit : x} »${f ? ` Il manque ${m.length === 1 ? 'un mot' : m.length + ' mots'} sur ${n} : relis ${m.length > 6 || s.phrases(0).length > 2 ? 'le verset' : s.phrases(0).map(y => `« ${y} »`).join(' puis ')}.` : ''}`);
     },
     etat: bouton, message: dire2, arret: bouton,
   };
@@ -716,7 +795,10 @@ function afficher() {
   deselectionner(); parole.arreter();
   document.body.classList.toggle('nuit', !!S.encours?.verrou); montrerAppel();
   let h = location.hash || '#/';
-  if (!S.pret && !S.encours?.verrou && h !== '#/bienvenue') return location.replace('#/bienvenue');
+  if (!S.encours?.verrou) { // première ouverture : le tutoriel, puis les réglages
+    if (!S.tuto && h !== '#/tutoriel' && (!S.pret || h === '#/')) return location.replace('#/tutoriel');
+    if (!S.pret && !/^#\/(bienvenue|tutoriel)$/.test(h)) return location.replace('#/bienvenue');
+  }
   if (!autorise(h)) return location.replace('#/lecture');
   const [, v, ...a] = h.split('/').map(decodeURIComponent);
   Promise.resolve((VUES[v] && v !== 'accueil' ? VUES[v](...a) : VUES.accueil())).catch(e => { console.error(e); poser(`<div class="pile"><h1>Cette page n’a pas pu s’ouvrir</h1><p>Vérifie ta connexion, puis réessaie.</p><a class="bouton principal" href="#/">Aujourd’hui</a></div>`, { actif: 'jour' }); });
@@ -740,7 +822,7 @@ window.Rhema = {
     if (choisis.size) { deselectionner(); return true; }
     const h = location.hash;
     if (S.encours?.verrou) { if (h !== '#/lecture') location.replace('#/lecture'); return true; }
-    if (!h || h === '#/' || h === '#/bienvenue') return false;
+    if (!h || h === '#/' || h === '#/bienvenue' || h === '#/tutoriel' && !S.pret) return false;
     history.back(); setTimeout(() => { if (location.hash === h) aller('#/'); }, 200);
     return true;
   },

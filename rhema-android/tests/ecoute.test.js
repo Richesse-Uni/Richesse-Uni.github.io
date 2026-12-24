@@ -1,6 +1,6 @@
 // node --test rhema-android/tests/
 const test = require('node:test'), assert = require('node:assert');
-const { Suivi, enLettres, jetons } = require('../../rhema/ecoute.js');
+const { Suivi, enLettres, jetons, petit } = require('../../rhema/ecoute.js');
 const { transcrire, lire, chap } = require('./lecteur.js');
 
 test('nombres en lettres', () => {
@@ -20,7 +20,7 @@ test('avec les erreurs de la machine, on relit un peu, jamais tout', () => {
     for (const partiels of [false, true]) { const r = lire(chap(l, c), { partiels }); assert.ok(r.fini && r.ratio < 2.2, JSON.stringify([l, c, r])); }
   for (const [l, c] of [[1, 1], [43, 3], [45, 8]]) assert.ok(lire(chap(l, c), { err: 0.3 }).fini);
 });
-test('un mot sauté bloque le chapitre, et le dire suffit à le valider', () => {
+test('un mot long sauté bloque le chapitre : le mot seul ne suffit pas, il faut relire sa phrase', () => {
   let n = 0;
   for (const [l, c] of [[1, 1], [43, 3], [19, 23], [45, 8]]) chap(l, c).forEach((v, i, vs) => {
     const s = new Suivi(vs), V = s.versets[i], k = V.morceaux.findIndex((m, x) => x > 2 && m.j && m.t.length > 4 && !m.nom);
@@ -28,15 +28,38 @@ test('un mot sauté bloque le chapitre, et le dire suffit à le valider', () => 
     const mot = V.morceaux[k].t, sans = V.morceaux.filter((_, x) => x !== k).map(m => m.t).join('');
     vs.forEach((t, x) => s.entendre(x === i ? sans : t, true));
     assert.ok(!s.fini, `${l}.${c}.${i + 1} validé sans « ${mot} »`); assert.equal(s.v, i); n++;
-    s.entendre(mot, true); assert.ok(s.fini, `${l}.${c}.${i + 1} « ${mot} »`);
+    if (V.att.length > 5) { s.entendre(mot, true); assert.ok(!s.fini, `${l}.${c}.${i + 1} validé avec « ${mot} » seul`); }
+    const p = s.phrases(i); assert.ok(p.some(x => x.includes(mot)) && p.every(x => v.includes(x)), p.join(' | '));
+    p.forEach(x => s.entendre(x, true)); assert.ok(s.fini, `${l}.${c}.${i + 1} « ${p} »`);
   });
   assert.ok(n > 100);
+});
+test('les petits mots mal entendus ne font pas revenir, un par un ou remplacés', () => {
+  let n = 0;
+  for (const [l, c] of [[1, 1], [43, 3], [19, 23], [45, 8], [19, 117]]) for (const autre of ['', 'hum']) {
+    const vs = chap(l, c), s = new Suivi(vs);
+    vs.forEach((v, i) => {
+      const V = s.versets[i], x = V.att.findIndex((a, k) => k > 1 && k < V.att.length - 2 && a.petit && !V.att[k - 1].petit && !V.att[k + 1].petit);
+      if (x >= 0) n++;
+      s.entendre(V.morceaux.map((m, k) => x >= 0 && k === V.att[x].k ? autre : m.t).join(''), true);
+    });
+    assert.ok(s.fini, `${l}.${c} ${JSON.stringify(s.oublis)}`);
+  }
+  assert.ok(n > 150);
+  const s = new Suivi(['Dieu dit : Que la lumière soit ! Il y eut un soir, il y eut un matin.']);
+  s.entendre('dieu dit que la lumière soit il eut un soir il eut un matin', true); assert.ok(s.fini);
+});
+test('« pas », « roi », « foi » ne sont pas des petits mots, ni un bout de phrase entier', () => {
+  for (const m of ['pas', 'roi', 'foi', 'vie', 'elle', 'fait', 'mal']) assert.ok(!petit(m), m);
+  for (const m of ['y', 'a', 'il', 'de', 'les', 'que']) assert.ok(petit(m), m);
+  const s = new Suivi(['Tu ne tueras pas ton prochain dans la ville.']); s.entendre('tu ne tueras ton prochain dans la ville', true); assert.ok(!s.fini);
+  const t = new Suivi(['La lumière brille, et il y a de la joie dans la maison.']); t.entendre('la lumière brille joie dans la maison', true); assert.ok(!t.fini);
 });
 test('un mot remplacé est signalé avec ce qui a été entendu', () => {
   const s = new Suivi(chap(43, 3)); s.entendre(s.versets[0].morceaux.map(m => m.t).join(''), true);
   const s2 = new Suivi(['Au commencement, Dieu créa les cieux et la terre.']);
   const r = s2.entendre('au commencement dieu créa les montagnes et la terre', true);
-  assert.deepEqual(r.erreurs, [{ i: 0, attendu: 'cieux', dit: 'montagnes' }]); assert.ok(!s2.fini);
+  assert.deepEqual(r.erreurs.map(e => [e.i, e.attendu, e.dit]), [[0, 'cieux', 'montagnes']]); assert.ok(!s2.fini);
   s2.entendre('Dieu créa les cieux et la terre', true); assert.ok(s2.fini);
 });
 test('hésiter, se reprendre et répéter ne gêne pas', () => {
@@ -76,6 +99,6 @@ test('les oublis se rattrapent l’un après l’autre, puis la lecture continue
   vs.slice(0, 20).forEach((v, i) => s.entendre(i === 2 ? sans(v, 'royaume') : i === 15 ? sans(v, 'unique') : v, true));
   assert.deepEqual(s.oublis, [2, 15]); assert.equal(s.ici, 20);
   s.vers(2); s.entendre(vs[2], true); assert.equal(s.ici, 15);
-  s.entendre('unique', true); assert.equal(s.ici, 20); assert.deepEqual(s.oublis, []);
+  s.entendre(s.phrases(15)[0], true); assert.equal(s.ici, 20); assert.deepEqual(s.oublis, []);
   vs.slice(20).forEach(v => s.entendre(v, true)); assert.ok(s.fini);
 });

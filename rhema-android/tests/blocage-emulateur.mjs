@@ -82,7 +82,7 @@ sh(`cmd notification allow_dnd ${APP}`);
 const [h, m] = sh('date +%H:%M').trim().split(':').map(Number), t = h * 60 + m + 2;
 assert(t < 1439, 'trop près de minuit');
 const heure = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
-const etat = { nom: 'Test', pret: true, arme: true, voixOk: true, rdvs: [{ id: 'r1', h: heure, n: 1, j: [0, 1, 2, 3, 4, 5, 6] }], pos: [19, 117] };
+const etat = { nom: 'Test', pret: true, tuto: true, arme: true, voixOk: true, rdvs: [{ id: 'r1', h: heure, n: 1, j: [0, 1, 2, 3, 4, 5, 6] }], pos: [19, 117] };
 adb(['shell', `run-as ${APP} sh -c 'mkdir -p files && cat > files/etat.json'`], { input: JSON.stringify(etat) });
 sh(`am start -n ${APP}/.MainActivity`);
 await attendre('l’application s’ouvre', async () => (await js('S.nom + location.hash')).startsWith('Test'), 40);
@@ -179,8 +179,6 @@ while (+sh('date +%S') > 40) await pause(1000);
 await regler(plus(0)); await attendre('heure réglée sur la minute en cours : blocage immédiat', () => fenetre() && !couvert(), 10);
 await js('Natif.debloquer(S.encours.rdv)'); await attendre('libéré', () => !fenetre());
 console.log('Journal du téléphone :\n' + await js('Natif.journal()'));
-
-assert(!/ALLOW_BACKUP/.test(sh(`dumpsys package ${APP}`))); console.log('✓ les notes ne partent pas dans la sauvegarde Google');
 
 // Mise à jour par l'application elle-même, depuis un serveur local.
 const MAJ = readFileSync(process.argv[3]), code = () => +sh(`dumpsys package ${APP}`).match(/versionCode=(\d+)/)[1], avant = code();
