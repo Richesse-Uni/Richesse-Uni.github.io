@@ -538,6 +538,7 @@ function blocBlocage(el) {
       ${ligne(e.garde, 'Rendre la sortie impossible', 'Dans la page Accessibilité, ouvre « Applis installées », choisis Rhema et active-le. La lecture recouvre alors tout le téléphone.', 'garde', 'Activer')}
       ${ligne(e.micro, 'Micro', 'Pour entendre ta lecture. Le service vocal de ton téléphone la transcrit, Rhema ne garde aucun son.', 'micro')}
       ${e.micro ? ligne(S.voixOk, 'Essai de ta voix', 'Lis un verset pour vérifier que je t’entends.', 'voix', 'Essayer') : ''}
+      ${ligne(e.appels, 'Laisser passer les appels', 'Pour reconnaître un appel, même en silencieux. Android dit « gérer les appels » : Rhema n’appelle personne.', 'appels')}
       ${ligne(e.silence, 'Faire taire les autres notifications', 'Pendant la lecture, seuls les appels et tes réveils passent.', 'silence')}
       ${ligne(e.notif, 'Notification de Rhema', 'Pour te prévenir quand c’est l’heure.', 'notif')}
       ${ligne(e.batterie, 'Fonctionner en arrière-plan', 'Pour que l’heure soit respectée même écran éteint.', 'batterie')}

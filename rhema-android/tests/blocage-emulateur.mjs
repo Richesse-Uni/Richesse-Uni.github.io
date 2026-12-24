@@ -123,7 +123,11 @@ adb(['reboot']); await pause(8000); await demarrage();
 await attendre('après redémarrage : toujours bloqué', () => fenetre() && !couvert(), 90); photo('apres-redemarrage');
 await evasion('Accueil après redémarrage', () => touche(3));
 
-adb(['emu', 'gsm', 'call', '5551234']); await attendre('un appel entrant n’est pas recouvert', () => !fenetre(), 15); await pause(1500); photo('appel');
+// Sonnerie coupée : le cas le plus difficile à reconnaître. Le réseau simulé met un moment à revenir après un redémarrage.
+try { sh('cmd media_session volume --stream 2 --set 0'); } catch (e) { console.log('volume :', e.message); }
+const appel = () => (sh('dumpsys telephony.registry').match(/mCallState=(\d)/) || [])[1];
+await attendre('(émulateur) le téléphone sonne', async () => { if (appel() === '1') return true; adb(['emu', 'gsm', 'call', '5551234']); await pause(2500); return appel() === '1'; }, 90);
+await attendre('un appel entrant n’est pas recouvert', () => !fenetre(), 15); await pause(1500); photo('appel');
 await pause(1500); assert(!fenetre());
 adb(['emu', 'gsm', 'cancel', '5551234']);
 await attendre('le blocage reprend après l’appel', () => fenetre() && !couvert(), 30); await pause(1500);

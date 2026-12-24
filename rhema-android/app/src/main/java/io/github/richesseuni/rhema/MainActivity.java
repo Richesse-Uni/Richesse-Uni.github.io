@@ -28,7 +28,7 @@ import java.util.List;
 
 /** Accueille l'interface en temps normal, et pose les questions d'Android (autorisations, fichiers). */
 public class MainActivity extends Activity {
-    private static final int MICRO = 1, NOTIF = 2, IMPORT = 3, EXPORT = 4;
+    private static final int MICRO = 1, NOTIF = 2, IMPORT = 3, EXPORT = 4, APPELS = 5;
 
     /** Vrai quand l'activité est au premier plan (éventuellement sous la fenêtre de blocage). */
     static volatile boolean devant;
@@ -153,6 +153,7 @@ public class MainActivity extends Activity {
             case "superpo": lancer(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, moi), 0); break;
             case "silence": lancer(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS), 0); break;
             case "micro": demanderMicro(); break;
+            case "appels": requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE}, APPELS); break;
             case "batterie": lancer(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, moi), 0); break;
             case "notif":
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIF);

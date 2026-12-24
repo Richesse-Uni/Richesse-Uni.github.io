@@ -1,5 +1,6 @@
 package io.github.richesseuni.rhema;
 
+import android.Manifest;
 import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -11,6 +12,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.media.AudioAttributes;
 import android.media.AudioManager;
@@ -193,14 +195,18 @@ public class BlocageService extends Service {
         String app = Garde.active == null ? null : Garde.devant;
         if (app != null && URGENCE.matcher(app).find()) return true;
         if (!pause && !enAppel && !sonne) return false;
-        if (app == null || app.equals(getPackageName())) return true;
-        if (pause && t - pauseDebut < 2500) return true; // le temps que l'écran demandé s'ouvre
+        if (app == null || pause && t - pauseDebut < 2500) return true; // le temps que l'écran demandé s'ouvre
+        // Revenu à la lecture : la pause est finie. Pendant un appel, on laisse voir de quoi répondre ou raccrocher.
+        if (app.equals(getPackageName())) return enAppel || sonne;
         if (TELEPHONE.matcher(app).find() || app.equals(getSystemService(TelecomManager.class).getDefaultDialerPackage())) return true;
         return enAppel && APPELS.matcher(app).find() || sonne && REVEIL.matcher(app).find();
     }
 
     private boolean enAppel() {
-        return getSystemService(AudioManager.class).getMode() != AudioManager.MODE_NORMAL;
+        if (getSystemService(AudioManager.class).getMode() != AudioManager.MODE_NORMAL) return true;
+        // Sonnerie coupée ou vibreur : Android ne change pas le mode audio quand le téléphone sonne.
+        return checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+                && getSystemService(TelecomManager.class).isInCall();
     }
 
     private boolean reveilSonne() {
