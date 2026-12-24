@@ -45,6 +45,7 @@ public class BlocageService extends Service {
     private final Runnable tic = this::tic;
     private View voile;
     private long dernierRappel;
+    private String dernierEtat = "";
 
     static void demarrer(Context c) {
         try {
@@ -127,6 +128,8 @@ public class BlocageService extends Service {
         // Certains écrans d'Android (Réglages…) masquent les voiles : on ramène aussi la lecture devant.
         long t = SystemClock.elapsedRealtime();
         boolean partie = !libre || (MainActivity.delaissee() && t >= pauseJusqua && !enAppel());
+        String etat = "devant=" + MainActivity.devant + " delaissee=" + MainActivity.delaissee() + " appel=" + enAppel() + " voile=" + (voile != null);
+        if (!etat.equals(dernierEtat)) Log.i(Etat.TAG, dernierEtat = etat);
         if (partie && t - dernierRappel > 1500 && ecranUtilisable()) {
             dernierRappel = t;
             ouvrirLecture();

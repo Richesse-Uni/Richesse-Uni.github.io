@@ -15,12 +15,18 @@ const voile = () => sh('dumpsys window windows').split(/\n(?=\s*Window #)/).some
 const bloque = () => devant() === APP || voile();
 let n = 0;
 const photo = nom => writeFileSync(`${DOSSIER}/${String(++n).padStart(2, '0')}-${nom}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64e6 }));
+function diagnostic() {
+  console.log(sh('logcat -d -v time -s Rhema:* ActivityTaskManager:* | tail -40'));
+  console.log(sh('dumpsys window | grep -E "mCurrentFocus|mFocusedApp"'));
+  console.log(sh('dumpsys activity activities | grep -E "ResumedActivity|state=|\\* Task"'));
+  sh('dumpsys window windows').split(/\n(?=\s*Window #)/).filter(w => w.includes(APP)).forEach(w => console.log(w.split('\n').filter(l => /Window #|ty=|isVisible|isOnScreen|mForceHide|mPolicyVis|mHidden/.test(l)).join('\n')));
+}
 async function attendre(quoi, f, s = 15) {
   const fin = Date.now() + s * 1000;
   for (;;) {
     let ok = false; try { ok = await f(); } catch (e) { if (Date.now() > fin) throw e; }
     if (ok) { console.log('✓', quoi); return; }
-    if (Date.now() > fin) { photo('echec'); console.log('devant =', devant(), 'voile =', voile()); console.log(sh(`logcat -d -t 400 | grep -iE "rhema|AndroidRuntime|ActivityTaskManager" | tail -60`)); throw new Error('Échec : ' + quoi); }
+    if (Date.now() > fin) { photo('echec'); console.log('devant =', devant(), 'voile =', voile()); diagnostic(); throw new Error('Échec : ' + quoi); }
     await pause(500);
   }
 }
