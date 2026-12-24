@@ -46,8 +46,8 @@ public class MainActivity extends Activity {
 
     /** Vrai quand la lecture est réellement à l'écran. */
     static volatile boolean devant;
-    /** Moment où la fenêtre a perdu le focus, 0 si elle l'a. */
-    private static volatile long sansFocus;
+    /** Moment où la fenêtre a perdu le focus, ou la première place ; 0 si elle l'a. */
+    private static volatile long sansFocus, detronee;
     private static MainActivity courante;
 
     private WebView web;
@@ -57,8 +57,13 @@ public class MainActivity extends Activity {
 
     /** Dans les applis récentes, Android laisse parfois la lecture « active » alors qu'elle n'est plus utilisée. */
     static boolean delaissee() {
-        long t = sansFocus;
-        return devant && t != 0 && SystemClock.elapsedRealtime() - t > 2000;
+        long t = SystemClock.elapsedRealtime();
+        return devant && (sansFocus != 0 && t - sansFocus > 2000 || detronee != 0 && t - detronee > 1000);
+    }
+
+    @Override
+    public void onTopResumedActivityChanged(boolean premiere) { // Android 10 et plus
+        detronee = premiere ? 0 : SystemClock.elapsedRealtime();
     }
 
     @Override
