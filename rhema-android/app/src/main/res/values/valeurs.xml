@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app">Rhema</string>
+    <string name="garde">Rhema : garder l’écran sur la lecture</string>
+    <string name="garde_resume">Bloque le téléphone jusqu’à la fin de la lecture</string>
+    <string name="garde_detail">À l’heure que tu as choisie, Rhema affiche ta lecture par-dessus tout le reste, jusqu’à ce que tu aies lu à voix haute. Pour laisser passer les appels et les urgences, Rhema regarde seulement le nom de l’application au premier plan. Il ne lit ni n’enregistre le contenu de ton écran.</string>
     <color name="nuit">#0F1C22</color>
     <style name="Rhema" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/nuit</item>

@@ -1,0 +1,143 @@
+package io.github.richesseuni.rhema;
+
+import android.annotation.SuppressLint;
+import android.app.NotificationManager;
+import android.app.admin.DevicePolicyManager;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.Settings;
+import android.speech.SpeechRecognizer;
+import android.util.Base64;
+import android.util.Log;
+import android.webkit.JavascriptInterface;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.IOException;
+
+/** window.Natif : ce que le téléphone prête à l'interface. */
+final class Pont {
+    private final Ecran ecran;
+    private final Context c;
+    private final Handler h = new Handler(Looper.getMainLooper());
+
+    Pont(Ecran e) {
+        ecran = e;
+        c = e.c;
+    }
+
+    private interface Avec { void faire(MainActivity a); }
+
+    private void activite(Avec f) {
+        h.post(() -> {
+            MainActivity a = MainActivity.courante;
+            if (a != null) f.faire(a);
+        });
+    }
+
+    @JavascriptInterface public String charger() { return Etat.charger(c); }
+
+    @JavascriptInterface public void sauver(String json) { Etat.sauver(c, json); }
+
+    @JavascriptInterface public void programmer(String json) { h.post(() -> Etat.programmer(c, json, System.currentTimeMillis())); }
+
+    @JavascriptInterface public void pret() { ecran.prete(); h.post(() -> ecran.envoyer("etat", null)); }
+
+    @JavascriptInterface
+    public String etat() throws JSONException {
+        return new JSONObject()
+                .put("verrou", Etat.verrou(c))
+                .put("rdv", Etat.rdv(c))
+                .put("debut", Etat.debut(c))
+                .put("garde", Garde.active != null)
+                .put("superpo", Settings.canDrawOverlays(c))
+                .put("silence", c.getSystemService(NotificationManager.class).isNotificationPolicyAccessGranted())
+                .put("micro", MainActivity.micro(c))
+                .put("voix", SpeechRecognizer.isRecognitionAvailable(c))
+                .put("notif", c.getSystemService(NotificationManager.class).areNotificationsEnabled())
+                .put("batterie", c.getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(c.getPackageName()))
+                .put("proprio", c.getSystemService(DevicePolicyManager.class).isDeviceOwnerApp(c.getPackageName()))
+                .toString();
+    }
+
+    @JavascriptInterface
+    public void debloquer(String rdv) {
+        Etat.debloquer(c, rdv, System.currentTimeMillis());
+        h.post(() -> ecran.envoyer("etat", null));
+    }
+
+    @JavascriptInterface public void essayer() { h.post(() -> Etat.verrouiller(c, Etat.ESSAI)); }
+
+    @JavascriptInterface public void appel() { h.post(() -> BlocageService.retourAppel(c)); }
+
+    @JavascriptInterface public void urgence() { h.post(() -> BlocageService.appelUrgence(c)); }
+
+    @JavascriptInterface
+    public void ecouter() {
+        h.post(() -> {
+            if (MainActivity.micro(c)) {
+                ecran.parole.arreter();
+                ecran.web.setKeepScreenOn(true);
+                ecran.voix.demarrer();
+            } else if (MainActivity.courante != null) {
+                BlocageService.suspendre(30_000);
+                MainActivity.courante.demanderMicro();
+            }
+        });
+    }
+
+    @JavascriptInterface
+    public void taire() {
+        h.post(() -> {
+            ecran.web.setKeepScreenOn(false);
+            ecran.voix.arreter();
+        });
+    }
+
+    @JavascriptInterface
+    public void lire(String versets, double vitesse) {
+        h.post(() -> {
+            if (Etat.verrou(c)) return; // pendant le blocage, c'est à l'utilisateur de lire
+            try {
+                ecran.parole.lire(new JSONArray(versets), (float) vitesse);
+            } catch (JSONException e) {
+                Log.e(Etat.TAG, "lire", e);
+            }
+        });
+    }
+
+    @JavascriptInterface public void seTaire() { h.post(ecran.parole::arreter); }
+
+    @JavascriptInterface public void demander(String quoi) { activite(a -> a.demander(quoi)); }
+
+    @JavascriptInterface public void exporter(String nom, String json) { activite(a -> a.exporter(nom, json)); }
+
+    @JavascriptInterface
+    public void partager(String t) {
+        activite(a -> a.lancer(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), null), 0));
+    }
+
+    @JavascriptInterface
+    @SuppressLint("WrongConstant")
+    public void partagerImage(String base64) {
+        activite(a -> {
+            try {
+                Intent i = new Intent(Intent.ACTION_SEND).setType("image/png")
+                        .putExtra(Intent.EXTRA_STREAM, Images.deposer(c, Base64.decode(base64, Base64.DEFAULT)))
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                i.setClipData(android.content.ClipData.newRawUri("verset", i.getParcelableExtra(Intent.EXTRA_STREAM)));
+                a.lancer(Intent.createChooser(i, null), 0);
+            } catch (IOException e) {
+                Log.e(Etat.TAG, "Image", e);
+            }
+        });
+    }
+
+    static ComponentName proprietaire(Context c) { return new ComponentName(c, Proprietaire.class); }
+}

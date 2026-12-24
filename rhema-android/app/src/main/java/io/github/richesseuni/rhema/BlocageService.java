@@ -7,13 +7,14 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
-import android.graphics.Color;
-import android.graphics.PixelFormat;
-import android.graphics.drawable.GradientDrawable;
+import android.media.AudioAttributes;
 import android.media.AudioManager;
+import android.media.AudioPlaybackConfiguration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
@@ -21,31 +22,37 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.os.SystemClock;
-import android.provider.Settings;
+import android.telecom.TelecomManager;
 import android.util.Log;
-import android.view.Gravity;
-import android.view.View;
-import android.view.WindowManager;
-import android.widget.Button;
-import android.widget.LinearLayout;
-import android.widget.TextView;
+
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.regex.Pattern;
 
 /**
- * Tant que le verrou est actif, recouvre l'écran dès que la lecture n'est plus au premier plan,
- * puis la ramène devant.
- * Les appels (entrants, en cours, d'urgence) passent toujours.
+ * Tant que le verrou est actif, garde la lecture au-dessus de tout. Elle ne s'efface que pour l'écran
+ * de verrouillage, un appel, un réveil qui sonne ou une urgence, et seulement devant ces applications-là.
  */
 public class BlocageService extends Service {
     private static final String CANAL = "rendez-vous";
     private static final int ID = 1;
+    private static final Pattern TELEPHONE = Pattern.compile("dialer|incallui|telecom|contacts|\\.phone$|emergency|safetyhub|cellbroadcast|permissioncontroller|packageinstaller");
+    private static final Pattern URGENCE = Pattern.compile("emergency|safetyhub|cellbroadcast");
+    private static final Pattern APPELS = Pattern.compile("whatsapp|telegram|facebook\\.orca|securesms|skype|viber|teams|tachyon|\\.meet|zoom|discord|imo");
+    private static final Pattern REVEIL = Pattern.compile("clock|alarm");
     private static BlocageService courant;
-    private static volatile long pauseJusqua;
+    private static volatile long pauseDebut, pauseFin;
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable tic = this::tic;
-    private View voile;
     private long dernierRappel;
     private String dernierEtat = "";
+    private boolean microDeclare, appel;
+
+    private final BroadcastReceiver ecranEteint = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { tic(); }
+    };
 
     static void demarrer(Context c) {
         try {
@@ -58,19 +65,30 @@ public class BlocageService extends Service {
     /** Réexamine la situation tout de suite. */
     static void reveiller() {
         BlocageService s = courant;
-        if (s != null) s.h.post(s.tic);
+        if (s != null) s.h.postAtFrontOfQueue(s.tic);
     }
 
-    /** Laisse voir une autre fenêtre un court instant (téléphone, demande d'autorisation). */
+    /** Laisse passer le téléphone ou une demande d'autorisation. */
     static void suspendre(long ms) {
-        pauseJusqua = SystemClock.elapsedRealtime() + ms;
+        pauseDebut = SystemClock.elapsedRealtime();
+        pauseFin = pauseDebut + ms;
         reveiller();
     }
 
     static void appelUrgence(Context c) {
         suspendre(60_000);
+        telephone(c, new Intent(Intent.ACTION_DIAL, Uri.parse("tel:112")));
+    }
+
+    /** Appel en cours : l'appli Téléphone propose d'y revenir (pour raccrocher, par exemple). */
+    static void retourAppel(Context c) {
+        suspendre(3000);
+        telephone(c, new Intent(Intent.ACTION_DIAL));
+    }
+
+    private static void telephone(Context c, Intent i) {
         try {
-            c.startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:112")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (ActivityNotFoundException e) {
             Log.w(Etat.TAG, "Pas d'application Téléphone", e);
         }
@@ -85,10 +103,23 @@ public class BlocageService extends Service {
         courant = this;
         NotificationChannel k = new NotificationChannel(CANAL, "Rendez-vous de lecture", NotificationManager.IMPORTANCE_HIGH);
         getSystemService(NotificationManager.class).createNotificationChannel(k);
+        IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
+        f.addAction(Intent.ACTION_USER_PRESENT);
+        registerReceiver(ecranEteint, f);
     }
 
     @Override
     public int onStartCommand(Intent i, int f, int id) {
+        auPremierPlan(false);
+        if (Etat.verrou(this)) Silence.activer(this);
+        Ecran.obtenir(this);
+        Ecran.signaler("verrou");
+        if (Etat.verrou(this) && !MainActivity.devant) ouvrirLecture();
+        tic();
+        return START_STICKY;
+    }
+
+    private void auPremierPlan(boolean micro) {
         Notification n = new Notification.Builder(this, CANAL)
                 .setSmallIcon(R.drawable.notif)
                 .setColor(0xFFB86E00)
@@ -99,132 +130,105 @@ public class BlocageService extends Service {
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setContentIntent(PendingIntent.getActivity(this, 0, lecture(), PendingIntent.FLAG_IMMUTABLE))
                 .build();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+            startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE | (micro ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE : 0));
+        else if (micro && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+        else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) startForeground(ID, n, 0);
         else startForeground(ID, n);
-        if (Etat.verrou(this) && !MainActivity.devant) ouvrirLecture();
-        else MainActivity.signaler("verrou");
-        tic();
-        return START_STICKY;
     }
 
     @Override
     public void onDestroy() {
         h.removeCallbacksAndMessages(null);
-        decouvrir();
+        unregisterReceiver(ecranEteint);
         courant = null;
         super.onDestroy();
     }
 
     private void tic() {
         h.removeCallbacks(tic);
+        Ecran e = Ecran.obtenir(this);
         if (!Etat.verrou(this)) {
-            decouvrir();
+            if (e.auDessus() && !MainActivity.devant) ouvrirLecture();
+            e.decouvrir();
+            if (MainActivity.courante != null) MainActivity.courante.plein();
+            Silence.retablir(this);
             stopForeground(STOP_FOREGROUND_REMOVE);
             stopSelf();
             return;
         }
-        boolean libre = MainActivity.devant || SystemClock.elapsedRealtime() < pauseJusqua || enAppel();
-        if (libre) decouvrir(); else couvrir();
-        // Certains écrans d'Android (Réglages…) masquent les voiles : on ramène aussi la lecture devant.
-        long t = SystemClock.elapsedRealtime();
-        boolean partie = !libre || (MainActivity.delaissee() && t >= pauseJusqua && !enAppel());
-        String etat = "devant=" + MainActivity.devant + " delaissee=" + MainActivity.delaissee() + " appel=" + enAppel() + " voile=" + (voile != null);
+        boolean utilisable = ecranUtilisable(), libre = !utilisable || e.enPanne() || laisserPasser();
+        if (libre) e.decouvrir(); else e.couvrir();
+        annoncerAppel(e);
+
+        // Sous la fenêtre, l'activité reste au premier plan : le micro lui est ainsi réservé, et rien
+        // d'autre n'apparaît si Android retire la fenêtre un instant.
+        boolean partie = !libre && (!MainActivity.devant || MainActivity.delaissee(e.auDessus()));
+        String etat = "devant=" + MainActivity.devant + " partie=" + partie + " libre=" + libre + " fenetre=" + e.auDessus() + " garde=" + (Garde.active != null) + " app=" + Garde.devant;
         if (!etat.equals(dernierEtat)) Log.i(Etat.TAG, dernierEtat = etat);
-        if (partie && t - dernierRappel > 1500 && ecranUtilisable()) {
+        long t = SystemClock.elapsedRealtime();
+        if (partie && t - dernierRappel > 1200) {
             dernierRappel = t;
             ouvrirLecture();
         }
-        h.postDelayed(tic, 400);
+        if (!microDeclare && MainActivity.devant && MainActivity.micro(this)) {
+            microDeclare = true;
+            try {
+                auPremierPlan(true);
+            } catch (RuntimeException x) {
+                Log.w(Etat.TAG, "Micro en arrière-plan refusé", x);
+                auPremierPlan(false);
+            }
+        }
+        h.postDelayed(tic, 300);
     }
 
     private boolean ecranUtilisable() {
         return getSystemService(PowerManager.class).isInteractive() && !getSystemService(KeyguardManager.class).isKeyguardLocked();
     }
 
+    private boolean laisserPasser() {
+        long t = SystemClock.elapsedRealtime();
+        boolean pause = t < pauseFin, enAppel = enAppel(), sonne = reveilSonne();
+        String app = Garde.active == null ? null : Garde.devant;
+        if (app != null && URGENCE.matcher(app).find()) return true;
+        if (!pause && !enAppel && !sonne) return false;
+        if (app == null || app.equals(getPackageName())) return true;
+        if (pause && t - pauseDebut < 2500) return true; // le temps que l'écran demandé s'ouvre
+        if (TELEPHONE.matcher(app).find() || app.equals(getSystemService(TelecomManager.class).getDefaultDialerPackage())) return true;
+        return enAppel && APPELS.matcher(app).find() || sonne && REVEIL.matcher(app).find();
+    }
+
     private boolean enAppel() {
         return getSystemService(AudioManager.class).getMode() != AudioManager.MODE_NORMAL;
     }
 
+    private boolean reveilSonne() {
+        for (AudioPlaybackConfiguration a : getSystemService(AudioManager.class).getActivePlaybackConfigurations())
+            if (a.getAudioAttributes().getUsage() == AudioAttributes.USAGE_ALARM) return true;
+        return false;
+    }
+
+    private void annoncerAppel(Ecran e) {
+        if (appel == enAppel()) return;
+        appel = !appel;
+        try {
+            e.envoyer("appel", new JSONObject().put("en", appel));
+        } catch (JSONException x) {
+            Log.e(Etat.TAG, "appel", x);
+        }
+    }
+
     private Intent lecture() {
-        return new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_NO_ANIMATION);
     }
 
     private void ouvrirLecture() {
+        Context c = Garde.active != null ? Garde.active : this;
         try {
-            startActivity(lecture());
+            c.startActivity(lecture());
         } catch (RuntimeException e) {
             Log.w(Etat.TAG, "Ouverture refusée", e);
         }
     }
-
-    private void decouvrir() {
-        if (voile == null) return;
-        getSystemService(WindowManager.class).removeView(voile);
-        voile = null;
-    }
-
-    private void couvrir() {
-        if (voile != null || !Settings.canDrawOverlays(this)) return;
-        WindowManager.LayoutParams p = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.OPAQUE);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-        View v = construire();
-        try {
-            getSystemService(WindowManager.class).addView(v, p);
-            voile = v;
-        } catch (RuntimeException e) {
-            Log.e(Etat.TAG, "Voile refusé", e);
-        }
-    }
-
-    @SuppressWarnings("deprecation")
-    private View construire() {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.VERTICAL);
-        l.setGravity(Gravity.CENTER);
-        l.setBackgroundColor(getColor(R.color.nuit));
-        l.setPadding(dp(24), dp(24), dp(24), dp(24));
-        l.setSystemUiVisibility(View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-
-        TextView titre = texte("Ta lecture t’attend", 28, 0xFFFFE9BD);
-        titre.setTypeface(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD);
-        l.addView(titre);
-        TextView sous = texte("Lis tes chapitres à voix haute pour débloquer ton téléphone.", 17, 0xFFE6EEEC);
-        sous.setPadding(0, dp(12), 0, dp(32));
-        l.addView(sous);
-        l.addView(bouton("Ouvrir ma lecture", 0xFFFFC15E, 0xFF251802, x -> { suspendre(0); ouvrirLecture(); }));
-        l.addView(bouton("Appel d’urgence", Color.TRANSPARENT, 0xFFFFC15E, x -> appelUrgence(this)));
-        return l;
-    }
-
-    private TextView texte(String t, int sp, int couleur) {
-        TextView v = new TextView(this);
-        v.setText(t);
-        v.setTextSize(sp);
-        v.setTextColor(couleur);
-        v.setGravity(Gravity.CENTER);
-        return v;
-    }
-
-    private Button bouton(String t, int fond, int couleur, View.OnClickListener a) {
-        Button b = new Button(this);
-        b.setText(t);
-        b.setAllCaps(false);
-        b.setTextSize(17);
-        b.setTextColor(couleur);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(fond);
-        g.setCornerRadius(dp(12));
-        b.setBackground(g);
-        b.setOnClickListener(a);
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56));
-        p.topMargin = dp(12);
-        b.setLayoutParams(p);
-        return b;
-    }
-
-    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 }

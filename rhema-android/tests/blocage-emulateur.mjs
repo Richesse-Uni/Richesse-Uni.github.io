@@ -10,9 +10,18 @@ const sh = c => adb(['shell', c]);
 const pause = ms => new Promise(r => setTimeout(r, ms));
 const touche = k => sh(`input keyevent ${k}`);
 const devant = () => (sh('dumpsys activity activities').match(/(?:topResumedActivity|mResumedActivity|ResumedActivity)[:=].*?\s([\w.]+)\/[\w.]+/) || [])[1] || '';
-// Le voile est la seule fenêtre de type 2038 (superposition) de l'application.
-const voile = () => sh('dumpsys window windows').split(/\n(?=\s*Window #)/).some(w => w.includes(APP) && /ty=(APPLICATION_OVERLAY|2038)/.test(w) && /isVisible=true|isOnScreen=true/.test(w));
-const bloque = () => devant() === APP || voile();
+// La fenêtre de blocage : posée par le service d'accessibilité (2032), au-dessus des barres et des notifications.
+const fenetre = () => sh('dumpsys window windows').split(/\n(?=\s*Window #)/).some(w => w.includes(APP) && /ty=(ACCESSIBILITY_OVERLAY|2032)/.test(w) && /isVisible=true|isOnScreen=true/.test(w));
+const kiosque = () => (sh('dumpsys activity activities').match(/mLockTaskModeState=(\w+)/) || [])[1];
+// Lit l'image réellement affichée. Rhema couvre tout si le haut (heure, notifications) et le bas (barre d'accueil) ont sa couleur de nuit.
+const NUIT = [15, 28, 34];
+function couvert() {
+  const b = execFileSync('adb', ['exec-out', 'screencap'], { maxBuffer: 64e6 }), l = b.readUInt32LE(0), h = b.readUInt32LE(4), o = b.length - l * h * 4;
+  const nuit = (x, y) => NUIT.every((v, i) => Math.abs(b[o + (y * l + x) * 4 + i] - v) <= 6);
+  const bords = [.1, .3, .5, .7, .9].flatMap(x => [2, 40].map(y => [Math.round(l * x), y])).concat([2, h >> 2, h >> 1, h - 200].flatMap(y => [[3, y], [l - 4, y]]));
+  const ratees = bords.filter(([x, y]) => !nuit(x, y));
+  return ratees.length <= 2 ? '' : 'visible sous Rhema : ' + JSON.stringify(ratees); // l'encoche de l'appareil peut masquer un point ou deux
+}
 let n = 0;
 const photo = nom => writeFileSync(`${DOSSIER}/${String(++n).padStart(2, '0')}-${nom}.png`, execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 64e6 }));
 function diagnostic() {
@@ -26,27 +35,17 @@ async function attendre(quoi, f, s = 15) {
   for (;;) {
     let ok = false; try { ok = await f(); } catch (e) { if (Date.now() > fin) throw e; }
     if (ok) { console.log('✓', quoi); return; }
-    if (Date.now() > fin) { photo('echec'); console.log('devant =', devant(), 'voile =', voile()); diagnostic(); throw new Error('Échec : ' + quoi); }
+    if (Date.now() > fin) { photo('echec'); console.log('devant =', devant(), 'fenetre =', fenetre()); diagnostic(); throw new Error('Échec : ' + quoi); }
     await pause(500);
   }
 }
-function ecran() {
-  sh('uiautomator dump /sdcard/u.xml');
-  return sh('cat /sdcard/u.xml').replace(/&#(\d+);/g, (_, c) => String.fromCodePoint(+c));
-}
+// Un vrai toucher, là où se trouve le bouton. (« uiautomator » couperait le service d'accessibilité.)
 async function toucher(texte) {
-  let m, x;
-  for (let i = 0; i < 8 && !m; i++) {
-    x = ecran();
-    // Bulle d'Android au premier plein écran : on la ferme comme le ferait l'utilisateur.
-    if (texte !== 'Got it' && x.includes('text="Got it"')) { await toucher('Got it'); await pause(1500); continue; }
-    m = x.match(new RegExp(`(?:text|content-desc)="${texte}"[^>]*bounds="\\[(\\d+),(\\d+)\\]\\[(\\d+),(\\d+)\\]"`));
-    if (!m) await pause(1500);
-  }
-  const vus = [...x.matchAll(/(?:text|content-desc)="([^"]+)"/g)].map(y => y[1]);
-  console.log('  à l’écran :', vus.join(' | ').slice(0, 500));
-  assert(m, `« ${texte} » absent de l'écran`);
-  sh(`input tap ${(+m[1] + +m[3]) >> 1} ${(+m[2] + +m[4]) >> 1}`);
+  const p = await js(`(() => { const b = [...document.querySelectorAll('button, a')].find(b => b.textContent.trim() === ${JSON.stringify(texte)}); if (!b) return null;
+    b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(), d = devicePixelRatio; return [(r.x + r.width / 2) * d, (r.y + r.height / 2) * d, innerHeight * d]; })()`);
+  assert(p, `« ${texte} » absent de l'écran`);
+  const h = +sh('wm size').match(/x(\d+)/)[1];
+  sh(`input tap ${Math.round(p[0])} ${Math.round(p[1] + h - p[2])}`);
 }
 async function js(expression) {
   const pid = sh(`pidof ${APP}`).trim();
@@ -68,7 +67,9 @@ async function demarrage() {
 
 await demarrage();
 adb(['install', '-r', '-g', process.argv[2]]);
-sh(`appops set ${APP} SYSTEM_ALERT_WINDOW allow`);
+// Comme dans les réglages du téléphone : accessibilité et « Ne pas déranger » accordés.
+sh(`settings put secure enabled_accessibility_services ${APP}/${APP}.Garde`); sh('settings put secure accessibility_enabled 1');
+sh(`cmd notification allow_dnd ${APP}`);
 const [h, m] = sh('date +%H:%M').trim().split(':').map(Number), t = h * 60 + m + 2;
 assert(t < 1439, 'trop près de minuit');
 const heure = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
@@ -79,38 +80,59 @@ await attendre('l’application s’ouvre', async () => (await js('S.nom + locat
 photo('accueil');
 await attendre('le blocage est resté armé', async () => (await js('S.arme')) === true);
 touche(3);
-await attendre('avant l’heure, le téléphone est libre', () => devant() !== APP && !voile());
+await attendre('avant l’heure, le téléphone est libre', () => devant() !== APP && !fenetre());
 
-await attendre(`à ${heure}, la lecture s’impose toute seule`, () => devant() === APP, 200);
+await attendre(`à ${heure}, la lecture s’impose toute seule`, () => fenetre() && !couvert(), 200);
 await pause(2500); photo('verrou');
-touche(4); await pause(1000); assert.equal(devant(), APP); console.log('✓ le bouton Retour ne sort pas');
-// Rien d'autre ne doit rester utilisable : à chaque évasion, le voile ou la lecture reviennent, et y restent.
+assert.match(sh('settings get global zen_mode'), /1/); console.log('✓ les autres notifications sont en silence');
+
+// Il ne suffit pas que Rhema revienne : pendant et après chaque tentative, rien d'autre ne doit apparaître, pas même un instant.
 async function evasion(nom, action) {
-  action(); await pause(800); await attendre(`${nom} : l'écran est repris`, bloque, 8); photo(nom.replace(/\W+/g, '-'));
-  await attendre(`${nom} : la lecture revient devant`, () => devant() === APP && !voile(), 15);
+  const p = action();
+  for (let i = 0; i < 10; i++) {
+    const vu = couvert();
+    if (vu) { photo('echec-' + nom.replace(/\W+/g, '-')); diagnostic(); throw new Error(`${nom} : ${vu}`); }
+    await pause(120);
+  }
+  await p; assert(fenetre(), nom); console.log('✓', nom, ': rien d’autre n’apparaît');
 }
+const [L, H] = sh('wm size').match(/(\d+)x(\d+)/).slice(1).map(Number), X = L >> 1;
+await evasion('Retour', () => touche(4));
 await evasion('Accueil', () => touche(3));
 await evasion('Applis récentes', () => touche(187));
+await evasion('Accueil, dix fois de suite', () => sh('for i in 1 2 3 4 5 6 7 8 9 10; do input keyevent 3; done'));
+await evasion('Geste depuis le bas', () => sh(`input swipe ${X} ${H - 5} ${X} ${H >> 2} 150`));
+await evasion('Volet des notifications (geste)', () => sh(`input swipe ${X} 3 ${X} ${H >> 1} 200`));
+await evasion('Volet des notifications (commande)', () => sh('cmd statusbar expand-notifications'));
+await evasion('Réglages rapides', () => sh('cmd statusbar expand-settings'));
+await evasion('Notification d’une autre appli', () => sh(`cmd notification post -S bigtext -t Autre autre 'Regarde ceci'`));
 await evasion('Réglages', () => sh('am start -a android.settings.SETTINGS'));
 await evasion('Fiche de l’appli', () => sh(`am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:${APP}`));
-await evasion('Autorisation de superposition', () => sh(`am start -a android.settings.action.MANAGE_OVERLAY_PERMISSION -d package:${APP}`));
+await evasion('Réglages d’accessibilité', () => sh('am start -a android.settings.ACCESSIBILITY_SETTINGS'));
+await evasion('Autre application', () => sh('am start -a android.intent.action.VIEW -d https://example.com'));
+await evasion('Assistant', () => touche(219));
+await evasion('Menu Marche/arrêt', () => sh('input keyevent --longpress 26'));
+touche(223); await pause(1500); touche(224); await pause(800); sh('wm dismiss-keyguard');
+await attendre('écran éteint puis rallumé : toujours bloqué', () => fenetre() && !couvert());
 
 adb(['root']); await pause(3000); adb(['wait-for-device']);
 sh(`kill -9 $(pidof ${APP})`);
-await attendre('processus tué : le blocage revient', () => devant() === APP && sh(`pidof ${APP}`).trim(), 60);
+await attendre('processus tué : le blocage revient', () => sh(`pidof ${APP}`).trim() && fenetre() && !couvert(), 60);
 
 adb(['reboot']); await pause(8000); await demarrage();
-await attendre('après redémarrage : toujours bloqué', bloque, 90);
-await attendre('après redémarrage : la lecture est devant', () => devant() === APP, 30); photo('apres-redemarrage');
+await attendre('après redémarrage : toujours bloqué', () => fenetre() && !couvert(), 90); photo('apres-redemarrage');
+await evasion('Accueil après redémarrage', () => touche(3));
 
-adb(['emu', 'gsm', 'call', '5551234']); await pause(4000); photo('appel');
-touche(3); await pause(3000); assert(!bloque(), 'l’appel doit rester accessible'); console.log('✓ un appel entrant n’est pas recouvert');
+adb(['emu', 'gsm', 'call', '5551234']); await attendre('un appel entrant n’est pas recouvert', () => !fenetre(), 15); await pause(1500); photo('appel');
+await pause(1500); assert(!fenetre());
 adb(['emu', 'gsm', 'cancel', '5551234']);
-await attendre('le blocage reprend après l’appel', () => devant() === APP, 30); await pause(3000);
+await attendre('le blocage reprend après l’appel', () => fenetre() && !couvert(), 30); await pause(1500);
 
+await attendre('page prête', async () => await js('document.readyState === "complete" && !!S.encours && S.encours.verrou && !!document.querySelector("[data-a=urgence]")'), 30);
 await toucher('Appel d’urgence');
-await attendre('l’appel d’urgence ouvre le téléphone', () => !voile() && /dialer|contacts|phone/.test(devant()), 20); photo('urgence');
-await attendre('au bout d’une minute, le blocage reprend', () => devant() === APP, 80);
+await attendre('l’appel d’urgence ouvre le téléphone', () => !fenetre() && /dialer|contacts|phone/.test(devant()), 20); photo('urgence');
+touche(3); await attendre('sortir du téléphone ne libère pas le reste', () => fenetre() && !couvert(), 5);
+await pause(62000);
 await attendre('page prête', async () => await js('document.readyState === "complete" && !!S.encours && S.encours.verrou'), 30);
 await pause(2000); await js('voix.possible = () => true; S.encours.etape = "lire"; VUES.lecture()'); await pause(1500);
 await js('document.querySelector("#micro").click()'); await pause(1500);
@@ -118,6 +140,14 @@ await js('Rhema.natif("voix", { e: "final", t: "bonjour je ne lis pas la bible j
 assert(JSON.parse(await js('Natif.etat()')).verrou); console.log('✓ parler d’autre chose ne débloque pas'); photo('lecture');
 await js('chapitre(19, 117).then(vs => vs.forEach(t => Rhema.natif("voix", { e: "final", t: t.toLowerCase() })))');
 await attendre('lire le Psaume 117 débloque', async () => !JSON.parse(await js('Natif.etat()')).verrou); await pause(1500); photo('debloque');
-touche(3); await pause(5000); assert(!bloque()); console.log('✓ le téléphone est libre');
+touche(3); await pause(3000); assert(!fenetre() && devant() !== APP); assert.match(sh('settings get global zen_mode'), /0/); console.log('✓ le téléphone est libre');
 photo('libre');
 const alarme = sh(`dumpsys alarm`).includes(APP); assert(alarme); console.log('✓ le rendez-vous de demain est programmé');
+
+// Blocage total : Rhema propriétaire de l'appareil (mode kiosque d'Android).
+console.log(sh(`dpm set-device-owner ${APP}/.Proprietaire`).trim());
+sh(`am start -n ${APP}/.MainActivity`); await pause(1500); await js('Natif.essayer()');
+await attendre('blocage total : Android verrouille l’appareil sur Rhema', () => kiosque() === 'LOCKED' && fenetre());
+touche(3); touche(187); await pause(1000); assert.equal(devant(), APP); assert.equal(kiosque(), 'LOCKED'); console.log('✓ blocage total : Accueil et applis récentes sont sans effet'); photo('kiosque');
+await js('Natif.debloquer("essai")');
+await attendre('blocage total : libéré après la lecture', () => kiosque() === 'NONE' && !fenetre());
