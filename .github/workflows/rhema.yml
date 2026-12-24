@@ -1,0 +1,98 @@
+name: Application Rhema (Android)
+
+on:
+  push:
+    paths: ['rhema/**', 'rhema-android/**', '.github/workflows/rhema.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Écoute de la lecture (toute la Bible)
+        run: node --test rhema-android/tests/*.test.js
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.11.1 }
+      - uses: actions/cache@v4
+        with: { path: rhema-android/moteur, key: "moteur-${{ hashFiles('rhema-android/moteur.sh') }}" }
+      - name: Moteur d’écoute
+        run: rhema-android/moteur.sh
+      - name: Compilation
+        working-directory: rhema-android
+        run: |
+          # Chaque publication porte un numéro plus grand que la précédente : les téléphones la reconnaissent.
+          code=$((1000 + GITHUB_RUN_NUMBER)); nom=3.$GITHUB_RUN_NUMBER
+          gradle lintRelease assembleRelease assembleDebug -Pcode=$code -Pnom=$nom
+          mv app/build/outputs/apk/release/app-release.apk rhema.apk
+          mv app/build/outputs/apk/debug/app-debug.apk rhema-debug.apk
+          gradle assembleRelease -Pleger -Pcode=$code -Pnom=$nom
+          mv app/build/outputs/apk/release/app-release.apk rhema-maj.apk
+          gradle assembleDebug -Pleger -Pcode=$((code + 1)) -Pnom=essai-maj
+          mv app/build/outputs/apk/debug/app-debug.apk rhema-debug-maj.apk
+          moteur=$(sed -n 's/.*String ID = "\(.*\)";/\1/p' app/src/main/java/io/github/richesseuni/rhema/Moteur.java)
+          fiche() { printf '{"fichier":"%s","taille":%s,"sha256":"%s"}' "$1" "$(stat -c %s "$1")" "$(sha256sum "$1" | cut -c1-64)"; }
+          printf '{"code":%s,"nom":"%s","moteur":"%s","complete":%s,"legere":%s}' "$code" "$nom" "$moteur" "$(fiche rhema.apk)" "$(fiche rhema-maj.apk)" > version.json
+          python3 -m json.tool version.json; ls -la rhema*.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: rhema, path: "rhema-android/*.apk\nrhema-android/version.json", if-no-files-found: error }
+
+  blocage:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix: { api: [30, 31, 34] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v4
+        with: { name: rhema }
+      - name: Accès à KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Blocage sur Android ${{ matrix.api }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          disable-animations: true
+          ram-size: 4096M
+          cores: 4
+          script: CAPTURES=captures node rhema-android/tests/blocage-emulateur.mjs rhema-debug.apk rhema-debug-maj.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: captures-${{ matrix.api }}
+          path: captures
+
+  publier:
+    if: github.ref == 'refs/heads/main'
+    needs: [apk, blocage]
+    concurrency: publication-rhema
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: rhema }
+      - name: Lien de téléchargement stable
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view rhema >/dev/null 2>&1 || gh release create rhema --target "$GITHUB_SHA" --title "Rhema pour Android" --notes "Télécharge rhema.apk depuis ton téléphone, puis ouvre-le pour l’installer."
+          gh release upload rhema rhema.apk rhema-maj.apk --clobber
+          gh release upload rhema version.json --clobber # en dernier : c'est lui que lisent les téléphones

@@ -1,0 +1,451 @@
+/* Rhema : étudier la Bible. Lecteur, versets choisis, notes, étiquettes, mots d'origine, références,
+   versions, recherche, écoute, récitation et progression. S'appuie sur app.js. */
+'use strict';
+
+/* ---------- Affichage ---------- */
+const THEMES = { auto: 'Comme le téléphone', clair: 'Clair', sepia: 'Papier', nuit: 'Nuit', noir: 'Noir' };
+function appliquerTheme() {
+  document.documentElement.dataset.theme = S.vue.theme;
+  document.documentElement.style.setProperty('--taille', S.vue.taille / 16 + 'rem');
+}
+function blocAffichage(el, fini) {
+  const v = S.vue;
+  el.innerHTML = `<div class="themes" role="group" aria-label="Thème">${Object.entries(THEMES).map(([k, t]) => `<button data-t="${k}" aria-pressed="${v.theme === k}"><i class="apercu ${k}" aria-hidden="true">Aa</i>${t}</button>`).join('')}</div>
+    <div class="rang entre"><strong>Taille du texte</strong><span class="pas"><button data-z="-1" aria-label="Plus petit" ${v.taille <= 15 ? 'disabled' : ''}>−</button><output>${v.taille}</output><button data-z="1" aria-label="Plus grand" ${v.taille >= 30 ? 'disabled' : ''}>+</button></span></div>
+    <label class="bascule"><span><strong>Versets à la suite</strong><span class="aide">Comme dans un livre, sans retour à la ligne.</span></span><input type="checkbox" role="switch" id="continu" ${v.continu ? 'checked' : ''}></label>`;
+  const maj = () => { sauver(); appliquerTheme(); blocAffichage(el, fini); fini && fini(); };
+  el.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { v.theme = b.dataset.t; maj(); });
+  el.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { v.taille += +b.dataset.z; maj(); });
+  $('#continu', el).onchange = e => { v.continu = e.target.checked; maj(); };
+}
+function ouvrirFeuille(html) {
+  feuille.innerHTML = `<div class="poignee" aria-hidden="true"></div>${html}<button class="large fermer" data-a="fermer">Fermer</button>`;
+  $('[data-a=fermer]', feuille).onclick = () => feuille.close();
+  if (!feuille.open) feuille.showModal();
+  feuille.scrollTop = 0;
+}
+feuille.addEventListener('close', () => { if (voix.active && location.hash !== '#/lecture') voix.pauser(); });
+feuille.addEventListener('click', e => { if (e.target === feuille) feuille.close(); });
+
+/* ---------- Données d'étude ---------- */
+const VERSIONS = { lsg: ['LSG', 'Louis Segond, 1910'], darby: ['DBY', 'J. N. Darby, 1885'], martin: ['MAR', 'David Martin, 1744'] };
+const garde = new Map();
+function charger(url) {
+  if (!garde.has(url)) garde.set(url, json(url).catch(e => { garde.delete(url); throw e; }));
+  return garde.get(url);
+}
+const chapVersion = async (ver, l, c) => ver === 'lsg' ? chapitre(l, c) : (await charger(`versions/${ver}/${l}.json`))[c - 1];
+const mots = l => charger(`etude/mots-${l}.json`);
+const lexique = () => charger('etude/lexique.json');
+const langue = l => l < 40 ? 'H' : 'G';
+const nomLangue = s => s[0] === 'H' ? 'hébreu' : 'grec';
+const origine = (s, t) => `<bdi lang="${s[0] === 'H' ? 'he' : 'el'}" class="origine">${esc(t)}</bdi>`;
+const MOT = /[\p{L}\p{N}_]+/gu;
+// Entoure les mots du verset : f(indice, mot) renvoie du HTML, ou rien pour laisser le mot tel quel.
+function parMots(t, f) {
+  let i = 0, fin = 0, h = '';
+  for (const m of t.matchAll(MOT)) { h += esc(t.slice(fin, m.index)) + (f(i++, m[0]) || esc(m[0])); fin = m.index + m[0].length; }
+  return h + esc(t.slice(fin));
+}
+const lienVerset = r => { const [l, c, v] = r.split('.'); return `#/bible/${l}/${c}/${v}`; };
+const triRef = (a, b) => { const x = a.split('.'), y = b.split('.'); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
+function titreSel(rs) { // « Jean 3.16-18, 20 »
+  const l = [...rs].sort(triRef), g = [];
+  for (const r of l) { const v = +r.split('.')[2], d = g[g.length - 1]; if (d && d.b === v - 1) d.b = v; else g.push({ a: v, b: v }); }
+  return titreVerset(l[0]).replace(/\.\d+$/, '.') + g.map(x => x.a === x.b ? x.a : `${x.a}-${x.b}`).join(', ');
+}
+const texteSel = async rs => (await Promise.all([...rs].sort(triRef).map(texteVerset))).join(' ');
+
+/* ---------- Versets choisis : une barre d'outils, comme un surligneur qu'on garde en main ---------- */
+const choisis = new Set();
+const enVue = r => vue.querySelector(`.verset[data-r="${r}"]`);
+function deselectionner() { for (const r of choisis) enVue(r)?.classList.remove('choisi'); choisis.clear(); outils.hidden = true; }
+function choisir(p) {
+  const r = p.dataset.r;
+  if (choisis.has(r)) choisis.delete(r); else choisis.add(r);
+  p.classList.toggle('choisi', choisis.has(r));
+  if (choisis.size) montrerOutils(); else outils.hidden = true;
+}
+function montrerOutils() {
+  const rs = [...choisis].sort(triRef), tous = rs.every(r => S.retenus.some(x => x.r === r));
+  const commune = rs.every(r => S.marques[r] === S.marques[rs[0]]) ? S.marques[rs[0]] : 0, verrou = S.encours?.verrou;
+  outils.hidden = false;
+  outils.innerHTML = `<div><div class="rang entre"><strong>${titreSel(rs)}</strong><button class="nu" data-o="fermer" aria-label="Annuler le choix">✕</button></div>
+    <div class="rang"><div class="couleurs" role="group" aria-label="Surligner">${['jaune', 'vert', 'bleu', 'rose'].map((n, i) => `<button class="m${i + 1}" aria-label="Surligner en ${n}" aria-pressed="${commune === i + 1}" data-m="${i + 1}"></button>`).join('')}</div>
+      <button class="grandir ${tous ? '' : 'principal'}" data-o="retenir">${tous ? '★ Retenu' : 'Retenir'}</button></div>
+    ${verrou ? '' : `<div class="actions">${[['note', 'Note'], ['tags', 'Étiquettes'], ['etudier', 'Étudier'], ['copier', 'Copier'], ['image', 'Image'], ['partager', 'Partager']].map(([k, t]) => `<button data-o="${k}">${t}</button>`).join('')}</div>`}</div>`;
+  outils.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
+    const k = +b.dataset.m;
+    for (const r of rs) {
+      if (commune === k) delete S.marques[r]; else S.marques[r] = k;
+      const p = enVue(r); p.classList.remove('m1', 'm2', 'm3', 'm4'); if (S.marques[r]) p.classList.add('m' + k);
+    }
+    sauver(); deselectionner();
+  });
+  outils.querySelectorAll('[data-o]').forEach(b => b.onclick = () => ACTIONS[b.dataset.o](rs, tous));
+}
+const rafraichirSignes = rs => rs.forEach(r => { const s = enVue(r)?.querySelector('.signes'); if (s) s.innerHTML = signes(r); });
+const ACTIONS = {
+  fermer: deselectionner,
+  retenir(rs, tous) {
+    S.retenus = S.retenus.filter(x => !(tous && rs.includes(x.r)));
+    if (!tous) for (const r of rs) if (!S.retenus.some(x => x.r === r)) S.retenus.push({ r, d: jour(), b: 0, p: jour() });
+    sauver(); rafraichirSignes(rs); deselectionner();
+    if (tous) return dire('Retiré de tes versets');
+    const n = retenusDuJour().length; dire(n >= VERSETS_JOUR ? `${pluriel(n, 'verset')} retenus aujourd’hui` : `Retenu, encore ${VERSETS_JOUR - n} aujourd’hui`);
+  },
+  note(rs) { ecrireNote(S.notes.find(x => x.v.some(r => rs.includes(r))) || { id: 'n' + Date.now(), v: rs, t: '', d: jour() }); },
+  tags: choisirTags,
+  etudier(rs) { etudier(rs[0]); },
+  async copier(rs) { const t = `${await texteSel(rs)}\n${titreSel(rs)}`; await copier(t); dire('Copié'); deselectionner(); },
+  async image(rs) { const t = await texteSel(rs), o = titreSel(rs); if (t.length > 600) return dire('Choisis moins de versets pour une image'); deselectionner(); imageVerset(t, o); },
+  async partager(rs) { const t = `${await texteSel(rs)}\n${titreSel(rs)}`; deselectionner(); partager(t); },
+};
+async function copier(t) {
+  try { await navigator.clipboard.writeText(t); } catch (_) { // certains WebView refusent le presse-papiers moderne
+    const a = document.createElement('textarea'); a.value = t; document.body.append(a); a.select(); document.execCommand('copy'); a.remove();
+  }
+}
+vue.addEventListener('click', e => {
+  const s = e.target.closest('[data-s]');
+  if (s && !choisis.size) return ouvrirMot(s.dataset.s);
+  const p = e.target.closest('.verset'); if (p) choisir(p);
+});
+vue.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.verset')) { e.preventDefault(); choisir(e.target); } });
+
+/* ---------- Notes et étiquettes ---------- */
+function ecrireNote(n) {
+  const neuve = !S.notes.includes(n);
+  ouvrirFeuille(`<div class="pile"><h2>${titreSel(n.v)}</h2><p class="bible" id="n-t"></p><label><span>Ma note</span><textarea id="n" rows="6">${esc(n.t)}</textarea></label>
+    <p class="doux petit">Elle s’enregistre toute seule.</p>${neuve ? '' : '<button class="large" data-a="oter">Supprimer la note</button>'}</div>`);
+  texteSel(n.v).then(t => { $('#n-t', feuille).textContent = t; });
+  dicter($('#n'));
+  $('#n').oninput = e => {
+    n.t = e.target.value;
+    S.notes = S.notes.filter(x => x !== n); if (n.t.trim()) S.notes.unshift(n);
+    sauver(); rafraichirSignes(n.v);
+  };
+  const o = $('[data-a=oter]', feuille); if (o) o.onclick = () => { S.notes = S.notes.filter(x => x !== n); sauver(); rafraichirSignes(n.v); feuille.close(); if (location.hash.startsWith('#/journal')) afficher(); };
+  deselectionner(); if (neuve) $('#n').focus();
+}
+const toutesTags = () => [...new Set(Object.values(S.tags).flat())].sort((a, b) => a.localeCompare(b, 'fr'));
+function choisirTags(rs) {
+  const dessiner = () => {
+    const mis = t => rs.every(r => (S.tags[r] || []).includes(t));
+    const proposes = [...new Set([...toutesTags(), 'Promesse', 'Prière', 'Foi', 'Saint-Esprit'])];
+    ouvrirFeuille(`<div class="pile"><h2>Étiquettes, ${titreSel(rs)}</h2><div class="puces">${proposes.map(t => `<button aria-pressed="${mis(t)}">${esc(t)}</button>`).join('')}</div>
+      <form class="rang"><input type="text" id="t" class="grandir" maxlength="40" placeholder="Nouvelle étiquette" aria-label="Nouvelle étiquette"><button>Ajouter</button></form></div>`);
+    const basculer = (t, oui) => {
+      for (const r of rs) { const l = (S.tags[r] || []).filter(x => x !== t); if (oui) l.push(t); if (l.length) S.tags[r] = l; else delete S.tags[r]; }
+      sauver(); dessiner();
+    };
+    feuille.querySelectorAll('.puces button').forEach((b, i) => b.onclick = () => basculer(proposes[i], !mis(proposes[i])));
+    $('form', feuille).onsubmit = e => { e.preventDefault(); const t = $('#t').value.trim(); if (t) basculer(t, true); };
+  };
+  deselectionner(); dessiner();
+}
+
+async function vueNotes(quoi = S.vue.notes || 'lectures') {
+  S.vue.notes = quoi;
+  const onglets = { lectures: 'Lectures', notes: 'Notes', tags: 'Étiquettes', marques: 'Surlignés' };
+  const ligne = async (r, plus = '') => `<li><a class="ligne" href="${lienVerset(r)}"><strong>${titreVerset(r)}</strong><br><span class="bible ${S.marques[r] && quoi === 'marques' ? 'm' + S.marques[r] : ''}">${esc(await texteVerset(r))}</span></a>${plus}</li>`;
+  let h = '';
+  if (quoi === 'lectures') h = S.journal.length ? `<ul class="liste">${S.journal.map(e => `<li><a class="ligne" href="#/journal/${e.id}">
+      <span class="doux petit">${dateLongue(e.d)}</span><br><strong>${esc(resume(e.ch))}</strong><br><span class="doux">${esc((e.rhema || e.compris).slice(0, 140)) || 'Rien d’écrit pour l’instant'}</span></a></li>`).join('')}</ul>`
+    : '<p class="doux">Une page s’ouvre ici après chaque lecture, pour écrire ce que tu as compris et le rhema reçu.</p>';
+  if (quoi === 'notes') h = S.notes.length ? `<ul class="liste">${S.notes.map((n, i) => `<li><button class="ligne" data-n="${i}"><strong>${titreSel(n.v)}</strong><br>${esc(n.t.slice(0, 240))}<br><span class="doux petit">${dateLongue(n.d)}</span></button></li>`).join('')}</ul>`
+    : '<p class="doux">Dans la Bible, touche un verset puis « Note ».</p>';
+  if (quoi === 'tags') {
+    const ts = toutesTags();
+    h = ts.length ? (await Promise.all(ts.map(async t => { const rs = Object.keys(S.tags).filter(r => S.tags[r].includes(t)).sort(triRef); return `<details><summary><strong>${esc(t)}</strong> <span class="doux">${pluriel(rs.length, 'verset')}</span></summary><ul class="liste">${(await Promise.all(rs.map(r => ligne(r)))).join('')}</ul></details>`; }))).join('')
+      : '<p class="doux">Range tes versets par thème : touche un verset puis « Étiquettes ».</p>';
+  }
+  if (quoi === 'marques') { const rs = Object.keys(S.marques).sort(triRef); h = rs.length ? `<ul class="liste">${(await Promise.all(rs.map(r => ligne(r)))).join('')}</ul>` : '<p class="doux">Touche un verset puis une couleur pour le surligner.</p>'; }
+  poser(`<div class="pile"><h1>Journal</h1><div class="onglets" role="group" aria-label="Afficher">${Object.entries(onglets).map(([k, t]) => `<button data-q="${k}" aria-pressed="${k === quoi}">${t}</button>`).join('')}</div>${h}</div>`, { actif: 'journal' });
+  vue.querySelectorAll('[data-q]').forEach(b => b.onclick = () => vueNotes(b.dataset.q));
+  vue.querySelectorAll('[data-n]').forEach(b => b.onclick = () => ecrireNote(S.notes[b.dataset.n]));
+}
+
+/* ---------- Étudier un verset ---------- */
+async function etudier(r, onglet = 'liens') {
+  const [l, c, v] = r.split('.').map(Number), t = await texteVerset(r), noms = { liens: 'Références', mots: 'Mots d’origine', versions: 'Comparer' };
+  deselectionner();
+  ouvrirFeuille(`<div class="pile"><h2>${titreVerset(r)}</h2><p class="bible">${esc(t)}</p>
+    <div class="onglets" role="group" aria-label="Étudier">${Object.entries(noms).map(([k, n]) => `<button data-q="${k}" aria-pressed="${k === onglet}">${n}</button>`).join('')}</div><div id="etude"><p class="doux">Chargement…</p></div></div>`);
+  feuille.querySelectorAll('[data-q]').forEach(b => b.onclick = () => etudier(r, b.dataset.q));
+  const el = $('#etude', feuille); let h;
+  try {
+    if (onglet === 'liens') {
+      const ls = (await charger(`etude/liens-${l}.json`))[`${c}.${v}`] || [];
+      const items = await Promise.all(ls.map(async x => {
+        const [a, fin] = x.split('-'), [L, C, V] = a.split('.').map(Number), vs = (await chapitre(L, C)).slice(V - 1, fin ? Math.min(+fin, V + 3) : V);
+        return `<li><a class="ligne" href="${lienVerset(a)}"><strong>${titreVerset(a)}${fin ? '-' + fin : ''}</strong><br><span class="bible">${esc(vs.join(' '))}${fin && +fin > V + 3 ? ' …' : ''}</span></a></li>`;
+      }));
+      h = items.length ? `<ul class="liste">${items.join('')}</ul>` : '<p class="doux">Pas de référence pour ce verset.</p>';
+    } else if (onglet === 'mots') {
+      const [ms, lex] = await Promise.all([mots(l).then(m => m[c - 1][v - 1]), lexique()]), fr = t.match(MOT);
+      h = `<p class="doux petit">Dans l’ordre du texte ${l < 40 ? 'hébreu' : 'grec'}. Touche un mot pour voir son sens et tous ses versets.</p><div class="interligne">${ms.map(([n, i]) => { const s = langue(l) + n, [o, tr] = lex[s]; return `<button data-s="${s}">${origine(s, o)}<span class="petit doux">${esc(tr.split(',')[0])}</span><strong>${i === undefined ? '·' : esc(fr[i])}</strong></button>`; }).join('')}</div>`;
+    } else {
+      h = (await Promise.all(Object.keys(VERSIONS).map(async k => `<li><strong>${VERSIONS[k][1]}</strong><br><span class="bible">${esc((await chapVersion(k, l, c))[v - 1] || 'Verset absent ou numéroté autrement.')}</span></li>`))).join('');
+      h = `<ul class="liste">${h}</ul>`;
+    }
+  } catch (e) { console.error(e); h = '<p>Ces données n’ont pas pu se charger. Vérifie ta connexion, puis réessaie.</p>'; }
+  if (!el.isConnected) return;
+  el.innerHTML = h;
+  el.querySelectorAll('[data-s]').forEach(b => b.onclick = () => ouvrirMot(b.dataset.s));
+}
+const entete = (s, [o, tr, en, n, fr]) => `<p class="grand">${origine(s, o)}</p><p><strong>${esc(tr.split(',')[0])}</strong> <span class="doux">${nomLangue(s)}, Strong ${s}</span></p>
+  <dl><dt>Traduit dans la Segond par</dt><dd>${fr.length ? fr.map(([m, k]) => `${esc(m)} <span class="doux">(${k})</span>`).join(', ') : 'Rarement par un mot précis'}</dd><dt>Sens (glose anglaise)</dt><dd lang="en">${esc(en) || '—'}</dd><dt>Présent</dt><dd>${n.toLocaleString('fr-FR')} fois</dd></dl>`;
+async function ouvrirMot(s) {
+  let e; try { e = (await lexique())[s]; } catch (_) { return dire('Mot indisponible hors connexion'); }
+  ouvrirFeuille(`<div class="pile">${entete(s, e)}<a class="bouton principal large" href="#/mot/${s}">Voir tous les versets</a></div>`);
+}
+
+/* ---------- Image d'un verset ---------- */
+const FONDS = [['#0d2a33', '#14505a', '#ffe9bd'], ['#f4ead7', '#e6d2ac', '#3a2a14'], ['#5b2333', '#b8653f', '#fff3e4'], ['#e9efee', '#bcd6d3', '#14262c']];
+async function imageVerset(t, o) {
+  await document.fonts.load('500 60px Literata');
+  const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; const x = c.getContext('2d');
+  let f = 0;
+  const peindre = () => {
+    const [a, b, e] = FONDS[f], g = x.createLinearGradient(0, 0, 500, 1350); g.addColorStop(0, a); g.addColorStop(1, b);
+    x.fillStyle = g; x.fillRect(0, 0, 1080, 1350); x.fillStyle = e; x.textBaseline = 'alphabetic';
+    let lignes, z = 84;
+    for (; z > 28; z -= 4) {
+      x.font = `500 ${z}px Literata, serif`; lignes = ['']; 
+      for (const m of t.split(' ')) { const l = lignes[lignes.length - 1], essai = l ? l + ' ' + m : m; if (x.measureText(essai).width > 860) lignes.push(m); else lignes[lignes.length - 1] = essai; }
+      if (lignes.length * z * 1.4 < 960) break;
+    }
+    const y = 640 - lignes.length * z * .7 + z;
+    lignes.forEach((l, i) => x.fillText(l, 110, y + i * z * 1.4));
+    x.font = '600 40px "Instrument Sans", sans-serif'; x.fillText(o, 110, y + lignes.length * z * 1.4 + 30);
+  };
+  peindre();
+  ouvrirFeuille(`<div class="pile"><div id="img"></div><div class="couleurs" role="group" aria-label="Fond">${FONDS.map(([a, b], i) => `<button data-f="${i}" aria-label="Fond ${i + 1}" aria-pressed="${!i}" style="background:linear-gradient(160deg,${a},${b})"></button>`).join('')}</div><button class="principal large" data-a="img">${N || navigator.canShare ? 'Partager l’image' : 'Télécharger l’image'}</button></div>`);
+  c.className = 'image'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', `${t} ${o}`); $('#img').append(c);
+  feuille.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { f = +b.dataset.f; feuille.querySelectorAll('[data-f]').forEach(y => y.setAttribute('aria-pressed', y === b)); peindre(); });
+  $('[data-a=img]').onclick = () => {
+    if (N) return N.partagerImage(c.toDataURL('image/png').split(',')[1]);
+    c.toBlob(b => {
+      const fi = new File([b], 'verset.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [fi] })) return navigator.share({ files: [fi] }).catch(() => {});
+      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'verset.png'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
+  };
+}
+
+/* ---------- Écouter un chapitre ---------- */
+const parole = {
+  suite: null, i: 0, joue: false,
+  async lancer(l, c, de = 0) {
+    this.suite = { l, c, de }; this.joue = true; this.montrer();
+    const vs = (await chapVersion(S.vue.version, l, c)).slice(de);
+    if (!this.suite) return;
+    if (N) return N.lire(JSON.stringify(vs), S.vue.vitesse);
+    if (!window.speechSynthesis) return this.recu('erreur', 'Ce navigateur ne sait pas lire à voix haute.');
+    speechSynthesis.cancel(); const n = this.n = {};
+    vs.forEach((t, i) => {
+      const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; u.rate = S.vue.vitesse;
+      u.onstart = () => this.n === n && this.recu('verset', i); u.onend = () => this.n === n && this.recu('fini', i);
+      speechSynthesis.speak(u);
+    });
+  },
+  taire() { this.n = null; if (N) N.seTaire(); else if (window.speechSynthesis) speechSynthesis.cancel(); },
+  arreter() { if (!this.suite) return; this.taire(); this.suite = null; this.joue = false; this.montrer(); vue.querySelector('.parle')?.classList.remove('parle'); },
+  async recu(e, t) {
+    const s = this.suite; if (!s) return;
+    if (e === 'erreur') { this.arreter(); return dire(t); }
+    const i = s.de + +t;
+    if (e === 'verset') { this.i = i; vue.querySelector('.parle')?.classList.remove('parle'); const p = enVue(`${s.l}.${s.c}.${i + 1}`); if (p) { p.classList.add('parle'); p.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }
+    if (e === 'fini' && this.joue && i + 1 >= (await chapVersion(S.vue.version, s.l, s.c)).length) {
+      if (s.c >= nbChap(s.l)) return this.arreter();
+      this.suite = null; await VUES.bible(s.l, s.c + 1); history.replaceState(null, '', `#/bible/${s.l}/${s.c + 1}`); this.lancer(s.l, s.c + 1);
+    }
+  },
+  montrer() {
+    const el = $('#lecteur'), s = this.suite; el.hidden = !s; if (!s) return;
+    el.innerHTML = `<button data-e="joue" class="principal">${this.joue ? 'Pause' : 'Reprendre'}</button><span class="grandir petit">${titreChap(`${s.l}.${s.c}`)}</span><button data-e="vite" aria-label="Vitesse">${String(S.vue.vitesse).replace('.', ',')} ×</button><button class="nu" data-e="fin" aria-label="Arrêter l’écoute">✕</button>`;
+    $('[data-e=joue]', el).onclick = () => { if (this.joue) { this.joue = false; this.taire(); this.montrer(); } else this.lancer(s.l, s.c, this.i); };
+    $('[data-e=vite]', el).onclick = () => { const v = [.75, 1, 1.25, 1.5]; S.vue.vitesse = v[(v.indexOf(S.vue.vitesse) + 1) % v.length]; sauver(); if (this.joue) { this.taire(); this.lancer(s.l, s.c, this.i); } else this.montrer(); };
+    $('[data-e=fin]', el).onclick = () => this.arreter();
+  },
+};
+
+/* ---------- Chercher ---------- */
+const plat = s => s.toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+const ABREGES = { gn: 1, ge: 1, ex: 2, lv: 3, nb: 4, dt: 5, jos: 6, jg: 7, rt: 8, '1s': 9, '2s': 10, '1r': 11, '2r': 12, esd: 15, ne: 16, est: 17, jb: 18, ps: 19, pr: 20, ec: 21, ct: 22, es: 23, jr: 24, lm: 25, ez: 26, dn: 27, os: 28, jl: 29, am: 30, ab: 31, jon: 32, mi: 33, na: 34, ha: 35, so: 36, ag: 37, za: 38, ml: 39, mt: 40, mc: 41, lc: 42, jn: 43, ac: 44, rm: 45, ro: 45, ga: 48, ep: 49, ph: 50, tt: 56, phm: 57, he: 58, jc: 59, ja: 59, jude: 65, ap: 66 };
+function trouverRef(q) {
+  const m = plat(q).match(/^((?:[123] ?)?[a-z ]+?) ?(\d+)?(?: (\d+))?(?: \d+)?$/);
+  if (!m) return null;
+  const n = m[1].trim().replace(/ /g, ''), l = ABREGES[n] || (n.length > 2 || m[2] ? suite(1, 66).find(i => plat(nomLivre(i)).replace(/ /g, '').startsWith(n)) : 0);
+  if (!l) return null;
+  const c = +m[2] || 0; if (c > nbChap(l)) return null;
+  const v = +m[3] || 0; if (v > LIVRES[l - 1][1][c - 1]) return { l, c };
+  return { l, c, v };
+}
+let index = null;
+async function indexer() { return index = index || (await Promise.all(suite(1, 66).map(livre))).map(b => b.map(c => c.map(t => ' ' + plat(t) + ' '))); }
+async function chercher(q, ou) {
+  const p = plat(q), ms = p.split(' ').filter(Boolean), ix = await indexer(), exact = [], autres = [];
+  ix.forEach((b, l) => { if (ou === 'at' && l > 38 || ou === 'nt' && l < 39) return; b.forEach((c, i) => c.forEach((t, v) => { if (!ms.every(m => t.includes(' ' + m))) return; (t.includes(' ' + p) ? exact : autres).push(`${l + 1}.${i + 1}.${v + 1}`); })); });
+  return { rs: [...exact, ...autres], ms };
+}
+const surligner = (t, tous) => { const longs = tous.filter(m => m.length > 2), ms = longs.length ? longs : tous; return parMots(t, (_, m) => { const p = plat(m); return ms.some(x => p.startsWith(x)) ? `<mark>${esc(m)}</mark>` : ''; }); };
+// Longues listes : par paquets, pour que l'écran réponde tout de suite.
+function parPaquets(el, rs, ligne, n = 40) {
+  let i = 0; const ul = document.createElement('ul'); ul.className = 'liste'; const b = document.createElement('button'); b.className = 'large'; b.textContent = 'Voir la suite';
+  const plus = async () => { const h = (await Promise.all(rs.slice(i, i += n).map(ligne))).join(''); ul.insertAdjacentHTML('beforeend', h); b.hidden = i >= rs.length; };
+  el.replaceChildren(ul, b); b.onclick = plus; return plus();
+}
+
+/* ---------- Réciter ---------- */
+const DELAIS = [1, 2, 4, 7, 15, 30, 60];
+const dansNJours = n => { const d = new Date(); d.setDate(d.getDate() + n); return jour(d); };
+const aRevoir = () => S.retenus.filter(x => (x.p || jour()) <= jour()).sort((a, b) => (a.b || 0) - (b.b || 0));
+function noter(x, su) { x.b = su ? Math.min((x.b || 0) + 1, DELAIS.length - 1) : 0; x.p = dansNJours(su ? DELAIS[x.b] : 1); x.su = x.b >= 4; sauver(); }
+
+/* ---------- Progression ---------- */
+const joursLus = () => new Set(S.lectures.map(x => x.du || x.d));
+function assiduite() {
+  const lus = joursLus(), d = new Date(); let n = 0;
+  if (!lus.has(jour(d))) d.setDate(d.getDate() - 1);
+  while (lus.has(jour(d))) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+function htmlSemaine() {
+  const lus = joursLus(), n = assiduite();
+  return `<h2>${n > 1 ? `${n} jours de suite` : n ? 'Un premier jour, continue demain' : 'Commence aujourd’hui'}</h2><div class="semaine">${suite(-6, 0).map(k => { const j = dansNJours(k), ok = lus.has(j); return `<span class="${ok ? 'lu' : ''} ${k ? '' : 'auj'}" role="img" aria-label="${dateLongue(j)} : ${ok ? 'lu' : 'pas lu'}">${new Date(j + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'narrow' })}<i></i></span>`; }).join('')}</div>`;
+}
+
+/* ---------- Vues ---------- */
+Object.assign(VUES, {
+  async bible(l, c, cible) {
+    if (!l) {
+      const bloc = (t, a, b) => `<section class="pile"><h2>${t}</h2><div class="livres">${suite(a, b).map(i => `<a href="#/bible/${i}">${nomLivre(i)}</a>`).join('')}</div></section>`;
+      return poser(`<div class="pile-l"><h1>Bible</h1><a class="bouton large champ" href="#/chercher">Chercher un mot ou « Jean 3.16 »</a>
+        ${S.histo.length ? `<section class="pile"><h2>Ouverts récemment</h2><div class="puces">${S.histo.slice(0, 6).map(r => `<a class="bouton" href="#/bible/${r.replace('.', '/')}">${titreChap(r)}</a>`).join('')}</div></section>` : ''}
+        ${bloc('Nouveau Testament', 40, 66)}${bloc('Ancien Testament', 1, 39)}</div>`, { actif: 'bible' });
+    }
+    l = +l;
+    if (!c) return poser(`<div class="pile-l"><h1>${nomLivre(l)}</h1><div class="grille">${suite(1, nbChap(l)).map(i => `<a class="bouton" href="#/bible/${l}/${i}">${i}</a>`).join('')}</div><a class="bouton nu" href="#/bible">Tous les livres</a></div>`, { actif: 'bible' });
+    c = +c;
+    const r = `${l}.${c}`, choix = S.encours?.verrou, ver = choix ? 'lsg' : S.vue.version, vs = await chapVersion(ver, l, c);
+    document.body.classList.toggle('nuit', !!choix);
+    const p = c > 1 ? [l, c - 1] : l > 1 ? [l - 1, nbChap(l - 1)] : null, s = c < nbChap(l) ? [l, c + 1] : l < 66 ? [l + 1, 1] : null;
+    let contenu = null;
+    if (!choix && S.vue.mots && ver === 'lsg') {
+      const ms = (await mots(l))[c - 1];
+      contenu = (t, i) => { const par = new Map(ms[i].filter(x => x.length > 1).map(([n, k]) => [k, langue(l) + n])); return parMots(t, (k, m) => par.has(k) ? `<span class="mot" data-s="${par.get(k)}">${esc(m)}</span>` : ''); };
+    }
+    if (!choix) { S.histo = [r, ...S.histo.filter(x => x !== r)].slice(0, 12); sauver(); }
+    poser(`${choix ? `<div class="pile"><h1>${titreChap(r)}</h1><p>Touche le verset que tu veux retenir.</p></div>` : `<div class="tete"><a class="bouton nu titre" href="#/bible/${l}">${titreChap(r)}</a><span class="grandir"></span>
+        <button data-b="version" aria-label="Version : ${VERSIONS[ver][1]}">${VERSIONS[ver][0]}</button><button data-b="mots" aria-pressed="${S.vue.mots}" aria-label="Mots d’origine">${l < 40 ? 'א' : 'α'}</button>
+        <button data-b="ecouter" aria-label="Écouter le chapitre"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/></svg></button><button data-b="aa" aria-label="Affichage du texte">Aa</button></div>`}
+      <div class="pile"><div class="texte ${S.vue.continu ? 'continu' : ''} ${choix ? 'choix' : ''}">${vs.map((t, i) => htmlVerset(r, i, t || '—', contenu && contenu(t, i))).join(' ')}</div>
+      ${choix ? '<a class="bouton principal large" href="#/lecture">Revenir</a>'
+        : `<div class="rang entre">${p ? `<a class="bouton" href="#/bible/${p.join('/')}">‹ ${titreChap(p.join('.'))}</a>` : '<span></span>'}${s ? `<a class="bouton" href="#/bible/${s.join('/')}">${titreChap(s.join('.'))} ›</a>` : ''}</div>`}
+    </div>`, { actif: choix ? null : 'bible', classe: choix ? '' : 'lecteur' });
+    if (cible) { const v = enVue(`${r}.${+cible}`); if (v) { v.scrollIntoView({ block: 'center' }); v.classList.add('vise'); } }
+    if (choix) return;
+    const revoir = () => VUES.bible(l, c);
+    $('[data-b=version]').onclick = () => {
+      ouvrirFeuille(`<div class="pile"><h2>Version</h2>${Object.entries(VERSIONS).map(([k, [, t]]) => `<button class="large ${k === ver ? 'principal' : ''}" data-v="${k}">${t}</button>`).join('')}<p class="doux petit">La lecture à voix haute suit toujours la Segond.</p></div>`);
+      feuille.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { S.vue.version = b.dataset.v; sauver(); feuille.close(); parole.arreter(); revoir(); });
+    };
+    $('[data-b=mots]').onclick = () => { S.vue.mots = !S.vue.mots; if (S.vue.mots) { S.vue.version = 'lsg'; dire('Touche un mot souligné pour voir son origine'); } sauver(); revoir(); };
+    $('[data-b=ecouter]').onclick = () => parole.suite ? parole.arreter() : parole.lancer(l, c);
+    $('[data-b=aa]').onclick = () => { ouvrirFeuille('<div class="pile"><h2>Affichage</h2><div id="aff" class="pile"></div></div>'); blocAffichage($('#aff'), () => $('.texte').classList.toggle('continu', S.vue.continu)); };
+    // Glisser à gauche ou à droite change de chapitre.
+    let x0, y0; const t = $('.texte');
+    t.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    t.addEventListener('touchend', e => { const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; if (Math.abs(dx) > 90 && Math.abs(dx) > 3 * Math.abs(dy)) { const v = dx < 0 ? s : p; if (v) location.hash = '#/bible/' + v.join('/'); } }, { passive: true });
+  },
+
+  async mot(s) {
+    const e = (await lexique())[s]; if (!e) return aller('#/bible');
+    const n = +s.slice(1), rs = [], livres = s[0] === 'H' ? suite(1, 39) : suite(40, 66), ms = await Promise.all(livres.map(mots));
+    ms.forEach((b, i) => b.forEach((c, j) => c.forEach((v, k) => { const ici = v.filter(x => x[0] === n); if (ici.length) rs.push([`${livres[i]}.${j + 1}.${k + 1}`, new Set(ici.map(x => x[1]))]); })));
+    poser(`<div class="pile">${entete(s, e)}<h2>${pluriel(rs.length, 'verset')}</h2><div id="res"></div></div>`, { actif: 'bible' });
+    await parPaquets($('#res'), rs, async ([r, is]) => `<li><a class="ligne" href="${lienVerset(r)}"><strong>${titreVerset(r)}</strong><br><span class="bible">${parMots(await texteVerset(r), (i, m) => is.has(i) ? `<mark>${esc(m)}</mark>` : '')}</span></a></li>`);
+  },
+
+  async chercher(q = '', ou = 'tout') {
+    poser(`<div class="pile"><h1>Chercher</h1><form class="rang"><input type="search" id="q" class="grandir" value="${esc(q)}" placeholder="grâce, « Jean 3.16 »" aria-label="Mot ou référence" enterkeyhint="search"><button class="principal">Chercher</button></form>
+      <div class="onglets" role="group" aria-label="Où chercher">${[['tout', 'Toute la Bible'], ['at', 'Ancien'], ['nt', 'Nouveau']].map(([k, t]) => `<button data-q="${k}" aria-pressed="${k === ou}">${t}</button>`).join('')}</div><div id="res"></div></div>`, { actif: 'bible' });
+    const lancer = o => { const t = $('#q').value.trim(); if (t) aller(`#/chercher/${encodeURIComponent(t)}/${o}`); };
+    $('form').onsubmit = e => { e.preventDefault(); lancer(ou); };
+    vue.querySelectorAll('[data-q]').forEach(b => b.onclick = () => $('#q').value.trim() ? lancer(b.dataset.q) : VUES.chercher('', b.dataset.q));
+    if (!q) return $('#q').focus();
+    const el = $('#res'), ref = trouverRef(q);
+    el.innerHTML = '<p class="doux">Recherche…</p>';
+    const { rs, ms } = plat(q) ? await chercher(q, ou) : { rs: [], ms: [] };
+    if (!el.isConnected) return;
+    const lien = ref ? `<a class="bouton principal large" href="#/bible/${[ref.l, ref.c, ref.v].filter(Boolean).join('/')}">Ouvrir ${ref.v ? titreVerset(`${ref.l}.${ref.c}.${ref.v}`) : ref.c ? titreChap(`${ref.l}.${ref.c}`) : nomLivre(ref.l)}</a>` : '';
+    el.innerHTML = `<div class="pile">${lien}${rs.length || !lien ? `<p class="doux">${rs.length ? pluriel(rs.length, 'verset') : 'Aucun verset. Essaie un seul mot, ou le début du mot.'}</p>` : ''}<div id="liste"></div></div>`;
+    if (rs.length) await parPaquets($('#liste'), rs, async r => `<li><a class="ligne" href="${lienVerset(r)}"><strong>${titreVerset(r)}</strong><br><span class="bible">${surligner(await texteVerset(r), ms)}</span></a></li>`);
+  },
+
+  async versets() {
+    const liste = [...S.retenus].reverse(), textes = await Promise.all(liste.map(x => texteVerset(x.r))), n = aRevoir().length; let date = '';
+    poser(`<div class="pile"><h1>Versets retenus</h1>
+      ${n ? `<a class="bouton principal large" href="#/memoire">Réciter à voix haute, ${pluriel(n, 'verset')}</a>` : liste.length ? `<p>Rien à revoir aujourd’hui. Prochain rappel : ${dateLongue(liste.map(x => x.p).sort()[0])}.</p>` : ''}
+      ${liste.length ? `<ul class="liste">${liste.map((x, i) => {
+        const t = x.d !== date ? `<p class="doux petit">${dateLongue(x.d)}</p>` : ''; date = x.d;
+        return `<li>${t}<a class="ligne" href="${lienVerset(x.r)}"><strong>${titreVerset(x.r)}</strong>${x.su ? ' <span class="ok petit">Su par cœur</span>' : ''}<br><span class="bible">${esc(textes[i])}</span></a><div class="rang"><button class="nu petit" data-re="${x.r}">Réciter</button><button class="nu petit" data-img="${i}">Image</button><button class="nu petit" data-oter="${x.r}">Retirer</button></div></li>`;
+      }).join('')}</ul>` : `<p class="doux">Retiens au moins ${VERSETS_JOUR} versets par jour : touche un verset, puis « Retenir ». Rhema te les fera réciter au bon moment pour qu’ils restent.</p>`}</div>`, { actif: 'versets' });
+    vue.querySelectorAll('[data-re]').forEach(b => b.onclick = () => aller('#/memoire/' + b.dataset.re));
+    vue.querySelectorAll('[data-img]').forEach(b => b.onclick = () => imageVerset(textes[b.dataset.img], titreVerset(liste[b.dataset.img].r)));
+    vue.querySelectorAll('[data-oter]').forEach(b => b.onclick = () => { S.retenus = S.retenus.filter(x => x.r !== b.dataset.oter); sauver(); VUES.versets(); });
+  },
+
+  async memoire(seul) {
+    const file = seul ? S.retenus.filter(x => x.r === seul) : aRevoir(); let faits = 0;
+    const suivant = async () => {
+      const x = file[faits];
+      if (!x) return poser(`<div class="seuil pile"><h1>${faits ? 'C’est fait pour aujourd’hui' : 'Rien à revoir aujourd’hui'}</h1><p>${faits ? 'Tes versets reviendront de plus en plus rarement, juste avant que tu les oublies.' : 'Retiens un verset pendant ta lecture, il apparaîtra ici.'}</p><a class="bouton principal large" href="#/versets">Mes versets</a></div>`, { classe: 'plein' });
+      const t = await texteVerset(x.r), s = new Ecoute.Suivi([t]), V = s.versets[0]; let aide = (x.b || 0) < 1 ? 1 : 0;
+      poser(`<div class="seuil pile-l"><div class="pile"><p class="doux">${file.length > 1 ? `${faits + 1} sur ${file.length}` : 'De mémoire'}</p><h1>${titreVerset(x.r)}</h1>
+        <p class="parole trous" id="trous"></p><p class="doux petit" id="ent" aria-live="polite">Récite-le. Les mots apparaissent quand je les entends.</p></div>
+        <div class="pile"><button class="principal large" data-a="dire">Réciter à voix haute</button>
+        <div class="rang"><button class="grandir" data-a="aide">Un indice</button><button class="grandir" data-a="voir">Voir le verset</button></div>
+        <div class="rang"><button class="nu grandir" data-a="non">À revoir demain</button><button class="nu grandir" data-a="oui">Je l’ai su</button></div><a class="bouton nu large" href="#/versets">Plus tard</a></div></div>`, { classe: 'plein' });
+      const peindre = () => {
+        const lus = motsLus(V); let m = 0;
+        $('#trous').innerHTML = V.morceaux.map((o, k) => { if (!o.j) return esc(o.t); const pair = m++ % 2; return lus.has(k) || s.fini || aide === 3 ? `<span class="${lus.has(k) || s.fini ? 'lu' : ''}">${esc(o.t)}</span>` : aide === 2 || aide === 1 && pair ? `<span class="doux">${aide === 2 ? esc(o.t[0]) + '<i class="trou">' + esc(o.t.slice(1)) + '</i>' : esc(o.t)}</span>` : `<i class="trou" aria-label="mot caché">${esc(o.t)}</i>`; }).join('');
+      };
+      const finir = su => { voix.arreter(); noter(x, su); faits++; dire(su ? `Bien. À revoir ${x.b ? 'dans ' + pluriel(DELAIS[x.b], 'jour') : 'demain'}` : 'Tu le reverras demain'); suivant(); };
+      const b = $('[data-a=dire]'), ent = $('#ent');
+      b.onclick = () => {
+        if (voix.active) { voix.arreter(); b.textContent = 'Réciter à voix haute'; return; }
+        if (!voix.possible()) { ent.textContent = 'L’écoute n’est pas disponible ici. Récite, puis touche « Je l’ai su ».'; return; }
+        voix.demarrer({ entendu(d, f) { s.entendre(d, f); peindre(); if (s.fini) { voix.arreter(); b.disabled = true; setTimeout(() => b.isConnected && finir(aide < 3), 1200); } }, message(m) { ent.textContent = m; }, arret() { b.textContent = 'Réciter à voix haute'; } });
+        b.textContent = 'Je t’écoute';
+      };
+      $('[data-a=aide]').onclick = () => { aide = aide === 1 ? 2 : 1; peindre(); };
+      $('[data-a=voir]').onclick = () => { aide = 3; peindre(); };
+      $('[data-a=non]').onclick = () => finir(false); $('[data-a=oui]').onclick = () => finir(true);
+      peindre();
+    };
+    await suivant();
+  },
+
+  progres() {
+    const an = jour().slice(0, 4), n = {};
+    for (const x of S.lectures) if (x.d.startsWith(an)) for (const r of x.ch) n[r] = (n[r] || 0) + 1;
+    const lus = Object.keys(n).length;
+    const bloc = (t, a, b) => `<section class="pile"><h2>${t}</h2><div class="carte-bible">${suite(a, b).map(l => { const k = suite(1, nbChap(l)).filter(c => n[`${l}.${c}`]).length; return `<a href="#/bible/${l}" aria-label="${nomLivre(l)}, ${k} chapitres lus sur ${nbChap(l)}"><span class="rang entre petit"><span>${nomLivre(l)}</span><span class="doux">${k}/${nbChap(l)}</span></span><span class="cases">${suite(1, nbChap(l)).map(c => `<i class="n${Math.min(n[`${l}.${c}`] || 0, 3)}"></i>`).join('')}</span></a>`; }).join('')}</div></section>`;
+    poser(`<div class="pile-l"><div class="pile"><h1>Ma Bible en ${an}</h1><p>${pluriel(lus, 'chapitre')} ${lus > 1 ? 'différents ' : ''}sur ${CHAPITRES.toLocaleString('fr-FR')}. Une case par chapitre, de plus en plus vive à chaque relecture.</p></div>${htmlSemaine()}${bloc('Nouveau Testament', 40, 66)}${bloc('Ancien Testament', 1, 39)}</div>`, { actif: 'jour' });
+  },
+});
+
+/* ---------- Démarrage ---------- */
+window.Rhema.pret = true;
+if (N) { const { version } = JSON.parse(N.maj()); if (S.version !== version) { if (S.version) setTimeout(() => dire(`Rhema est passé à la version ${version}`), 1500); S.version = version; sauver(); } }
+appliquerTheme();
+(async () => {
+  try { let noms; [LIVRES, noms] = await Promise.all([json('bible/index.json'), json('bible/noms.json')]); Ecoute.definirNoms(noms); }
+  catch (e) { vue.innerHTML = '<div class="pile"><h1>Le texte de la Bible n’a pas pu se charger</h1><p>Vérifie ta connexion, puis rouvre l’application.</p></div>'; return; }
+  if (N) programmer();
+  synchroniserVerrou(); afficher();
+  if (N) N.pret(); else if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+})();

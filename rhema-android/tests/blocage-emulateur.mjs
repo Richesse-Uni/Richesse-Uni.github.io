@@ -1,0 +1,233 @@
+// Vérifie le blocage sur un vrai Android (émulateur) : node rhema-android/tests/blocage-emulateur.mjs app-debug.apk app-debug-maj.apk
+import { execFileSync } from 'node:child_process';
+import { writeFileSync, readFileSync, mkdirSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
+import assert from 'node:assert';
+
+const APP = 'io.github.richesseuni.rhema', DOSSIER = process.env.CAPTURES || 'captures';
+mkdirSync(DOSSIER, { recursive: true });
+const adb = (args, o = {}) => {
+  for (let i = 0; ; i++) try { return execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 64e6, stdio: ['pipe', 'pipe', 'pipe'], ...o }); }
+  catch (e) { // la liaison avec l'émulateur saute parfois : la commande n'est pas partie, on la renvoie
+    if (i > 2 || !/device offline|no devices/.test(e.message)) throw e;
+    console.log('(liaison adb perdue, nouvel essai)', args.join(' ').slice(0, 60)); execFileSync('adb', ['wait-for-device'], { timeout: 60000 });
+  }
+};
+const sh = c => adb(['shell', c]);
+const pause = ms => new Promise(r => setTimeout(r, ms));
+const touche = k => sh(`input keyevent ${k}`);
+const devant = () => (sh('dumpsys activity activities').match(/(?:topResumedActivity|mResumedActivity|ResumedActivity)[:=].*?\s([\w.]+)\/[\w.]+/) || [])[1] || '';
+// La fenêtre de blocage : posée par le service d'accessibilité (2032), au-dessus des barres et des notifications.
+const fenetre = () => sh('dumpsys window windows').split(/\n(?=\s*Window #)/).some(w => w.includes(APP) && /ty=(ACCESSIBILITY_OVERLAY|2032)/.test(w) && /isVisible=true|isOnScreen=true/.test(w));
+const kiosque = () => (sh('dumpsys activity activities').match(/mLockTaskModeState=(\w+)/) || [])[1];
+// Lit l'image réellement affichée. Rhema couvre tout si le haut (heure, notifications) et le bas (barre d'accueil) ont sa couleur de nuit.
+const NUIT = [15, 28, 34];
+function couvert() {
+  const b = adb(['exec-out', 'screencap'], { encoding: null }), l = b.readUInt32LE(0), h = b.readUInt32LE(4), o = b.length - l * h * 4;
+  const nuit = (x, y) => NUIT.every((v, i) => Math.abs(b[o + (y * l + x) * 4 + i] - v) <= 6);
+  const bords = [.1, .3, .5, .7, .9].flatMap(x => [2, 40].map(y => [Math.round(l * x), y])).concat([2, h >> 2, h >> 1, h - 200].flatMap(y => [[3, y], [l - 4, y]]));
+  const ratees = bords.filter(([x, y]) => !nuit(x, y));
+  return ratees.length <= 2 ? '' : 'autre chose que l’écran de nuit : ' + ratees.map(([x, y]) => `${x},${y}=${[...b.subarray(o + (y * l + x) * 4, o + (y * l + x) * 4 + 3)].join('/')}`).join(' '); // l'encoche de l'appareil peut masquer un point ou deux
+}
+let n = 0;
+const photo = nom => writeFileSync(`${DOSSIER}/${String(++n).padStart(2, '0')}-${nom}.png`, adb(['exec-out', 'screencap', '-p'], { encoding: null }));
+function diagnostic() {
+  console.log(sh('logcat -d -v time -s Rhema:* ActivityTaskManager:* | tail -40'));
+  console.log(sh('dumpsys telephony.registry | grep mCallState; dumpsys audio | grep -m3 -i "mode"'));
+  console.log(sh('dumpsys window | grep -E "mCurrentFocus|mFocusedApp"'));
+  console.log(sh('dumpsys activity activities | grep -E "ResumedActivity|state=|\\* Task"'));
+  sh('dumpsys window windows').split(/\n(?=\s*Window #)/).filter(w => w.includes(APP)).forEach(w => console.log(w.split('\n').filter(l => /Window #|ty=|isVisible|isOnScreen|mForceHide|mPolicyVis|mHidden/.test(l)).join('\n')));
+}
+async function attendre(quoi, f, s = 15) {
+  const fin = Date.now() + s * 1000;
+  for (;;) {
+    let ok = false; try { ok = await f(); } catch (e) { if (Date.now() > fin) throw e; }
+    if (ok) { console.log('✓', quoi); return; }
+    if (Date.now() > fin) { photo('echec'); console.log('devant =', devant(), 'fenetre =', fenetre()); diagnostic(); throw new Error('Échec : ' + quoi); }
+    await pause(500);
+  }
+}
+// Un vrai toucher, là où se trouve le bouton. (« uiautomator » couperait le service d'accessibilité.)
+async function toucher(texte) {
+  const p = await js(`(() => { const b = [...document.querySelectorAll('button, a')].find(b => b.textContent.trim() === ${JSON.stringify(texte)}); if (!b) return null;
+    b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(), d = devicePixelRatio; return [(r.x + r.width / 2) * d, (r.y + r.height / 2) * d, innerHeight * d]; })()`);
+  assert(p, `« ${texte} » absent de l'écran`);
+  const h = +sh('wm size').match(/x(\d+)/)[1];
+  sh(`input tap ${Math.round(p[0])} ${Math.round(p[1] + h - p[2])}`);
+}
+async function js(expression) {
+  const pid = sh(`pidof ${APP}`).trim();
+  adb(['forward', 'tcp:9333', `localabstract:webview_devtools_remote_${pid}`]);
+  const [page] = await (await fetch('http://127.0.0.1:9333/json', { signal: AbortSignal.timeout(5000) })).json();
+  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  const coupe = ko => { ws.onerror = ws.onclose = () => ko(new Error('liaison coupée')); setTimeout(() => ko(new Error('pas de réponse')), 10000); };
+  await new Promise((ok, ko) => { ws.onopen = ok; coupe(ko); });
+  const r = await new Promise((ok, ko) => { coupe(ko); ws.onmessage = e => ok(JSON.parse(e.data)); ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, returnByValue: true, awaitPromise: true } })); });
+  ws.close();
+  if (r.result.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails));
+  return r.result.result.value;
+}
+async function demarrage() {
+  adb(['wait-for-device']);
+  for (let i = 0; i < 120; i++) { try { if (sh('getprop sys.boot_completed').trim() === '1') break; } catch (_) {} await pause(1000); }
+  await pause(4000); touche(82); sh('wm dismiss-keyguard');
+}
+
+await demarrage();
+adb(['install', '-r', '-g', process.argv[2]]);
+// Comme dans les réglages du téléphone : accessibilité et « Ne pas déranger » accordés.
+sh(`settings put secure enabled_accessibility_services ${APP}/${APP}.Garde`); sh('settings put secure accessibility_enabled 1');
+sh(`cmd notification allow_dnd ${APP}`);
+const [h, m] = sh('date +%H:%M').trim().split(':').map(Number), t = h * 60 + m + 2;
+assert(t < 1439, 'trop près de minuit');
+const heure = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+const etat = { nom: 'Test', pret: true, arme: true, voixOk: true, rdvs: [{ id: 'r1', h: heure, n: 1, j: [0, 1, 2, 3, 4, 5, 6] }], pos: [19, 117] };
+adb(['shell', `run-as ${APP} sh -c 'mkdir -p files && cat > files/etat.json'`], { input: JSON.stringify(etat) });
+sh(`am start -n ${APP}/.MainActivity`);
+await attendre('l’application s’ouvre', async () => (await js('S.nom + location.hash')).startsWith('Test'), 40);
+photo('accueil');
+await attendre('le blocage est resté armé', async () => (await js('S.arme')) === true);
+touche(3);
+await attendre('avant l’heure, le téléphone est libre', () => devant() !== APP && !fenetre());
+
+await attendre(`à ${heure}, la lecture s’impose toute seule`, () => fenetre() && !couvert(), 200);
+await pause(2500); photo('verrou');
+assert.match(sh('settings get global zen_mode'), /1/); console.log('✓ les autres notifications sont en silence');
+
+// Il ne suffit pas que Rhema revienne : pendant et après chaque tentative, rien d'autre ne doit apparaître, pas même un instant.
+async function evasion(nom, action) {
+  const p = action();
+  for (let i = 0; i < 10; i++) {
+    const vu = couvert();
+    if (vu) { photo('echec-' + nom.replace(/\W+/g, '-')); diagnostic(); console.log(await js('document.body.className + location.hash + " fond " + getComputedStyle(document.body).backgroundColor').catch(e => e.message)); throw new Error(`${nom} : ${vu}`); }
+    await pause(120);
+  }
+  await p; assert(fenetre(), nom); console.log('✓', nom, ': rien d’autre n’apparaît');
+}
+const [L, H] = sh('wm size').match(/(\d+)x(\d+)/).slice(1).map(Number), X = L >> 1;
+await evasion('Retour', () => touche(4));
+await evasion('Accueil', () => touche(3));
+await evasion('Applis récentes', () => touche(187));
+await evasion('Accueil, dix fois de suite', () => sh('for i in 1 2 3 4 5 6 7 8 9 10; do input keyevent 3; done'));
+await evasion('Geste depuis le bas', () => sh(`input swipe ${X} ${H - 5} ${X} ${H >> 2} 150`));
+await evasion('Volet des notifications (geste)', () => sh(`input swipe ${X} 3 ${X} ${H >> 1} 200`));
+await evasion('Volet des notifications (commande)', () => sh('cmd statusbar expand-notifications'));
+await evasion('Réglages rapides', () => sh('cmd statusbar expand-settings'));
+await evasion('Notification d’une autre appli', () => sh(`cmd notification post -S bigtext -t Autre autre 'Regarde ceci'`));
+await evasion('Réglages', () => sh('am start -a android.settings.SETTINGS'));
+await evasion('Fiche de l’appli', () => sh(`am start -a android.settings.APPLICATION_DETAILS_SETTINGS -d package:${APP}`));
+await evasion('Réglages d’accessibilité', () => sh('am start -a android.settings.ACCESSIBILITY_SETTINGS'));
+await evasion('Autre application', () => sh('am start -a android.intent.action.VIEW -d https://example.com'));
+await evasion('Assistant', () => touche(219));
+await evasion('Menu Marche/arrêt', () => sh('input keyevent --longpress 26'));
+touche(223); await pause(1500); touche(224); await pause(800); sh('wm dismiss-keyguard');
+await attendre('écran éteint puis rallumé : toujours bloqué', () => fenetre() && !couvert());
+
+adb(['root']); await pause(3000); adb(['wait-for-device']);
+sh(`kill -9 $(pidof ${APP})`);
+await attendre('processus tué : le blocage revient', () => sh(`pidof ${APP}`).trim() && fenetre() && !couvert(), 60);
+
+adb(['reboot']); await pause(8000); await demarrage();
+await attendre('après redémarrage : toujours bloqué', () => fenetre() && !couvert(), 90); photo('apres-redemarrage');
+await evasion('Accueil après redémarrage', () => touche(3));
+
+// Sonnerie coupée : le cas le plus difficile à reconnaître. Le réseau simulé met un moment à revenir après un redémarrage.
+try { sh('cmd media_session volume --stream 2 --set 0'); } catch (e) { console.log('volume :', e.message); }
+const appel = () => (sh('dumpsys telephony.registry').match(/mCallState=(\d)/) || [])[1];
+await attendre('(émulateur) le téléphone sonne', async () => { if (appel() === '1') return true; adb(['emu', 'gsm', 'call', '5551234']); await pause(2500); return appel() === '1'; }, 90);
+await attendre('un appel entrant n’est pas recouvert', () => !fenetre(), 15); await pause(1500); photo('appel');
+await pause(1500); assert(!fenetre());
+adb(['emu', 'gsm', 'cancel', '5551234']);
+await attendre('le blocage reprend après l’appel', () => fenetre() && !couvert(), 30); await pause(1500);
+
+await attendre('page prête', async () => await js('document.readyState === "complete" && !!S.encours && S.encours.verrou && !!document.querySelector("[data-a=urgence]")'), 30);
+await toucher('Appel d’urgence');
+await attendre('l’appel d’urgence ouvre le téléphone', () => !fenetre() && /dialer|contacts|phone/.test(devant()), 20); photo('urgence');
+touche(3); await attendre('sortir du téléphone ne libère pas le reste', () => fenetre() && !couvert(), 5);
+await pause(62000);
+await attendre('page prête', async () => await js('document.readyState === "complete" && !!S.encours && S.encours.verrou'), 30);
+// Une vraie voix enregistrée, transcrite par le moteur embarqué. D'abord avec un mot sauté (« bonté »), puis entière.
+const voixEnregistree = f => adb(['shell', `run-as ${APP} sh -c 'cat > files/micro.wav'`], { input: readFileSync(new URL(f, import.meta.url)) });
+const verrouille = async () => JSON.parse(await js('Natif.etat()')).verrou;
+assert.equal(await js('JSON.parse(Natif.etat()).moteur'), true, 'moteur embarqué indisponible');
+await pause(2000); voixEnregistree('psaume117-mot-saute.wav'); await js('S.encours.etape = "lire"; VUES.lecture()'); await pause(1500);
+await js('document.querySelector("#micro").click()');
+await attendre('la voix est transcrite dans le téléphone', async () => await js('suivi.complet(0)'), 120);
+await attendre('le mot sauté est repéré', async () => (await js('suivi.versets[1].lu.length - suivi.versets[1].lu.reduce((a, b) => a + b, 0) > 0 && motsManquants(suivi.versets[1]).join(" ")')).includes?.('bonté'), 60);
+await pause(3000); assert(await verrouille() && fenetre()); console.log('✓ un mot sauté ne débloque pas :', await js('document.querySelector("#entendu").textContent')); photo('mot-saute');
+await js('Rhema.natif("voix", { e: "final", t: "bonjour je ne lis pas la bible je parle d autre chose" })');
+assert(await verrouille()); console.log('✓ parler d’autre chose ne débloque pas'); photo('lecture');
+await js('document.querySelector("#micro").click()'); await pause(2500); voixEnregistree('psaume117.wav');
+await js('document.querySelector("#micro").click()');
+await attendre('lire le Psaume 117 débloque', async () => !await verrouille(), 120); await pause(1500); photo('debloque');
+touche(3); await pause(3000); assert(!fenetre() && devant() !== APP); assert.match(sh('settings get global zen_mode'), /0/); console.log('✓ le téléphone est libre');
+photo('libre');
+const alarme = sh(`dumpsys alarm`).includes(APP); assert(alarme); console.log('✓ le rendez-vous de demain est programmé');
+
+// La lecture du jour est faite, puis l'heure est changée : le téléphone doit se bloquer de nouveau, depuis une autre appli.
+const plus = k => { const [h, m] = sh('date +%H:%M').trim().split(':').map(Number), t = (h * 60 + m + k) % 1440; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+const regler = async h => { sh(`am start -n ${APP}/.MainActivity`); await pause(1500); await js('location.hash = "#/reglages"'); await pause(1500); await js(`(() => { const i = document.querySelector('input[type=time]'); i.value = '${h}'; i.dispatchEvent(new Event('change')); })()`); await pause(800); };
+let h2 = plus(2); await regler(h2);
+assert.match(await js('annonceProchain()'), /aujourd’hui/); console.log('✓', await js('annonceProchain()'));
+sh('am start -a android.settings.SETTINGS'); await pause(1500); assert(!fenetre());
+await attendre(`heure changée à ${h2} après une lecture déjà faite : le blocage revient`, () => fenetre() && !couvert(), 200); photo('heure-changee');
+await js('Natif.debloquer(S.encours.rdv)'); await attendre('libéré', () => !fenetre());
+// Régler l'heure sur la minute en cours bloque tout de suite, au lieu d'attendre le lendemain.
+await regler(plus(30)); assert(!fenetre());
+while (+sh('date +%S') > 40) await pause(1000);
+await regler(plus(0)); await attendre('heure réglée sur la minute en cours : blocage immédiat', () => fenetre() && !couvert(), 10);
+await js('Natif.debloquer(S.encours.rdv)'); await attendre('libéré', () => !fenetre());
+console.log('Journal du téléphone :\n' + await js('Natif.journal()'));
+
+// Mise à jour par l'application elle-même, depuis un serveur local.
+const MAJ = readFileSync(process.argv[3]), code = () => +sh(`dumpsys package ${APP}`).match(/versionCode=(\d+)/)[1], avant = code();
+let empreinte = 'faux';
+const serveur = createServer((q, r) => {
+  if (q.url === '/version.json') return r.end(JSON.stringify({ code: avant + 1, nom: 'essai-maj', moteur: 'canary-1', complete: { fichier: 'complete.apk', taille: 1, sha256: '' }, legere: { fichier: 'legere.apk', taille: MAJ.length, sha256: empreinte } }));
+  const de = +(q.headers.range || '').match(/\d+/)?.[0] || 0;
+  if (q.url !== '/legere.apk') { r.statusCode = 404; return r.end(); }
+  r.statusCode = de ? 206 : 200; r.end(MAJ.subarray(de));
+}).listen(8099);
+adb(['reverse', 'tcp:8099', 'tcp:8099']);
+adb(['shell', `run-as ${APP} sh -c 'cat > files/maj-source.txt'`], { input: 'http://127.0.0.1:8099/' });
+await attendre('le moteur d’écoute est rangé à part', () => /complet/.test(sh(`run-as ${APP} ls no_backup/moteur-canary-1`)), 60);
+sh(`appops set ${APP} REQUEST_INSTALL_PACKAGES allow`);
+sh(`am start -n ${APP}/.MainActivity`); await pause(1500); await js('location.hash = "#/reglages"'); await pause(1000);
+const bouton = () => js('document.querySelector("#maj-b").textContent');
+await js('document.querySelector("#maj-b").click()');
+await attendre('un fichier modifié en route est refusé', async () => JSON.parse(await js('Natif.maj()')).etat === 'erreur' && !JSON.parse(await js('Natif.maj()')).prete, 60);
+empreinte = createHash('sha256').update(MAJ).digest('hex');
+if (+sh('getprop ro.build.version.sdk') >= 31) {
+  touche(3); await pause(3000); sh(`cmd jobscheduler run -f ${APP} 1`);
+  await attendre('la mise à jour s’installe seule, sans ouvrir l’application', () => code() === avant + 1, 120);
+  // Retour à l'ancienne version, puis mise à jour voulue, par le bouton.
+  adb(['install', '-r', '-d', process.argv[2]]); await pause(4000); assert.equal(code(), avant);
+  sh(`appops set ${APP} REQUEST_INSTALL_PACKAGES allow`); sh(`am start -n ${APP}/.MainActivity`);
+  await attendre('la mise à jour est proposée', async () => { await js('location.hash = "#/reglages"'); return /installer/i.test(await bouton()); }, 40);
+  await pause(45000); // Android ne laisse pas deux mises à jour silencieuses se suivre à moins de 30 secondes
+  await js('document.querySelector("#maj-b").click()').catch(() => {});
+  await attendre('la mise à jour demandée s’installe', () => code() === avant + 1, 90);
+} else {
+  await js('document.querySelector("#maj-b").click()');
+  await attendre('Android demande de confirmer la mise à jour', () => /packageinstaller/.test(devant()), 90); await pause(1000); photo('maj-confirmation');
+  touche(4); await pause(1500); assert.equal(code(), avant); sh(`am start -n ${APP}/.MainActivity`); await pause(1500); console.log('✓ annulée, elle reste proposée :', await bouton());
+  adb(['install', '-r', process.argv[3]]);
+}
+serveur.close(); await pause(4000);
+assert.match(sh(`run-as ${APP} cat files/etat.json`), /"nom":"Test"/); assert(sh('dumpsys alarm').includes(APP)); console.log('✓ notes et rendez-vous gardés');
+sh(`am start -n ${APP}/.MainActivity`);
+await attendre('la nouvelle version s’ouvre', async () => JSON.parse(await js('Natif.maj()')).version === 'essai-maj', 40);
+voixEnregistree('psaume117.wav'); await js('Natif.essayer()');
+await attendre('après la mise à jour, le blocage tient toujours', () => fenetre() && !couvert(), 30);
+await attendre('page prête', async () => await js('!!S.encours && S.encours.verrou'), 20);
+await js('S.encours.etape = "lire"; VUES.lecture()'); await pause(1500); await js('document.querySelector("#micro").click()');
+await attendre('et la lecture est entendue avec le moteur déjà rangé', async () => !await verrouille(), 120);
+
+// Blocage total : Rhema propriétaire de l'appareil (mode kiosque d'Android).
+console.log(sh(`dpm set-device-owner ${APP}/.Proprietaire`).trim());
+sh(`am start -n ${APP}/.MainActivity`); await pause(1500); await js('Natif.essayer()');
+await attendre('blocage total : Android verrouille l’appareil sur Rhema', () => kiosque() === 'LOCKED' && fenetre());
+touche(3); touche(187); await pause(1000); assert.equal(devant(), APP); assert.equal(kiosque(), 'LOCKED'); console.log('✓ blocage total : Accueil et applis récentes sont sans effet'); photo('kiosque');
+await js('Natif.debloquer("essai")');
+await attendre('blocage total : libéré après la lecture', () => kiosque() === 'NONE' && !fenetre());

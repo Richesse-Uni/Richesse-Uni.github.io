@@ -1,0 +1,56 @@
+# Rhema
+
+À l'heure choisie, le téléphone se bloque. Il se débloque quand les chapitres du jour ont été lus **à voix haute**.
+
+## Installer sur Android (8.0 ou plus récent)
+
+1. Sur le téléphone, ouvrir <https://github.com/Richesse-Uni/Richesse-Uni.github.io/releases/download/rhema/rhema.apk> et installer le fichier (Android demande d'autoriser le navigateur à installer des applis ; Play Protect peut afficher un avertissement, car l'appli ne vient pas du Play Store).
+2. Suivre les étapes de l'application : prénom, heures et nombre de chapitres, point de départ, autorisations, essai de la voix.
+3. Dans **Réglages**, « Essayer maintenant avec le Psaume 117 » permet de tester le blocage sur 2 versets.
+
+Si Android refuse d'activer Rhema dans l'accessibilité (*paramètre restreint*) : fiche de l'appli › ⋮ › **Autoriser les paramètres restreints**.
+Sur Xiaomi, Tecno, Infinix, Oppo ou Huawei, activer aussi le **démarrage automatique** de Rhema dans les réglages du téléphone.
+
+## Ce que le blocage fait, et ne fait pas
+
+- La lecture s'affiche dans une fenêtre d'accessibilité, **au-dessus** de tout Android : barre d'accueil, volet des notifications, Réglages et autres applications restent dessous. Rhema ne lit pas le contenu de l'écran, seulement le nom de l'application au premier plan.
+- « Ne pas déranger » fait taire les autres notifications, puis revient à son état d'avant.
+- Passent toujours : les appels, un réveil qui sonne, les alertes d'urgence, le bouton d'appel d'urgence (112). La sortie de secours (une fois par semaine, 2 minutes d'attente) se désactive dans les réglages, mais reste possible si l'écoute est en panne.
+- Si l'interface ne s'affiche pas au bout de 20 secondes, le blocage se retire de lui-même.
+- Limites : le mode sans échec, un ordinateur branché en débogage USB, ou retirer l'autorisation **avant** l'heure du rendez-vous.
+- Pour un **blocage total** (mode kiosque d'Android), sur un téléphone sans aucun compte configuré, brancher le téléphone à un ordinateur avec le débogage USB et lancer :
+  `adb shell dpm set-device-owner io.github.richesseuni.rhema/.Proprietaire`
+  (se désactive dans Réglages › Blocage du téléphone).
+- **iPhone** : Apple interdit ce type de blocage à un site. La version web (`/rhema/`) garde la lecture à voix haute et tous les outils d'étude, sans blocage.
+
+## Comment la lecture est vérifiée
+
+La dictée est **dans l'application** et marche sans Internet : [Canary 180M Flash](https://huggingface.co/nvidia/canary-180m-flash) de NVIDIA (CC BY 4.0), avec [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) et Silero VAD (MIT). Le micro reste ouvert pendant toute la lecture, et les phrases sont transcrites l'une après l'autre : un téléphone lent prend du retard sans perdre de mot. Il faut environ 600 Mo de mémoire libre. Sinon, Rhema utilise la reconnaissance vocale d'Android, moins précise.
+
+`rhema/ecoute.js` aligne ce qui a été entendu sur le texte. Un chapitre n'est lu que lorsque **chaque mot** l'a été. Un mot sauté ou remplacé est signalé, et le redire suffit. Pardonnés, car ce sont des erreurs de la machine : les homophones, les terminaisons muettes, un nom propre rare mal transcrit, un mot redit deux fois à sa place et toujours mal reconnu. Les « l' » et « n' » ne sont pas vérifiés seuls. Rhema ne distingue pas une voix humaine d'un enregistrement.
+
+Si le téléphone ne s'est pas bloqué à l'heure : Réglages › Blocage du téléphone › **Ce que le blocage a fait**.
+
+## Mises à jour
+
+À partir de la version 3, Rhema se met à jour elle-même depuis les *releases* de ce dépôt : elle regarde deux fois par jour en Wi-Fi et à l'ouverture, télécharge, vérifie l'empreinte du fichier, puis le confie à Android. Il faut autoriser Rhema une fois à installer des applications. À partir d'Android 12, l'installation se fait ensuite seule ; avant, Android demande une confirmation à chaque fois. Jamais pendant une lecture ni dans le quart d'heure qui la précède. Les notes et la progression sont gardées.
+
+Pour publier une mise à jour, il suffit de fusionner dans `main` : `.github/workflows/rhema.yml` numérote, teste, puis publie `rhema.apk` (complète), `rhema-maj.apk` (sans le moteur d'écoute, déjà rangé sur le téléphone) et `version.json`, que lisent les téléphones. Changer de modèle d'écoute demande de changer `Moteur.ID`.
+
+## Développer
+
+| Dossier | Contenu |
+| --- | --- |
+| `rhema/` | Interface, commune au site et à l'application |
+| `rhema/bible/` | Louis Segond 1910 (domaine public ; sources : [bible-data](https://github.com/midvash/bible-data) et [eBible.org](https://ebible.org/fraLSG/)) |
+| `rhema/versions/` | Darby 1885 et Martin 1744 (domaine public), ramenées à la numérotation de la Segond, sauf une quinzaine de chapitres |
+| `rhema/etude/` | Mots hébreux et grecs ([STEPBible](https://github.com/STEPBible/STEPBible-Data), CC BY 4.0), reliés aux mots français par alignement statistique : le lien peut être faux ou absent. Références croisées ([OpenBible.info](https://www.openbible.info/labs/cross-references/), CC BY) |
+| `rhema-android/donnees/` | Scripts qui ont produit ces données |
+| `rhema-android/` | Application Android (Java, et le moteur d'écoute) |
+
+- Tests de l'écoute et des données : `node --test rhema-android/tests/*.test.js`
+- Avant de compiler, télécharger le moteur d'écoute : `rhema-android/moteur.sh` (il n'est pas dans le dépôt, trop lourd)
+- Compiler : ouvrir `rhema-android/` dans Android Studio, ou `gradle assembleRelease`
+- `.github/workflows/rhema.yml` teste, compile, vérifie le blocage sur émulateur, puis publie l'APK depuis `main`.
+- `tests/psaume117*.wav` : voix de synthèse [Piper « siwis »](https://github.com/rhasspy/piper), l'une avec un mot sauté.
+- `test.keystore` est une clé **publique** : elle ne prouve pas qui a fait l'application, il ne faut installer que les fichiers de ce dépôt. Avant une publication sur le Play Store, créer une clé privée et ne pas la mettre dans le dépôt.

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rhema, lire la Bible à voix haute</title>
+<meta name="description" content="Lis tes chapitres de la Bible à voix haute à l’heure choisie, retiens tes versets et note le rhema de Dieu.">
+<meta name="theme-color" content="#0f1c22">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<script>if (window.Natif && JSON.parse(Natif.etat()).verrou) document.body.className = 'nuit'; // pas d'éclair blanc au chargement</script>
+<main id="vue" tabindex="-1"></main>
+<nav id="nav" aria-label="Navigation principale" hidden></nav>
+<div id="outils" role="toolbar" aria-label="Actions sur les versets choisis" hidden></div>
+<div id="lecteur" role="group" aria-label="Écoute du chapitre" hidden></div>
+<button id="appel" class="principal" hidden>Revenir à l’appel</button>
+<dialog id="feuille" aria-label="Détail"></dialog>
+<div id="annonce" role="status" aria-live="polite"></div>
+<script src="ecoute.js"></script>
+<script src="app.js"></script>
+<script src="etude.js"></script>
+<script>
+// Moteur web trop ancien : les scripts n'ont pas pu être lus.
+if (!window.Rhema || !window.Rhema.pret) document.getElementById('vue').innerHTML = '<h1>Une mise à jour est nécessaire</h1><p>Rhema a besoin d’une version plus récente de ton navigateur. Sur Android, mets à jour « Android System WebView » et « Chrome » dans le Play Store, puis rouvre l’application.</p>';
+</script>
+</body>
+</html>

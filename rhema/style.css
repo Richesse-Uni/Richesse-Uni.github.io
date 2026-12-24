@@ -1,0 +1,240 @@
+/* « Ta parole est une lampe à mes pieds » : pendant la lecture, l'écran est de nuit
+   et chaque mot entendu s'allume. */
+@font-face { font-family: Literata; src: url(fonts/literata.woff2) format("woff2"); font-weight: 200 900; font-display: swap; }
+@font-face { font-family: "Instrument Sans"; src: url(fonts/instrument-sans.woff2) format("woff2"); font-weight: 400 700; font-display: swap; }
+
+:root {
+  color-scheme: light;
+  --fond: #e9efee; --carte: #fbfdfc; --encre: #14262c; --doux: #51666d; --trait: #cbd8d7;
+  --action: #0d5560; --sur-action: #ffffff; --lampe: #b86e00; --lampe-fond: #ffe3ad; --alerte: #a5301f;
+  --m1: #ffe08a; --m2: #b9e6c3; --m3: #bfdcff; --m4: #f7c6d4;
+  --haut: env(safe-area-inset-top, 0px); --bas: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]), :root[data-theme=auto] {
+    color-scheme: dark;
+    --fond: #0f1c22; --carte: #182a31; --encre: #e6eeec; --doux: #9db2b8; --trait: #2c434b;
+    --action: #8fd3d4; --sur-action: #0b2026; --lampe: #ffc15e; --lampe-fond: #47361a; --alerte: #ff9f8c;
+    --m1: #6b5518; --m2: #1f5a3a; --m3: #234b78; --m4: #6e2f45;
+  }
+}
+:root[data-theme=nuit], :root[data-theme=noir] {
+  color-scheme: dark;
+  --fond: #0f1c22; --carte: #182a31; --encre: #e6eeec; --doux: #9db2b8; --trait: #2c434b;
+  --action: #8fd3d4; --sur-action: #0b2026; --lampe: #ffc15e; --lampe-fond: #47361a; --alerte: #ff9f8c;
+  --m1: #6b5518; --m2: #1f5a3a; --m3: #234b78; --m4: #6e2f45;
+}
+:root[data-theme=noir] { --fond: #000; --carte: #12181b; --trait: #2a3337; }
+:root[data-theme=sepia] {
+  --fond: #f3e9d6; --carte: #fbf5e8; --encre: #35281a; --doux: #6f5d47; --trait: #dccdb2; --action: #7a3f1d; --lampe: #a85f00; --lampe-fond: #f6dba5;
+}
+body.nuit {
+  color-scheme: dark;
+  --fond: #0f1c22; --carte: #182a31; --encre: #e6eeec; --doux: #9db2b8; --trait: #2c434b;
+  --action: #ffc15e; --sur-action: #251802; --lampe: #ffc15e; --lampe-fond: #47361a; --alerte: #ff9f8c;
+  --m1: #6b5518; --m2: #1f5a3a; --m3: #234b78; --m4: #6e2f45;
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--fond); color: var(--encre); min-height: 100vh; min-height: 100dvh;
+  font: 400 1rem/1.5 "Instrument Sans", system-ui, sans-serif; -webkit-tap-highlight-color: transparent;
+}
+main { max-width: 40rem; margin: 0 auto; padding: calc(1.5rem + var(--haut)) 1.25rem calc(6.5rem + var(--bas)); outline: none; }
+h1 { font: 600 1.75rem/1.2 Literata, Georgia, serif; text-wrap: balance; }
+h2 { font-weight: 600; font-size: 1.0625rem; line-height: 1.3; }
+.bible { font-family: Literata, Georgia, serif; }
+.doux { color: var(--doux); }
+.petit { font-size: .875rem; }
+.pile > * + * { margin-top: 1rem; }
+.pile-l > * + * { margin-top: 2rem; }
+.rang { display: flex; align-items: center; gap: .75rem; }
+.entre { justify-content: space-between; }
+.grandir { flex: 1; min-width: 0; }
+
+button, .bouton, input, textarea, select { font: inherit; color: inherit; }
+button, .bouton {
+  min-height: 3rem; padding: .625rem 1.125rem; border-radius: .75rem; border: 1px solid var(--trait);
+  background: var(--carte); cursor: pointer; font-weight: 600; text-decoration: none; text-align: center;
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+}
+.principal { background: var(--action); border-color: var(--action); color: var(--sur-action); }
+.large { width: 100%; }
+button.petit, .bouton.petit { font-size: .875rem; }
+.nu { background: none; border-color: transparent; color: var(--action); padding-inline: .5rem; }
+button:active { transform: translateY(1px); }
+button:disabled { opacity: .45; cursor: default; transform: none; }
+:focus-visible { outline: 3px solid var(--lampe); outline-offset: 2px; }
+
+input[type=text], input[type=search], input[type=time], textarea, select {
+  width: 100%; min-height: 3rem; padding: .625rem .875rem; border-radius: .75rem;
+  border: 1px solid var(--trait); background: var(--carte);
+}
+textarea { min-height: 7rem; line-height: 1.55; resize: vertical; field-sizing: content; }
+label { display: block; }
+label > span:first-child, .etiquette { display: block; font-weight: 600; margin-bottom: .375rem; }
+label .aide { display: block; font-weight: 400; color: var(--doux); font-size: .875rem; margin-bottom: .5rem; }
+
+.carte { background: var(--carte); border-radius: 1rem; padding: 1.25rem; }
+.liste { list-style: none; padding: 0; }
+.liste > li + li { border-top: 1px solid var(--trait); }
+.liste > li { padding: .875rem 0; }
+
+#nav {
+  position: fixed; left: 0; right: 0; bottom: 0; background: var(--carte); border-top: 1px solid var(--trait);
+  padding: .25rem .25rem calc(.25rem + var(--bas)); display: flex; justify-content: center; z-index: 5;
+}
+#nav a {
+  flex: 1; max-width: 7rem; min-height: 3.25rem; display: grid; place-content: center; justify-items: center; gap: .125rem;
+  color: var(--doux); text-decoration: none; font-size: .75rem; font-weight: 600; border-radius: .75rem;
+}
+#nav a[aria-current] { color: var(--action); }
+#nav svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Accueil */
+.heure { font: 600 3.25rem/1 Literata, Georgia, serif; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.tours { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+.tour { height: .75rem; border-radius: .375rem; background: var(--trait); overflow: hidden; }
+.tour i { display: block; height: 100%; background: var(--action); }
+.trois li { display: flex; gap: .75rem; align-items: baseline; }
+.trois .vide { color: var(--doux); }
+.puce { flex: none; width: .75rem; height: .75rem; border-radius: 50%; border: 2px solid var(--lampe); }
+.puce.plein { background: var(--lampe); }
+
+/* Texte biblique */
+.texte { font: 400 var(--taille, 1.1875rem)/1.7 Literata, Georgia, serif; }
+.verset { padding: .25rem .375rem; margin: 0 -.375rem; border-radius: .5rem; cursor: pointer; }
+.verset sup { font: 600 .75rem/1 "Instrument Sans", sans-serif; color: var(--doux); margin-right: .375rem; vertical-align: .35em; }
+.verset .cle { color: var(--lampe); margin-left: .25rem; }
+.m1 { background: var(--m1); } .m2 { background: var(--m2); } .m3 { background: var(--m3); } .m4 { background: var(--m4); }
+.grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.25rem, 1fr)); gap: .5rem; }
+.grille a { min-height: 3.25rem; padding: 0; font-variant-numeric: tabular-nums; }
+.livres { columns: 2; column-gap: 1.25rem; }
+.livres a { display: block; padding: .625rem 0; color: inherit; text-decoration: none; border-bottom: 1px solid var(--trait); break-inside: avoid; overflow-wrap: anywhere; }
+
+/* Lecture à voix haute */
+.nuit .verset { color: var(--doux); transition: color .3s; }
+.nuit .verset.actuel { background: var(--carte); }
+.nuit .verset.passe, .nuit .verset .lu { color: #ffe9bd; }
+.nuit .verset .manque, .essai .manque { color: var(--alerte); text-decoration: underline dotted 2px; text-underline-offset: .3em; }
+.nuit .verset.actuel .lu { text-shadow: 0 0 1.1em rgb(255 193 94 / .55); }
+.entete-lecture { position: sticky; top: 0; background: var(--fond); padding: calc(.75rem + var(--haut)) 0 .75rem; z-index: 3; }
+.lecture main, main.lecture { padding-top: 0; padding-bottom: 15rem; }
+.jauge { height: .375rem; border-radius: .25rem; background: var(--trait); overflow: hidden; margin-top: .625rem; }
+.jauge i { display: block; height: 100%; background: var(--lampe); transition: width .3s; }
+.micro {
+  position: fixed; left: 0; right: 0; bottom: 0; background: var(--carte); border-top: 1px solid var(--trait); z-index: 4;
+  padding: .875rem 1.25rem calc(1rem + var(--bas));
+}
+.micro > div { max-width: 40rem; margin: 0 auto; }
+.micro button.principal { min-height: 3.75rem; font-size: 1.0625rem; }
+.entendu { min-height: 2.75rem; font-size: .875rem; line-height: 1.375rem; color: var(--doux); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; margin-bottom: .625rem; }
+.entendu.alerte { color: var(--alerte); }
+.ecoute { background: transparent !important; color: var(--lampe) !important; }
+.onde { display: inline-flex; gap: 3px; align-items: center; height: 1.25rem; }
+.onde i { width: 4px; height: 100%; border-radius: 2px; background: currentColor; transform: scaleY(.3); animation: onde 1s ease-in-out infinite alternate; }
+.onde.forte i { animation-duration: .35s; }
+.onde i:nth-child(2) { animation-delay: .25s; } .onde i:nth-child(3) { animation-delay: .5s; }
+@keyframes onde { to { transform: scaleY(1); } }
+
+/* Seuil */
+.seuil { min-height: calc(100vh - 4rem); min-height: calc(100dvh - 4rem); display: flex; flex-direction: column; justify-content: center; }
+main.plein { padding-bottom: calc(2rem + var(--bas)); }
+.parole { font: 400 1.25rem/1.6 Literata, Georgia, serif; color: var(--encre); }
+.parole::first-letter { text-transform: uppercase; }
+
+/* Réglages */
+.pas { display: inline-flex; align-items: center; gap: .25rem; }
+.pas button { width: 3rem; padding: 0; font-size: 1.25rem; }
+.pas output { min-width: 2.25rem; text-align: center; font-weight: 600; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.jours { display: grid; grid-template-columns: repeat(7, 1fr); gap: .25rem; }
+.jours button { padding: 0; min-height: 2.75rem; }
+.jours button[aria-pressed=true] { background: var(--action); border-color: var(--action); color: var(--sur-action); }
+label.bascule { display: flex; gap: 1rem; align-items: center; justify-content: space-between; cursor: pointer; }
+.bascule input { appearance: none; flex: none; width: 3.25rem; height: 2rem; border-radius: 1rem; background: var(--doux); position: relative; cursor: pointer; transition: background .15s; }
+.bascule input::after { content: ""; position: absolute; top: .25rem; left: .25rem; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--carte); transition: transform .15s; }
+.bascule input:checked { background: var(--action); }
+.bascule input:checked::after { transform: translateX(1.25rem); }
+.bascule input:disabled { opacity: .45; }
+.ok { color: var(--action); font-weight: 600; }
+.note { background: var(--lampe-fond); border-radius: .75rem; padding: .875rem 1rem; }
+
+dialog { border: 0; padding: 1.25rem 1.25rem calc(1.25rem + var(--bas)); width: 100%; max-width: 40rem; max-height: 86vh; max-height: 86dvh; margin: auto auto 0; border-radius: 1.25rem 1.25rem 0 0; background: var(--carte); color: var(--encre); }
+dialog::backdrop { background: rgb(5 14 18 / .55); }
+.couleurs { display: flex; gap: .5rem; }
+.couleurs button { width: 2.75rem; min-height: 2.75rem; padding: 0; border-radius: 50%; border: 2px solid var(--trait); }
+.couleurs button[aria-pressed=true] { border-color: var(--encre); }
+
+#annonce { width: max-content; position: fixed; left: 50%; bottom: calc(5.5rem + var(--bas)); transform: translateX(-50%); background: var(--encre); color: var(--fond); padding: .75rem 1.125rem; border-radius: .75rem; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 9; max-width: calc(100% - 2.5rem); }
+#annonce.vu { opacity: 1; }
+.nuit #annonce { bottom: calc(11.5rem + var(--bas)); }
+
+/* Lecteur de Bible */
+main.lecteur { padding-top: 0; }
+.tete { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: .375rem; margin: 0 -.5rem 1rem; padding: calc(.5rem + var(--haut)) 0 .5rem; background: var(--fond); }
+.tete .bouton, .tete button { min-width: 2.75rem; min-height: 2.75rem; padding: .25rem .5rem; }
+.tete .titre { font: 600 1.25rem/1.2 Literata, Georgia, serif; color: var(--encre); text-align: left; }
+.tete svg { width: 1.375rem; height: 1.375rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.tete [aria-pressed=true], .puces [aria-pressed=true], .onglets [aria-pressed=true], .themes [aria-pressed=true] { border-color: var(--action); box-shadow: inset 0 0 0 1px var(--action); color: var(--action); }
+.verset { scroll-margin: 6rem; }
+.verset.choisi .dit { text-decoration: underline dotted var(--lampe) 2px; text-underline-offset: .3em; }
+.verset.vise, .verset.parle { box-shadow: inset 3px 0 0 var(--lampe); padding-left: .75rem; }
+.continu .verset { display: inline; margin: 0; padding: .125rem 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.continu .verset.vise, .continu .verset.parle { box-shadow: none; padding-left: 0; background: var(--lampe-fond); }
+.nuit .choix .verset { color: var(--encre); }
+.mot { border-bottom: 2px dotted var(--action); }
+.origine { font-family: "Noto Serif Hebrew", "Noto Serif", "Times New Roman", serif; font-size: 1.375em; line-height: 1.3; }
+.grand .origine { font-size: 2.75rem; }
+mark { background: var(--lampe-fond); color: inherit; border-radius: .2em; padding: 0 .1em; }
+.ligne { display: block; width: 100%; color: inherit; text-decoration: none; text-align: left; font-weight: 400; background: none; border: 0; padding: 0; }
+a.bloc { display: block; color: inherit; text-decoration: none; }
+main a:not(.bouton):not(.ligne):not(.bloc) { color: var(--action); }
+main .livres a, main .carte-bible a { color: inherit !important; }
+.champ { justify-content: flex-start; color: var(--doux); font-weight: 400; }
+.puces, .themes { display: flex; flex-wrap: wrap; gap: .5rem; }
+.puces button, .puces .bouton { min-height: 2.75rem; padding: .375rem .875rem; }
+.onglets { display: flex; gap: .375rem; overflow-x: auto; }
+.onglets button { flex: 1 0 auto; min-height: 2.75rem; padding: .375rem .5rem; font-size: .875rem; }
+.themes button { flex: 1 1 5.5rem; flex-direction: column; font-size: .8125rem; gap: .375rem; padding: .625rem .25rem; }
+.apercu { font: 600 1.125rem/2.25rem Literata, serif; width: 2.25rem; border-radius: 50%; border: 1px solid var(--trait); }
+.apercu.auto { background: linear-gradient(90deg, #e9efee 50%, #0f1c22 50%); color: #7d9197; } .apercu.clair { background: #e9efee; color: #14262c; } .apercu.sepia { background: #f3e9d6; color: #35281a; }
+.apercu.nuit { background: #0f1c22; color: #e6eeec; } .apercu.noir { background: #000; color: #e6eeec; }
+.interligne { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
+.interligne button { flex-direction: column; gap: 0; padding: .5rem .75rem; font-weight: 400; }
+dl { display: grid; gap: .125rem; } dt { color: var(--doux); font-size: .875rem; } dd { margin: 0 0 .625rem; }
+details { border-top: 1px solid var(--trait); padding: .25rem 0; } summary { min-height: 3rem; display: flex; align-items: center; gap: .5rem; cursor: pointer; } summary::before { content: "›"; transition: transform .15s; } details[open] summary::before { transform: rotate(90deg); }
+
+#outils, #lecteur { position: fixed; left: 0; right: 0; bottom: 0; z-index: 7; background: var(--carte); border-top: 1px solid var(--trait); padding: .75rem 1.25rem calc(.875rem + var(--bas)); }
+#outils > div { max-width: 40rem; margin: 0 auto; display: grid; gap: .625rem; }
+#outils { box-shadow: 0 -.5rem 2rem rgb(5 14 18 / .18); }
+#outils .nu { min-height: 2.25rem; }
+.actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+.actions button { min-height: 2.75rem; padding: .25rem; font-size: .9375rem; }
+#lecteur { bottom: calc(3.8rem + var(--bas)); z-index: 6; display: flex; align-items: center; gap: .625rem; padding: .5rem 1.25rem; }
+#appel { position: fixed; top: calc(.75rem + var(--haut)); left: 50%; transform: translateX(-50%); z-index: 8; }
+.fermer { margin-top: 1.25rem; }
+.poignee { width: 2.5rem; height: .25rem; border-radius: .25rem; background: var(--trait); margin: -.375rem auto 1rem; }
+canvas.image { display: block; width: auto; max-width: 100%; height: 46vh; margin: 0 auto; border-radius: .75rem; }
+
+#maj-accueil:empty { display: none; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, monospace; margin: .5rem 0; max-height: 16rem; overflow-y: auto; }
+
+/* Réciter */
+.trous { line-height: 2; font-size: 1.375rem; }
+.trou { font-style: normal; color: transparent; border-bottom: 2px solid var(--trait); user-select: none; }
+.trous .lu { color: var(--lampe); }
+
+/* Progression */
+.semaine { display: grid; grid-template-columns: repeat(7, 1fr); }
+.semaine span { display: grid; justify-items: center; gap: .375rem; font-size: .8125rem; color: var(--doux); text-transform: uppercase; }
+.semaine i { width: 1.75rem; height: 1.75rem; border-radius: 50%; border: 2px solid var(--trait); }
+.semaine .auj { color: var(--encre); font-weight: 600; } .semaine .auj i { border-color: var(--lampe); }
+.semaine .lu i { background: var(--lampe); border-color: var(--lampe); }
+.carte-bible { display: grid; gap: .875rem; } .carte-bible a { text-decoration: none; }
+.cases { display: flex; flex-wrap: wrap; gap: 2px; margin-top: .25rem; }
+.cases i { width: .625rem; height: .625rem; border-radius: 2px; background: var(--trait); }
+.cases .n1 { background: color-mix(in srgb, var(--action) 45%, var(--trait)); } .cases .n2 { background: color-mix(in srgb, var(--action) 72%, var(--trait)); } .cases .n3 { background: var(--action); }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .onde i { transform: scaleY(.7); } }

@@ -1,0 +1,747 @@
+/* Rhema : interface commune au site (navigateur) et à l'application Android (WebView).
+   Dans l'application, window.Natif fournit le blocage, la reconnaissance vocale et le stockage. */
+'use strict';
+
+const N = window.Natif || null;
+const $ = (s, r = document) => r.querySelector(s);
+const vue = $('#vue'), nav = $('#nav'), feuille = $('#feuille'), outils = $('#outils');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const APK = 'https://github.com/Richesse-Uni/Richesse-Uni.github.io/releases/download/rhema/rhema.apk';
+const OBJECTIF = 3, CHAPITRES = 1189, VERSETS_JOUR = 3;
+
+/* ---------- État ---------- */
+const DEFAUT = {
+  nom: '', pret: false, arme: false, voixOk: false, exiger3: false, secours: true, sorties: [],
+  rdvs: [{ id: 'r1', h: '06:00', n: 3, j: [1, 2, 3, 4, 5, 6, 0] }],
+  parcours: 'bible', pos: [1, 1], encours: null,
+  lectures: [], journal: [], marques: {}, retenus: [], notes: [], tags: {}, histo: [],
+  vue: { theme: 'auto', taille: 19, continu: false, mots: false, version: 'lsg', vitesse: 1 },
+};
+let S = lireEtat();
+function lireEtat() {
+  let brut = null;
+  try { brut = JSON.parse((N ? N.charger() : localStorage.getItem('rhema')) || 'null'); } catch (e) { console.error(e); }
+  return { ...JSON.parse(JSON.stringify(DEFAUT)), ...brut };
+}
+function sauver() {
+  const t = JSON.stringify(S);
+  if (N) N.sauver(t); else localStorage.setItem('rhema', t);
+}
+function programmer() {
+  S.rdvs.sort((a, b) => a.h.localeCompare(b.h));
+  sauver();
+  if (N) N.programmer(JSON.stringify({ arme: S.arme, rdvs: S.rdvs }));
+}
+const etatNatif = () => N ? JSON.parse(N.etat()) : { verrou: false };
+
+/* ---------- Dates ---------- */
+const jour = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const dateLongue = j => new Date(j + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: j.slice(0, 4) === jour().slice(0, 4) ? undefined : 'numeric' });
+const heure = h => h.replace(':', ' h ');
+const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+
+/* ---------- Bible ---------- */
+let LIVRES = [];
+const memo = new Map();
+async function json(url) { const r = await fetch(url); if (!r.ok) throw new Error(url); return r.json(); }
+function livre(l) {
+  if (!memo.has(l)) memo.set(l, json(`bible/${l}.json`).catch(e => { memo.delete(l); throw e; }));
+  return memo.get(l);
+}
+const chapitre = async (l, c) => (await livre(l))[c - 1];
+const nomLivre = l => LIVRES[l - 1][0];
+const nbChap = l => LIVRES[l - 1][1].length;
+const titreChap = r => { const [l, c] = r.split('.').map(Number); return l === 19 ? `Psaume ${c}` : nbChap(l) === 1 ? nomLivre(l) : `${nomLivre(l)} ${c}`; };
+const titreVerset = r => { const [l, c, v] = r.split('.').map(Number); return `${l === 19 ? 'Psaume' : nomLivre(l)} ${c}.${v}`; };
+async function texteVerset(r) { const [l, c, v] = r.split('.').map(Number); return (await chapitre(l, c))[v - 1]; }
+function resume(ch) {
+  // « Genèse 1 à 3 », « Genèse 50, Exode 1 »
+  const groupes = [];
+  for (const r of ch) {
+    const [l, c] = r.split('.').map(Number), g = groupes[groupes.length - 1];
+    if (g && g.l === l && g.b === c - 1) g.b = c; else groupes.push({ l, a: c, b: c });
+  }
+  return groupes.map(g => g.a === g.b ? titreChap(`${g.l}.${g.a}`) : `${g.l === 19 ? 'Psaumes' : nomLivre(g.l)} ${g.a} à ${g.b}`).join(', ');
+}
+
+const suite = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+const chapitresDe = ls => ls.flatMap(l => suite(1, nbChap(l)).map(c => `${l}.${c}`));
+// Mélange plusieurs parties en avançant dans chacune à la même allure : elles se terminent ensemble.
+const tresser = (...ps) => ps.flatMap((p, k) => p.map((r, i) => [(i + .5) / p.length + k * 1e-9, r])).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+const PARCOURS = {
+  bible: ['Toute la Bible, dans l’ordre', 'la Bible', () => chapitresDe(suite(1, 66))],
+  mixte: ['Toute la Bible, Ancien et Nouveau Testament mêlés', 'la Bible', () => tresser(chapitresDe(suite(1, 39).filter(l => l !== 19)), chapitresDe([19]), chapitresDe(suite(40, 66)))],
+  nt: ['Nouveau Testament', 'le Nouveau Testament', () => chapitresDe(suite(40, 66))],
+  evangiles: ['Évangiles et Actes', 'les Évangiles et les Actes', () => chapitresDe(suite(40, 44))],
+  lettres: ['Lettres et Apocalypse', 'les Lettres et l’Apocalypse', () => chapitresDe(suite(45, 66))],
+  psaumes: ['Psaumes et Proverbes', 'Psaumes et Proverbes', () => chapitresDe([19, 20])],
+  prophetes: ['Prophètes', 'les Prophètes', () => chapitresDe(suite(23, 39))],
+};
+const memoParcours = {};
+const listeParcours = () => memoParcours[S.parcours] || (memoParcours[S.parcours] = PARCOURS[S.parcours][2]());
+const chapDuParcours = () => listeParcours().length;
+function apres(p) {
+  const l = listeParcours();
+  return l[(l.indexOf(p.join('.')) + 1) % l.length].split('.').map(Number);
+}
+function prochains(n) {
+  let p = S.pos; const r = [];
+  for (let i = 0; i < n; i++) { r.push(p.join('.')); p = apres(p); }
+  return r;
+}
+
+/* ---------- Rendez-vous ---------- */
+const parJour = () => S.rdvs.reduce((s, r) => s + r.n * r.j.length / 7, 0);
+const fait = (id, d) => S.lectures.some(x => x.rdv === id && (x.du || x.d) === d);
+function prochainRdv() {
+  for (let k = 0; k < 8; k++) {
+    const d = new Date(); d.setDate(d.getDate() + k);
+    const r = S.rdvs.find(r => r.j.includes(d.getDay()) && !fait(r.id, jour(d)));
+    if (r) return { ...r, d: jour(d), k };
+  }
+  return null;
+}
+
+// L'heure vient d'Android lui-même : c'est ce qui est réellement programmé, pas ce qui est affiché.
+function annonceProchain(e = etatNatif()) {
+  if (!N) return 'Heure enregistrée';
+  if (!S.arme) return 'Le blocage est éteint : le téléphone ne se bloquera pas.';
+  if (!e.prochain) return 'Aucun blocage prévu.';
+  const d = new Date(e.prochain), j = jour(d), k = new Date(); k.setDate(k.getDate() + 1);
+  return `Prochain blocage : ${j === jour() ? 'aujourd’hui' : j === jour(k) ? 'demain' : dateLongue(j)} à ${heure(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`)}${e.garde ? '' : ', mais tu pourras encore en sortir'}.`;
+}
+
+/* ---------- Marcher avec le Saint-Esprit ---------- */
+const SOUFFLE = [
+  ['43.14.26', 'Avant de lire, demande-lui de t’enseigner. Après, demande-lui ce qu’il veut te rappeler aujourd’hui.'],
+  ['48.5.25', 'Choisis un moment de ta journée et demande-lui : « Comment veux-tu que je marche ici ? »'],
+  ['43.16.13', 'Pose-lui la question que tu portes en ce moment, puis lis lentement.'],
+  ['45.8.26', 'Si tu ne sais pas comment prier, commence en silence avec lui.'],
+  ['49.4.30', 'Y a-t-il une parole ou une attitude à lui remettre ce matin ?'],
+  ['45.8.14', 'Avant ta prochaine décision, arrête-toi un instant et demande-lui son avis.'],
+  ['44.1.8', 'Demande-lui à qui rendre témoignage aujourd’hui.'],
+  ['46.3.16', 'Tu es sa demeure. Honore sa présence dans ce que tu vas regarder, dire et faire.'],
+  ['42.11.13', 'Demande simplement : le Père aime donner le Saint-Esprit.'],
+  ['38.4.6', 'Nomme ce que tu veux réussir par tes seules forces, et confie-le-lui.'],
+  ['45.5.5', 'Reçois son amour avant de lire la première ligne.'],
+  ['26.36.27', 'Demande-lui de mettre en toi l’envie d’obéir à ce que tu vas lire.'],
+  ['52.5.19', 'Quelle pensée te revient souvent dans la prière ? Ne l’éteins pas, écris-la.'],
+  ['23.11.2', 'Demande-lui la sagesse et le conseil dont tu as besoin aujourd’hui.'],
+  ['47.13.14', 'Salue-le comme une personne : il est avec toi, ici, maintenant.'],
+];
+const souffleDuJour = () => SOUFFLE[Math.floor(Date.parse(jour()) / 864e5) % SOUFFLE.length];
+
+/* ---------- Voix ---------- */
+const Reco = window.SpeechRecognition || window.webkitSpeechRecognition;
+const voix = {
+  active: false, parle: false, attente: 0, dernier: '', sur: null, panne: 0, r: null,
+  possible: () => N ? etatNatif().voix : !!Reco,
+  demarrer(sur) {
+    this.sur = sur; this.active = true; this.parle = false; this.attente = 0; this.dernier = '';
+    if (N) { N.ecouter(); return; }
+    const r = this.r = new Reco();
+    r.lang = 'fr-FR'; r.continuous = true; r.interimResults = true;
+    r.onresult = e => {
+      let partiel = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const t = e.results[i][0].transcript;
+        if (e.results[i].isFinal) this.recu('final', t); else partiel += t + ' ';
+      }
+      if (partiel) this.recu('partiel', partiel);
+    };
+    r.onerror = e => {
+      if (e.error === 'no-speech' || e.error === 'aborted') return;
+      this.active = false;
+      this.recu('erreur', e.error === 'not-allowed' ? 'Autorise le micro pour ce site, puis recommence.' : e.error === 'network' ? 'La reconnaissance vocale a besoin d’Internet.' : 'La reconnaissance vocale ne répond pas (' + e.error + ').');
+    };
+    r.onend = () => { if (this.active && this.r === r) { this.recu('coupe'); setTimeout(() => { if (this.active && this.r === r) try { r.start(); } catch (_) {} }, 150); } };
+    r.start();
+  },
+  // Pause : ce qui vient d'être dit est encore transcrit.
+  pauser() {
+    if (!this.active) return;
+    if (N) { this.active = false; N.taire(true); } else { this.recu('coupe'); this.arreter(); }
+  },
+  arreter() {
+    this.active = false; this.parle = false; this.attente = 0;
+    if (N) N.taire(false); else if (this.r) { this.r.onend = null; try { this.r.abort(); } catch (_) {} this.r = null; }
+  },
+  recu(e, t) {
+    if (!this.sur) return;
+    if (e === 'parle') this.parle = true;                                              // la voix est captée, les mots suivent
+    else if (e === 'cherche') { this.parle = false; this.attente++; }
+    else if (e === 'final' || e === 'coupe') this.attente = Math.max(0, this.attente - 1);
+    this.sur.etat && this.sur.etat();
+    if (e === 'partiel') { this.panne = 0; this.dernier = t; this.sur.entendu(t, false); }
+    else if (e === 'final') { this.panne = 0; this.dernier = ''; this.sur.entendu(t, true); }
+    else if (e === 'coupe') { if (this.dernier) { const d = this.dernier; this.dernier = ''; this.sur.entendu(d, true); } }
+    else if (e === 'souci') { this.panne++; this.sur.message(t); }                      // l'écoute se relance seule
+    else if (e === 'erreur') { this.panne += 3; this.active = false; this.sur.message(t); this.sur.arret(); }
+  },
+};
+
+/* ---------- Session de lecture ---------- */
+let suivi = null;
+function nouvelleSession(rdv, verrou) {
+  S.encours = rdv === 'essai'
+    ? { ch: ['19.117'], i: 0, rdv, verrou, etape: 'seuil', t: Date.now() }
+    : { ch: prochains((S.rdvs.find(r => r.id === rdv) || { n: 3 }).n), i: 0, rdv, verrou, etape: 'seuil', t: Date.now() };
+  sauver();
+}
+function synchroniserVerrou() {
+  const e = etatNatif();
+  if (e.verrou) {
+    const c = S.encours;
+    if (!c || (c.rdv === 'essai') !== (e.rdv === 'essai')) nouvelleSession(e.rdv, true);
+    else if (!c.verrou) { c.verrou = true; c.rdv = e.rdv; sauver(); }
+    S.encours.du = jour(new Date(e.debut)); sauver(); // après minuit, la lecture compte pour la veille
+    if (!autorise(location.hash)) location.replace('#/lecture');
+  } else if (S.encours && S.encours.verrou) {
+    if (S.encours.rdv === 'essai') S.encours = null; else S.encours.verrou = false;
+    sauver();
+  }
+}
+const autorise = h => !S.encours?.verrou || /^#\/(lecture|sortie)$/.test(h) || (S.encours.etape === 'choisir' && /^#\/bible\/\d+\/\d+$/.test(h));
+
+function terminer() {
+  const c = S.encours, essai = c.rdv === 'essai';
+  voix.arreter();
+  if (!essai && S.exiger3 && retenusDuJour().length < VERSETS_JOUR) { c.etape = 'choisir'; sauver(); return aller('#/lecture'); }
+  let id = null;
+  if (!essai) {
+    id = 'j' + Date.now();
+    S.lectures.push({ d: jour(), du: c.verrou ? c.du : jour(), t: Date.now(), ch: c.ch, rdv: c.rdv });
+    S.journal.unshift({ id, d: jour(), ch: c.ch, compris: '', rhema: '', pas: '' });
+  }
+  S.encours = null; suivi = null; sauver();
+  if (N) N.debloquer(c.rdv || '');
+  dire(c.verrou ? 'Téléphone débloqué' : 'Lecture terminée');
+  aller(essai ? '#/reglages' : '#/journal/' + id);
+}
+const retenusDuJour = () => S.retenus.filter(x => x.d === jour());
+
+/* ---------- Petits outils d'interface ---------- */
+let minuteur;
+function dire(t) { const a = $('#annonce'); a.textContent = t; a.classList.add('vu'); clearTimeout(minuteur); minuteur = setTimeout(() => a.classList.remove('vu'), 2600); }
+function aller(h) { if (location.hash === h) afficher(); else location.hash = h; }
+const ICONES = {
+  jour: '<path d="M12 3v2M4.6 6.6 6 8M19.4 6.6 18 8M3 15h2M19 15h2M7 15a5 5 0 0 1 10 0M3 19h18"/>',
+  bible: '<path d="M12 6c-2-1.6-4.6-2-8-2v14c3.4 0 6 .4 8 2 2-1.600 4.600-2 8-2V4c-3.400 0-6 .4-8 2zM12 6v14"/>',
+  journal: '<path d="M5 20h14M6 16l1-4L16 3l3 3-9 9-4 1z"/>',
+  versets: '<path d="M7 3h10v18l-5-4-5 4z"/>',
+  reglages: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+};
+function barre(actif) {
+  nav.hidden = !actif;
+  nav.innerHTML = [['jour', '#/', 'Aujourd’hui'], ['bible', '#/bible', 'Bible'], ['journal', '#/journal', 'Journal'], ['versets', '#/versets', 'Versets'], ['reglages', '#/reglages', 'Réglages']]
+    .map(([k, h, t]) => `<a href="${h}" ${k === actif ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${ICONES[k]}</svg>${t}</a>`).join('');
+}
+function poser(html, { actif = null, classe = '' } = {}) {
+  vue.className = classe; vue.innerHTML = html; barre(actif); window.scrollTo(0, 0);
+}
+const signes = r => (S.retenus.some(x => x.r === r) ? '<span class="cle" aria-label="retenu">★</span>' : '')
+  + (S.notes.some(x => x.v.includes(r)) ? '<span class="cle" aria-label="avec une note">✎</span>' : '');
+const htmlVerset = (r, i, texte, contenu) => {
+  const id = `${r}.${i + 1}`, m = S.marques[id];
+  return `<p class="verset ${m ? 'm' + m : ''}" data-r="${id}" role="button" tabindex="0"><sup>${i + 1}</sup><span class="dit">${contenu || esc(texte)}</span><span class="signes">${signes(id)}</span></p>`;
+};
+
+/* ---------- Vues ---------- */
+const VUES = {
+  async accueil() {
+    const r = prochainRdv(), an = jour().slice(0, 4);
+    const lus = S.lectures.filter(x => x.d.startsWith(an)).reduce((n, x) => n + x.ch.length, 0);
+    const retenus = retenusDuJour(), [sr, invitation] = souffleDuJour(), c = S.encours;
+    const ch = c ? c.ch : prochains(r ? r.n : 3);
+    const [verset, textes] = [await texteVerset(sr), await Promise.all(retenus.map(x => texteVerset(x.r)))];
+    const e = etatNatif(), revoir = aRevoir().length;
+    const quand = !r ? 'Aucun rendez-vous' : r.k === 0 ? 'Aujourd’hui' : r.k === 1 ? 'Demain' : new Date(r.d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long' });
+    poser(`<div class="pile-l">
+      <h1>${S.nom ? `Bonjour ${esc(S.nom)}` : 'Bonjour'}</h1>
+      ${N ? '<div id="maj-accueil"></div>' : ''}
+      <section class="carte pile">
+        <div class="rang entre" style="align-items:flex-end">
+          <div><p class="doux">${quand}</p>${r ? `<p class="heure">${heure(r.h)}</p>` : ''}</div>
+          ${N && r ? `<p class="petit ${S.arme ? 'ok' : 'doux'}">${S.arme ? 'Blocage actif' : '<a href="#/reglages">Blocage inactif</a>'}</p>` : ''}
+        </div>
+        <p>${pluriel(ch.length, 'chapitre')} : <strong>${esc(resume(ch))}</strong></p>
+        <button class="principal large" data-a="lire">${c ? 'Reprendre la lecture' : 'Lire à voix haute'}</button>
+      </section>
+      ${N ? `<p class="petit ${S.arme && e.garde && e.prochain ? 'doux' : 'note'}">${annonceProchain(e)}</p>` : ''}
+      ${N && S.arme && !e.garde ? '<a class="note bloc" href="#/reglages"><strong>Rends la sortie impossible</strong><br>Il reste une autorisation à donner pour que la lecture recouvre tout le téléphone.</a>' : ''}
+      <section class="pile">${htmlSemaine()}</section>
+      <section class="pile">
+        <h2>${OBJECTIF} fois la Bible en ${an}</h2>
+        <div class="tours" role="img" aria-label="${lus} chapitres lus sur ${OBJECTIF * CHAPITRES}">${[0, 1, 2].map(i => `<span class="tour"><i style="width:${Math.max(0, Math.min(1, lus / CHAPITRES - i)) * 100}%"></i></span>`).join('')}</div>
+        <p class="doux">${pluriel(lus, 'chapitre')} sur ${(OBJECTIF * CHAPITRES).toLocaleString('fr-FR')}. ${rythme()}</p>
+        <a href="#/progres">Voir les chapitres lus</a>
+      </section>
+      <section class="pile">
+        <h2>Tes ${VERSETS_JOUR} versets du jour</h2>
+        <ul class="liste trois">${Array.from({ length: Math.max(VERSETS_JOUR, retenus.length) }, (_, i) => retenus[i]
+          ? `<li><span class="puce plein"></span><span><strong>${titreVerset(retenus[i].r)}</strong> <span class="bible">${esc(textes[i])}</span></span></li>`
+          : `<li class="vide"><span class="puce"></span>Touche un verset en lisant pour le retenir</li>`).join('')}</ul>
+        ${revoir ? `<a class="bouton large" href="#/memoire">Réciter ${revoir > 1 ? `mes ${revoir} versets` : 'mon verset'} à revoir</a>` : ''}
+      </section>
+      <section class="pile">
+        <h2>Marcher avec le Saint-Esprit</h2>
+        <p class="parole">${esc(verset)}</p>
+        <p class="doux">${titreVerset(sr)}. ${invitation}</p>
+      </section>
+    </div>`, { actif: 'jour' });
+    if (N) annonceMaj($('#maj-accueil'));
+    $('[data-a=lire]').onclick = () => { if (!S.encours) nouvelleSession(r && r.k === 0 ? r.id : null, false); aller('#/lecture'); };
+  },
+
+  bienvenue() {
+    let e = 0;
+    const etapes = [
+      () => `<h1>Lis la Bible à voix haute, avant tout le reste</h1>
+        <p>À l’heure que tu choisis, ${N ? 'ton téléphone se bloque. Il se débloque' : 'Rhema t’attend. Ta lecture est validée'} quand tu as lu tes chapitres à voix haute : l’application écoute et suit chaque mot.</p>
+        <label><span>Ton prénom</span><input type="text" id="nom" autocomplete="given-name" value="${esc(S.nom)}"></label>`,
+      () => `<h1>À quelle heure veux-tu rencontrer Dieu ?</h1><div id="b-rdv" class="pile"></div>`,
+      () => `<h1>Par où commences-tu ?</h1><div id="b-parcours" class="pile"></div>`,
+      ...(N ? [() => `<h1>Prépare le blocage</h1><div id="b-blocage" class="pile"></div>`] : []),
+    ];
+    const montrer = () => {
+      poser(`<div class="pile-l">${`<div class="pile">${etapes[e]()}</div>`}
+        <div class="rang">${e ? '<button data-a="retour">Retour</button>' : ''}<button class="principal grandir" data-a="suite">${e === etapes.length - 1 ? 'Commencer' : 'Continuer'}</button></div></div>`);
+      if ($('#b-rdv')) blocRdv($('#b-rdv'));
+      if ($('#b-parcours')) blocParcours($('#b-parcours'));
+      if ($('#b-blocage')) blocBlocage($('#b-blocage'));
+      if (e) $('[data-a=retour]').onclick = () => { e--; montrer(); };
+      $('[data-a=suite]').onclick = () => {
+        if ($('#nom')) S.nom = $('#nom').value.trim();
+        if (++e < etapes.length) { sauver(); return montrer(); }
+        S.pret = true; programmer(); aller('#/');
+      };
+    };
+    montrer();
+  },
+
+  async lecture() {
+    const c = S.encours;
+    if (!c) return location.replace('#/');
+    document.body.classList.add('nuit');
+    if (c.etape === 'seuil') return vueSeuil(c);
+    if (c.etape === 'choisir') return vueChoisir(c);
+    return vueLire(c);
+  },
+
+  sortie() { document.body.classList.toggle('nuit', !!S.encours?.verrou); vueSortie(); },
+
+  async journal(id) {
+    if (id) {
+      const e = S.journal.find(x => x.id === id);
+      if (!e) return aller('#/journal');
+      const ret = S.retenus.filter(x => x.d >= e.d && e.ch.some(c => x.r.startsWith(c + '.')));
+      const textes = await Promise.all(ret.map(x => texteVerset(x.r)));
+      const champ = (k, t, aide) => `<label><span>${t}</span><span class="aide">${aide}</span><textarea data-k="${k}">${esc(e[k])}</textarea></label>`;
+      const manque = VERSETS_JOUR - ret.length;
+      poser(`<div class="pile-l">
+        <div><p class="doux">${dateLongue(e.d)}</p><h1>${esc(resume(e.ch))}</h1></div>
+        <section class="pile"><h2>Versets retenus</h2>
+          ${ret.length ? `<ul class="liste">${ret.map((x, i) => `<li><strong>${titreVerset(x.r)}</strong> <span class="bible">${esc(textes[i])}</span></li>`).join('')}</ul>` : ''}
+          ${manque > 0 ? `<p class="doux">Choisis encore ${pluriel(manque, 'verset')} dans ce que tu as lu.</p><div class="rang" style="flex-wrap:wrap">${e.ch.map(c => `<a class="bouton" href="#/bible/${c.replace('.', '/')}">${titreChap(c)}</a>`).join('')}</div>` : ''}
+        </section>
+        ${champ('compris', 'Ce que j’ai compris', 'Avec tes mots, en quelques phrases.')}
+        ${champ('rhema', 'Le rhema de Dieu pour moi', 'La parole qu’il t’a adressée personnellement pendant cette lecture.')}
+        ${champ('pas', 'Mon pas avec le Saint-Esprit', 'Ce que tu veux vivre ou faire avec lui aujourd’hui.')}
+        <p class="doux petit" id="garde">Tes notes s’enregistrent toutes seules, sur ce téléphone.</p>
+        <div class="rang entre"><a class="bouton" href="#/journal">Toutes mes notes</a><button class="nu" data-a="partager">Partager</button></div>
+      </div>`, { actif: 'journal' });
+      vue.querySelectorAll('textarea').forEach(t => { t.oninput = () => { e[t.dataset.k] = t.value; sauver(); }; dicter(t); });
+      $('[data-a=partager]').onclick = () => partager([resume(e.ch) + ', ' + dateLongue(e.d), ...ret.map((x, i) => `${titreVerset(x.r)} : ${textes[i]}`), e.compris && 'Ce que j’ai compris : ' + e.compris, e.rhema && 'Rhema : ' + e.rhema, e.pas && 'Mon pas avec le Saint-Esprit : ' + e.pas].filter(Boolean).join('\n\n'));
+      return;
+    }
+    return vueNotes();
+  },
+
+  reglages() {
+    poser(`<div class="pile-l"><h1>Réglages</h1>
+      <section class="pile"><h2>Mes rendez-vous</h2><div id="b-rdv" class="pile"></div></section>
+      <section class="pile"><h2>Mon parcours</h2><div id="b-parcours" class="pile"></div></section>
+      <section class="pile"><h2>Blocage du téléphone</h2><div id="b-blocage" class="pile"></div></section>
+      <section class="pile"><h2>Affichage</h2><div id="b-affichage" class="pile"></div></section>
+      ${N ? '<section class="pile"><h2>Mises à jour</h2><div id="b-maj" class="pile"></div></section>' : ''}
+      <section class="pile"><h2>Mes données</h2>
+        <label><span>Prénom</span><input type="text" id="nom" value="${esc(S.nom)}"></label>
+        <p class="doux">Notes, versets et progression restent sur ce téléphone. Fais une copie avant d’en changer.</p>
+        <div class="rang" style="flex-wrap:wrap"><button data-a="copie">Enregistrer une copie</button><button data-a="restaurer">Restaurer une copie</button><input type="file" id="fichier" accept="application/json,.json" hidden></div>
+      </section>
+      <section class="pile petit doux"><h2>Sources</h2><p>Textes : Louis Segond 1910, J. N. Darby, D. Martin (domaine public). Écoute sur Android : <a href="https://huggingface.co/nvidia/canary-180m-flash">Canary 180M Flash</a> de NVIDIA, CC BY 4.0. Mots hébreux et grecs : <a href="https://www.stepbible.org">STEPBible.org</a>, CC BY 4.0, reliés au français par calcul. Références : <a href="https://www.openbible.info">OpenBible.info</a>, CC BY.</p></section></div>`, { actif: 'reglages' });
+    blocRdv($('#b-rdv')); blocParcours($('#b-parcours')); blocBlocage($('#b-blocage')); blocAffichage($('#b-affichage')); if (N) blocMaj($('#b-maj'));
+    $('#nom').oninput = e => { S.nom = e.target.value.trim(); sauver(); };
+    $('[data-a=copie]').onclick = () => {
+      const t = JSON.stringify(S), nom = `rhema-${jour()}.json`;
+      if (N) return N.exporter(nom, t);
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'application/json' })); a.download = nom; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
+    $('[data-a=restaurer]').onclick = () => $('#fichier').click();
+    $('#fichier').onchange = async e => {
+      try {
+        const d = JSON.parse(await e.target.files[0].text());
+        if (!Array.isArray(d.rdvs) || !Array.isArray(d.journal)) throw 0;
+        // Les autorisations dépendent du téléphone : on garde celles d'ici.
+        S = { ...JSON.parse(JSON.stringify(DEFAUT)), ...d, arme: S.arme, voixOk: S.voixOk, encours: null };
+        programmer(); dire('Copie restaurée'); appliquerTheme(); VUES.reglages();
+      } catch (_) { dire('Ce fichier n’est pas une copie de Rhema'); }
+    };
+  },
+};
+
+function rythme() {
+  const f = parJour() * 365 / chapDuParcours(), x = f.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+  return `À ton rythme : ${x} fois ${PARCOURS[S.parcours][1]} par an.`;
+}
+
+/* ---------- Lecture : les étapes ---------- */
+async function vueSeuil(c) {
+  const [r, invitation] = souffleDuJour(), t = await texteVerset(r);
+  poser(`<div class="seuil pile-l">
+    <div class="pile"><h1>${c.rdv === 'essai' ? 'Essai du blocage' : c.verrou ? `C’est l’heure${S.nom ? ', ' + esc(S.nom) : ''}` : 'Avant de lire'}</h1>
+      <p>${c.verrou ? 'Ton téléphone se débloquera quand tu auras lu à voix haute' : 'À lire à voix haute'} : <strong>${esc(resume(c.ch))}</strong>.</p></div>
+    <div class="pile"><p class="parole">${esc(t)}</p><p class="doux">${titreVerset(r)}. ${invitation}</p></div>
+    <div class="pile"><button class="principal large" data-a="go">Commencer à lire</button>${pied(c)}</div></div>`, { classe: 'plein' });
+  $('[data-a=go]').onclick = () => { c.etape = 'lire'; c.auto = true; sauver(); VUES.lecture(); };
+  brancherPied();
+}
+const pied = c => c.verrou
+  ? `<div class="rang" style="justify-content:center;flex-wrap:wrap"><button class="nu" data-a="urgence">Appel d’urgence</button><a class="bouton nu" href="#/sortie">Je ne peux pas lire</a></div>`
+  : `<div class="rang" style="justify-content:center"><a class="bouton nu" href="#/">Plus tard</a></div>`;
+function brancherPied() { const b = $('[data-a=urgence]'); if (b) b.onclick = () => N.urgence(); }
+
+async function vueLire(c) {
+  const r = c.ch[c.i], [l, n] = r.split('.').map(Number), vs = await chapitre(l, n);
+  if (N) N.preparerEcoute();
+  suivi = new Ecoute.Suivi(vs, c.lus);
+  poser(`<div class="entete-lecture"><div class="rang entre"><h1 style="font-size:1.375rem">${titreChap(r)}</h1><span class="doux petit" id="ou"></span></div><div class="jauge"><i id="jauge"></i></div></div>
+    <div class="texte">${suivi.versets.map((V, i) => htmlVerset(r, i, '', V.morceaux.map((m, k) => `<span data-k="${k}">${esc(m.t)}</span>`).join(''))).join('')}</div>
+    <div style="margin-top:2rem">${pied(c)}</div>
+    <div class="micro"><div><p class="entendu" id="entendu" aria-live="polite"></p><button class="large" id="oublis" hidden></button><button class="principal large" id="micro"></button>
+      ${N || Reco ? '' : '<button class="large" id="manuel" style="margin-top:.5rem">J’ai lu ce chapitre à voix haute</button>'}</div></div>`, { classe: 'lecture' });
+  brancherPied();
+  const ps = [...vue.querySelectorAll('.verset')], micro = $('#micro'), ent = $('#entendu'), mots = suivi.mots.length, vus = [];
+  let place = -1;
+  const peindre = centrer => {
+    const ici = suivi.fini ? -1 : Math.min(suivi.ici, vs.length - 1), oublis = suivi.oublis, loin = suivi.loin;
+    let lus = 0;
+    suivi.versets.forEach((V, i) => {
+      const manque = oublis.includes(i), etat = V.lu.join('') + (i === ici) + (manque && Math.min(loin, V.debut + V.att.length));
+      V.lu.forEach(x => { lus += x; });
+      if (vus[i] === etat) return;
+      vus[i] = etat;
+      ps[i].classList.toggle('passe', suivi.complet(i)); ps[i].classList.toggle('actuel', i === ici);
+      const s = motsLus(V);
+      ps[i].querySelectorAll('[data-k]').forEach(x => { const k = +x.dataset.k; x.classList.toggle('lu', s.has(k)); x.classList.toggle('manque', manque && !!V.morceaux[k].j?.length && !s.has(k) && V.debut + V.att.findIndex(a => a.k === k) < loin); });
+    });
+    $('#jauge').style.width = (c.i + lus / mots) / c.ch.length * 100 + '%';
+    $('#ou').textContent = c.ch.length > 1 ? `Chapitre ${c.i + 1} sur ${c.ch.length}` : `Verset ${Math.min(suivi.ici + 1, vs.length)} sur ${vs.length}`;
+    const o = $('#oublis'); o.hidden = !oublis.length || oublis.includes(suivi.ici);
+    if (!o.hidden) o.textContent = oublis.length === 1 ? `Revenir au verset ${oublis[0] + 1}, il y manque un mot` : `${oublis.length} versets à compléter`;
+    if ((centrer || ici !== place) && ps[ici]) ps[ici].scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    place = ici;
+  };
+  const bouton = () => {
+    micro.classList.toggle('ecoute', voix.active);
+    micro.innerHTML = voix.active ? `<span class="onde${voix.parle ? ' forte' : ''}" aria-hidden="true"><i></i><i></i><i></i></span>${voix.parle ? 'Je t’entends, continue' : voix.attente ? 'J’écris ce que tu as dit…' : 'Je t’écoute, lis à voix haute'}` : (place > 0 || c.i || c.lus ? 'Reprendre à voix haute' : 'Lire à voix haute');
+  };
+  const message = (t, alerte) => { ent.textContent = t; ent.classList.toggle('alerte', !!alerte); };
+  const reprendre = i => { suivi.vers(i); peindre(true); const m = motsManquants(suivi.versets[i]); message(m.length > 4 ? `Lis le verset ${i + 1}.` : `Verset ${i + 1}, il manque : ${m.map(x => `« ${x} »`).join(', ')}.`); };
+  const oreille = {
+    entendu(t, final) {
+      if (suivi.fini) return;
+      const avant = suivi.ici, { erreurs, perdu } = suivi.entendre(t, final);
+      if (final) { c.lus = suivi.memoire(); sauver(); }
+      peindre();
+      if (suivi.fini) return chapitreFini();
+      const e = erreurs.filter(x => suivi.oublis.includes(x.i) || x.i === suivi.ici)[0];
+      if (final && suivi.ici !== avant && suivi.oublis.includes(suivi.ici)) reprendre(suivi.ici); // retour à un oubli
+      else if (e) message(e.dit ? `« ${e.dit} » au lieu de « ${e.attendu} », verset ${e.i + 1}` : `Tu as sauté « ${e.attendu} », verset ${e.i + 1}`, true);
+      else message(perdu ? `J’ai entendu : ${t.slice(-110)}. Je ne retrouve pas ce passage.` : t.slice(-140), perdu);
+    },
+    etat: bouton,
+    message(t) { message(t, true); },
+    arret() { bouton(); },
+  };
+  const ecouter = () => { voix.demarrer(oreille); message(`Lis à partir du verset ${Math.min(suivi.ici, vs.length - 1) + 1}. Chaque mot s’allume quand je l’ai entendu.`); bouton(); };
+  const chapitreFini = () => {
+    c.i++; delete c.lus;
+    if (c.rdv !== 'essai' && r === S.pos.join('.')) S.pos = apres(S.pos);
+    if (c.i < c.ch.length) { c.auto = voix.active || !N && !Reco; voix.arreter(); sauver(); dire(`${titreChap(r)} terminé`); vueLire(c); } else terminer();
+  };
+  if (!voix.possible()) { message(N ? 'Aucun service de reconnaissance vocale sur ce téléphone. Installe ou active l’application Google, ou passe par « Je ne peux pas lire ».' : 'Ce navigateur ne sait pas écouter ta voix. Chrome et Safari le font.', true); micro.disabled = true; }
+  else message('');
+  micro.onclick = () => { if (voix.active) { voix.pauser(); message('En pause.'); bouton(); } else ecouter(); };
+  $('#oublis').onclick = () => reprendre(suivi.oublis[0]);
+  ps.forEach((p, i) => p.addEventListener('click', e => { if (suivi.oublis.includes(i) && i !== suivi.ici) { e.stopPropagation(); reprendre(i); } }));
+  if ($('#manuel')) $('#manuel').onclick = chapitreFini;
+  peindre(!!c.lus); bouton();
+  if (c.auto && !micro.disabled) { c.auto = false; ecouter(); }
+}
+// Morceaux de texte entendus. Un « l’ » ou un « d’ » s'allume avec le mot qu'il précède.
+function motsLus(V) {
+  const s = new Set(V.morceaux.keys());
+  V.att.forEach((a, k) => { if (!V.lu[k]) s.delete(a.k); });
+  V.morceaux.forEach((m, k) => { if (!m.j) s.delete(k); else if (!m.j.length) { const n = V.morceaux.findIndex((x, y) => y > k && x.j?.length); if (n > 0 && !s.has(n)) s.delete(k); } });
+  return s;
+}
+const motsManquants = V => { const s = motsLus(V); return V.morceaux.filter((m, k) => m.j?.length && !s.has(k)).map(m => m.t); };
+
+function vueChoisir(c) {
+  const n = VERSETS_JOUR - retenusDuJour().length;
+  poser(`<div class="seuil pile-l"><div class="pile"><h1>Tu as tout lu</h1>
+    <p>${n > 0 ? `Retiens encore ${pluriel(n, 'verset')} pour terminer${c.verrou ? ' et débloquer ton téléphone' : ''}. Ouvre un chapitre et touche le verset qui t’a parlé.` : 'Tes versets du jour sont choisis.'}</p></div>
+    <div class="pile">${n > 0 ? c.ch.map(r => `<a class="bouton large" href="#/bible/${r.replace('.', '/')}">${titreChap(r)}</a>`).join('') : '<button class="principal large" data-a="fin">Terminer</button>'}</div>
+    ${n > 0 ? pied(c) : ''}</div>`, { classe: 'plein' });
+  if (n <= 0) $('[data-a=fin]').onclick = terminer;
+  brancherPied();
+}
+
+/* Sortie de secours : lente, écrite, et comptée. Toujours possible si l'écoute est en panne. */
+const PHRASE = 'Je remets ma lecture à plus tard', ATTENTE = 120;
+function vueSortie() {
+  const c = S.encours;
+  if (!c?.verrou) return aller('#/');
+  const semaine = S.sorties.filter(t => Date.now() - t < 7 * 864e5).length;
+  const panne = voix.panne >= 3 || !voix.possible() || !etatNatif().micro, essai = c.rdv === 'essai';
+  const permis = essai || panne || (S.secours && semaine === 0);
+  let reste = essai ? 5 : ATTENTE;
+  poser(`<div class="seuil pile-l"><div class="pile"><h1>Je ne peux pas lire</h1>
+    ${permis ? `<p>${panne && !essai ? 'L’écoute ne fonctionne pas en ce moment, tu peux donc sortir.' : 'Tu peux sortir une fois par semaine. Tes chapitres t’attendront.'} Touche les mots dans l’ordre pour écrire « ${PHRASE} », puis patiente jusqu’à la fin du décompte.</p>
+      <p class="parole" id="phrase" aria-live="polite"></p><div class="puces" id="mots">${[...PHRASE.split(' ')].sort((a, b) => a.length % 3 - b.length % 3 || a.localeCompare(b)).map(m => `<button>${m}</button>`).join('')}</div>`
+      : `<p>${S.secours ? 'Tu as déjà utilisé ta sortie cette semaine.' : 'Tu as choisi de ne pas avoir de sortie de secours.'} Reprends doucement, un verset après l’autre.</p>`}</div>
+    <div class="pile">${permis ? `<button class="large" data-a="sortir" disabled></button>` : ''}<a class="bouton principal large" href="#/lecture">Revenir à la lecture</a>
+    <div class="rang" style="justify-content:center"><button class="nu" data-a="urgence">Appel d’urgence</button></div></div></div>`, { classe: 'plein' });
+  brancherPied();
+  if (!permis) return;
+  const b = $('[data-a=sortir]'), p = $('#phrase'), mots = PHRASE.split(' ');
+  let k = 0;
+  const maj = () => { b.textContent = reste > 0 ? `Débloquer dans ${Math.floor(reste / 60)}:${String(reste % 60).padStart(2, '0')}` : 'Débloquer sans avoir lu'; b.disabled = reste > 0 || k < mots.length; };
+  const h = setInterval(() => { if (!b.isConnected) return clearInterval(h); if (!document.hidden && reste > 0) reste--; maj(); }, 1000);
+  $('#mots').onclick = x => { if (x.target.textContent !== mots[k]) return; x.target.disabled = true; p.textContent = mots.slice(0, ++k).join(' '); maj(); };
+  maj();
+  b.onclick = () => {
+    clearInterval(h);
+    if (!essai) S.sorties.push(Date.now());
+    c.verrou = false; if (essai) S.encours = null; else c.etape = 'seuil';
+    sauver(); N.debloquer(c.rdv || ''); aller('#/');
+  };
+}
+
+/* ---------- Blocs de réglages ---------- */
+function blocRdv(el) {
+  const J = [[1, 'L', 'lundi'], [2, 'M', 'mardi'], [3, 'M', 'mercredi'], [4, 'J', 'jeudi'], [5, 'V', 'vendredi'], [6, 'S', 'samedi'], [0, 'D', 'dimanche']];
+  const but = Math.ceil(OBJECTIF * chapDuParcours() / 365);
+  const dessiner = () => {
+    el.innerHTML = S.rdvs.map((r, i) => `<div class="carte pile" data-i="${i}">
+        <div class="rang entre"><label class="grandir"><span>Heure</span><input type="time" value="${r.h}" required></label>
+          <div><span class="etiquette">Chapitres</span><span class="pas"><button data-p="-1" aria-label="Un chapitre de moins" ${r.n < 2 ? 'disabled' : ''}>−</button><output>${r.n}</output><button data-p="1" aria-label="Un chapitre de plus" ${r.n > 29 ? 'disabled' : ''}>+</button></span></div></div>
+        <div class="jours">${J.map(([d, t, nom]) => `<button data-j="${d}" aria-label="${nom}" aria-pressed="${r.j.includes(d)}">${t}</button>`).join('')}</div>
+        ${S.rdvs.length > 1 ? '<button class="nu petit" data-a="oter">Supprimer ce rendez-vous</button>' : ''}</div>`).join('')
+      + `<button class="large" data-a="ajout">Ajouter un rendez-vous</button>
+      <p class="doux">${rythme()}</p>
+      ${parJour() < but - .01 ? `<div class="note pile"><p>Pour ${OBJECTIF} fois dans l’année, il faut ${pluriel(but, 'chapitre')} par jour.</p><button class="large" data-a="but">Passer à ${but} par jour, en ${but > 3 ? '3 rendez-vous' : '1 rendez-vous'}</button></div>` : ''}`;
+    el.querySelectorAll('[data-i]').forEach(k => {
+      const r = S.rdvs[k.dataset.i];
+      $('input', k).onchange = e => {
+        // Nouvelle heure, nouveau rendez-vous : une lecture déjà faite aujourd'hui ne l'annule pas.
+        if (e.target.value && e.target.value !== r.h) { r.h = e.target.value; r.id = 'r' + Date.now(); }
+        maj(); if (S.pret) dire(annonceProchain());
+      };
+      k.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { r.n += +b.dataset.p; maj(); });
+      k.querySelectorAll('[data-j]').forEach(b => b.onclick = () => { const d = +b.dataset.j; if (!r.j.includes(d)) r.j.push(d); else if (r.j.length > 1) r.j = r.j.filter(x => x !== d); maj(); });
+      const o = $('[data-a=oter]', k); if (o) o.onclick = () => { S.rdvs = S.rdvs.filter(x => x !== r); maj(); };
+    });
+    $('[data-a=ajout]', el).onclick = () => { S.rdvs.push({ id: 'r' + Date.now(), h: '20:00', n: 3, j: [1, 2, 3, 4, 5, 6, 0] }); maj(); };
+    const b = $('[data-a=but]', el);
+    if (b) b.onclick = () => {
+      const h1 = S.rdvs[0].h, tous = [1, 2, 3, 4, 5, 6, 0];
+      if (but <= 3) S.rdvs = [{ ...S.rdvs[0], n: but, j: tous }];
+      else { const t = Math.floor(but / 3); S.rdvs = [{ id: S.rdvs[0].id, h: h1 < '12:00' ? h1 : '06:00', n: but - 2 * t, j: tous }, { id: 'midi', h: '12:30', n: t, j: tous }, { id: 'soir', h: '20:00', n: t, j: tous }]; }
+      maj();
+    };
+  };
+  const maj = () => { programmer(); dessiner(); };
+  dessiner();
+}
+
+function blocParcours(el) {
+  const dessiner = () => {
+    const ls = [...new Set(listeParcours().map(r => +r.split('.')[0]))].sort((a, b) => a - b);
+    el.innerHTML = `<label><span>Ce que je lis</span><select id="p">${Object.entries(PARCOURS).map(([k, [t]]) => `<option value="${k}" ${k === S.parcours ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      <div class="rang"><label class="grandir"><span>Prochain livre</span><select id="l">${ls.map(l => `<option value="${l}" ${l === S.pos[0] ? 'selected' : ''}>${nomLivre(l)}</option>`).join('')}</select></label>
+      <label style="width:7rem"><span>Chapitre</span><select id="c">${suite(1, nbChap(S.pos[0])).map(c => `<option ${c === S.pos[1] ? 'selected' : ''}>${c}</option>`).join('')}</select></label></div>`;
+    const maj = () => { if (S.encours && !S.encours.verrou) S.encours = null; sauver(); dessiner(); };
+    $('#p', el).onchange = e => { S.parcours = e.target.value; const ls = listeParcours(); if (!ls.includes(S.pos.join('.'))) S.pos = ls[0].split('.').map(Number); maj(); };
+    $('#l', el).onchange = e => { S.pos = [+e.target.value, 1]; maj(); };
+    $('#c', el).onchange = e => { S.pos[1] = +e.target.value; maj(); };
+  };
+  dessiner();
+}
+
+let blocage = null;
+function blocBlocage(el) {
+  if (!N) { el.innerHTML = `<p>Un site ne peut pas bloquer un téléphone. Sur Android, installe l’application Rhema : elle garde l’écran bloqué jusqu’à la fin de ta lecture.</p><a class="bouton" href="${APK}">Télécharger pour Android</a>`; return; }
+  const dessiner = () => {
+    const e = etatNatif(), pret = e.micro && e.garde && S.voixOk;
+    const ligne = (ok, t, d, k, b = 'Autoriser') => `<li class="rang"><div class="grandir"><strong>${t}</strong><br><span class="doux petit">${d}</span></div>${ok ? `<span class="ok">✓ Prêt</span>${k === 'voix' ? '<button data-d="voix">Refaire</button>' : ''}` : `<button data-d="${k}">${b}</button>`}</li>`;
+    el.innerHTML = `<ul class="liste">
+      ${ligne(e.garde, 'Rendre la sortie impossible', 'Dans la page Accessibilité, ouvre « Applis installées », choisis Rhema et active-le. La lecture recouvre alors tout le téléphone.', 'garde', 'Activer')}
+      ${ligne(e.micro, 'Micro', e.moteur ? 'Pour entendre chaque mot de ta lecture. Tout reste dans ton téléphone, sans Internet, et aucun son n’est gardé.' : 'Pour entendre ta lecture. Ce téléphone a trop peu de mémoire pour l’écoute de Rhema, c’est donc celle d’Android qui transcrit, avec moins de précision.', 'micro')}
+      ${e.micro ? ligne(S.voixOk, 'Essai de ta voix', S.voixOk ? 'Tu peux le refaire quand tu veux.' : 'Lis un verset, je te montre chaque mot entendu.', 'voix', 'Essayer') : ''}
+      ${ligne(e.appels, 'Laisser passer les appels', 'Pour reconnaître un appel, même en silencieux. Android dit « gérer les appels » : Rhema n’appelle personne.', 'appels')}
+      ${ligne(e.silence, 'Faire taire les autres notifications', 'Pendant la lecture, seuls les appels et tes réveils passent.', 'silence')}
+      ${ligne(e.notif, 'Notification de Rhema', 'Pour te prévenir quand c’est l’heure.', 'notif')}
+      ${ligne(e.batterie, 'Fonctionner en arrière-plan', 'Pour que l’heure soit respectée même écran éteint.', 'batterie')}
+      ${ligne(e.superpo, 'Afficher par-dessus les autres applis', 'Prend le relais si Android coupe la première autorisation.', 'superpo')}</ul>
+      <div id="test-voix"></div>
+      ${e.garde ? '' : `<div class="note pile"><p>Si Android refuse (« paramètre restreint ») : ouvre la fiche de l’appli, touche ⋮ en haut à droite, puis « Autoriser les paramètres restreints ».</p><button data-d="fiche">Ouvrir la fiche de l’appli</button></div>`}
+      <label class="bascule"><span><strong>Bloquer mon téléphone à l’heure choisie</strong>${pret ? '' : '<span class="aide">Termine d’abord les étapes ci-dessus.</span>'}</span><input type="checkbox" role="switch" id="arme" ${S.arme ? 'checked' : ''} ${pret || S.arme ? '' : 'disabled'}></label>
+      <p class="${S.arme && e.garde && e.prochain ? 'ok' : 'doux'}">${annonceProchain(e)}</p>
+      <label class="bascule"><span><strong>Exiger 3 versets retenus</strong><span class="aide">Le téléphone reste bloqué tant que tu ne les as pas choisis.</span></span><input type="checkbox" role="switch" id="exiger" ${S.exiger3 ? 'checked' : ''}></label>
+      <label class="bascule"><span><strong>Garder une sortie de secours</strong><span class="aide">Une fois par semaine, après 2 minutes d’attente. Si l’écoute tombe en panne, elle reste toujours possible.</span></span><input type="checkbox" role="switch" id="secours" ${S.secours ? 'checked' : ''}></label>
+      ${pret ? '<button class="large" data-d="essayer">Essayer maintenant avec le Psaume 117 (2 versets)</button>' : ''}
+      <details><summary>Ce que le blocage a fait</summary><p class="doux petit">Si le téléphone ne s’est pas bloqué à l’heure, la raison est ici.</p><pre class="petit" id="trace"></pre><button data-a="trace">Partager</button></details>
+      ${e.proprio ? '<div class="note pile"><p>Blocage total actif : Rhema est propriétaire de l’appareil.</p><button data-d="rendre">Désactiver le blocage total</button></div>' : ''}`;
+    $('#arme', el).onchange = x => { S.arme = x.target.checked; programmer(); dessiner(); };
+    $('#trace', el).textContent = N.journal() || 'Rien pour l’instant.'; $('[data-a=trace]', el).onclick = () => N.partager(`Rhema\n${JSON.stringify(etatNatif())}\n${N.journal()}`);
+    $('#exiger', el).onchange = x => { S.exiger3 = x.target.checked; sauver(); };
+    $('#secours', el).onchange = x => { S.secours = x.target.checked; sauver(); };
+    el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
+      const k = b.dataset.d;
+      if (k === 'voix') return essaiVoix($('#test-voix', el), dessiner);
+      if (k === 'essayer') return N.essayer();
+      N.demander(k);
+    });
+  };
+  blocage = () => { if (el.isConnected && !voix.active) dessiner(); };
+  dessiner();
+}
+
+const ESSAIS = ['19.119.105', '43.3.16', '23.40.31', '19.23.4'];
+let essaiNo = 0;
+async function essaiVoix(el, fini) {
+  const ref = ESSAIS[essaiNo++ % ESSAIS.length], t = await texteVerset(ref), s = new Ecoute.Suivi([t]), V = s.versets[0];
+  voix.arreter();
+  el.innerHTML = `<div class="carte pile essai"><p>Lis ce verset à voix haute, à ton rythme :</p><p class="parole trous" id="te-v"></p><p id="te" aria-live="polite"></p>
+    <button class="principal large" id="te-b"></button><div class="rang"><button class="grandir" id="te-r">Recommencer</button><button class="nu grandir" id="te-f">Fermer</button></div></div>`;
+  el.scrollIntoView({ block: 'nearest' });
+  let dit = '', fait = false;
+  const peindre = () => { const l = motsLus(V); $('#te-v', el).innerHTML = V.morceaux.map((m, k) => `<span class="${l.has(k) ? 'lu' : dit && m.j?.length ? 'manque' : ''}">${esc(m.t)}</span>`).join(''); };
+  const dire2 = x => { const p = $('#te', el); if (p) p.textContent = x; };
+  const bouton = () => { const b = $('#te-b', el); if (!b) return; b.hidden = fait; b.classList.toggle('ecoute', voix.active); b.textContent = !voix.active ? (dit ? 'Reprendre' : 'Commencer') : voix.parle ? 'Je t’entends, continue' : voix.attente ? 'J’écris ce que tu as dit…' : 'Je t’écoute'; };
+  const oreille = {
+    entendu(x, f) {
+      if (fait) return;
+      s.entendre(x, f); if (f) dit += (dit ? ' ' : '') + x;
+      peindre();
+      const m = motsManquants(V), n = V.morceaux.filter(o => o.j?.length).length;
+      if (s.fini) { fait = true; voix.arreter(); S.voixOk = true; sauver(); dire2(`Tes ${n} mots sont entendus. J’ai écrit : « ${dit || x} »`); $('#te-r', el).textContent = 'Refaire avec un autre verset'; $('#te-f', el).textContent = 'Terminer'; dire('Je t’entends bien'); }
+      else dire2(`J’ai écrit : « ${f ? dit : x} »${f ? ` Il manque ${m.length === 1 ? 'un mot' : m.length + ' mots'} sur ${n} : relis ${m.length > 3 ? 'le verset' : m.map(y => `« ${y} »`).join(', ')}.` : ''}`);
+    },
+    etat: bouton, message: dire2, arret: bouton,
+  };
+  const partir = () => { voix.demarrer(oreille); bouton(); };
+  $('#te-b', el).onclick = () => { if (voix.active) { voix.pauser(); bouton(); } else partir(); };
+  $('#te-r', el).onclick = () => essaiVoix(el, fini);
+  $('#te-f', el).onclick = () => { voix.arreter(); el.innerHTML = ''; fini(); };
+  peindre();
+  if (!voix.possible()) { dire2('Aucun service de reconnaissance vocale sur ce téléphone. Installe ou active l’application Google.'); $('#te-b', el).disabled = true; return bouton(); }
+  partir();
+}
+
+/* Écrire une note en parlant : la dictée ajoute les phrases, ponctuation comprise. */
+function dicter(champ) {
+  if (!voix.possible()) return;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'petit';
+  const peindre = () => { const ici = voix.active && voix.sur === oreille; b.classList.toggle('ecoute', ici); b.textContent = ici ? (voix.attente && !voix.parle ? 'J’écris…' : 'Je t’écoute. Toucher pour arrêter') : 'Dicter'; };
+  const oreille = {
+    entendu(t, f) { if (!f || !champ.isConnected) return; champ.value += (champ.value && !/\s$/.test(champ.value) ? ' ' : '') + t; champ.dispatchEvent(new Event('input')); },
+    etat: peindre, message: dire, arret: peindre,
+  };
+  b.onclick = e => { e.preventDefault(); if (voix.active && voix.sur === oreille) { voix.pauser(); peindre(); } else { const avant = voix.sur; voix.arreter(); avant?.arret(); voix.demarrer(oreille); peindre(); } };
+  champ.closest('label').after(b); peindre();
+}
+
+/* Mises à jour : l'application se remplace elle-même, les notes et la progression restent. */
+let majour = null;
+const enMo = t => `${Math.max(1, Math.round(t / 1e6))} Mo`;
+function actionMaj(u) {
+  if (u.etat === 'cherche') return ['Je cherche…'];
+  if (u.etat === 'telecharge') return [`Téléchargement, ${u.pourcent} %`];
+  if (u.etat === 'installe') return ['Installation. Rhema se ferme, rouvre-la dans un instant.'];
+  if (!u.nouvelle) return ['Chercher une mise à jour', 'majChercher'];
+  if (!u.permise) return ['Autoriser Rhema à se mettre à jour', 'sources'];
+  return u.prete ? ['Installer', 'majInstaller'] : [`Télécharger et installer (${enMo(u.taille)})`, 'majChercher'];
+}
+function brancherMaj(b, faire) { if (b && faire) b.onclick = () => { if (faire === 'sources') { dire('Active « Autoriser cette source », puis reviens'); N.demander('sources'); } else N[faire](); }; }
+function blocMaj(el) {
+  const dessiner = () => {
+    const u = JSON.parse(N.maj()), [texte, faire] = actionMaj(u);
+    el.innerHTML = `<p>${u.nouvelle ? `<strong>La version ${esc(u.nouvelle)} est disponible.</strong> Tu as la ${esc(u.version)}.` : `Version ${esc(u.version)}${u.vue ? ', à jour' : ''}.`}</p>
+      ${u.message ? `<p class="${u.etat === 'erreur' ? 'note' : 'doux'}" aria-live="polite">${esc(u.message)}</p>` : ''}
+      <button class="large ${u.nouvelle && faire ? 'principal' : ''}" id="maj-b" ${faire ? '' : 'disabled'}>${texte}</button>
+      ${u.nouvelle && !u.permise ? '<p class="doux petit">Une seule fois : Android ouvre une page, active « Autoriser cette source ». Tes notes et ta progression sont gardées à chaque mise à jour.</p>' : ''}
+      <label class="bascule"><span><strong>Mettre à jour toute seule</strong><span class="aide">En Wi-Fi, jamais pendant ta lecture. Android peut te demander de confirmer.</span></span><input type="checkbox" role="switch" id="maj-auto" ${u.auto ? 'checked' : ''}></label>`;
+    brancherMaj($('#maj-b', el), faire);
+    $('#maj-auto', el).onchange = x => N.majAuto(x.target.checked);
+  };
+  majour = () => { if (el.isConnected) dessiner(); };
+  dessiner();
+}
+// Sur l'accueil : seulement quand il y a quelque chose à toucher.
+function annonceMaj(el) {
+  const dessiner = () => {
+    const u = JSON.parse(N.maj()), [texte, faire] = actionMaj(u);
+    el.innerHTML = u.nouvelle ? `<div class="note pile"><p>Rhema ${esc(u.nouvelle)} est disponible. Tes notes restent.</p><button class="large" ${faire ? '' : 'disabled'}>${texte}</button></div>` : '';
+    brancherMaj($('button', el), faire);
+  };
+  majour = () => { if (el.isConnected) dessiner(); };
+  dessiner();
+}
+
+let appelEnCours = false;
+function montrerAppel() { const b = $('#appel'); b.hidden = !(appelEnCours && S.encours?.verrou); b.onclick = () => N.appel(); }
+
+function partager(t) {
+  if (N) N.partager(t);
+  else if (navigator.share) navigator.share({ text: t }).catch(() => {});
+  else navigator.clipboard.writeText(t).then(() => dire('Copié'));
+}
+
+/* ---------- Navigation ---------- */
+function afficher() {
+  voix.arreter(); if (feuille.open) feuille.close();
+  deselectionner(); parole.arreter();
+  document.body.classList.toggle('nuit', !!S.encours?.verrou); montrerAppel();
+  let h = location.hash || '#/';
+  if (!S.pret && !S.encours?.verrou && h !== '#/bienvenue') return location.replace('#/bienvenue');
+  if (!autorise(h)) return location.replace('#/lecture');
+  const [, v, ...a] = h.split('/').map(decodeURIComponent);
+  Promise.resolve((VUES[v] && v !== 'accueil' ? VUES[v](...a) : VUES.accueil())).catch(e => { console.error(e); poser(`<div class="pile"><h1>Cette page n’a pas pu s’ouvrir</h1><p>Vérifie ta connexion, puis réessaie.</p><a class="bouton principal" href="#/">Aujourd’hui</a></div>`, { actif: 'jour' }); });
+}
+addEventListener('hashchange', afficher);
+
+// Appelé par Android : { verrou | etat | voix | pause | retour }
+window.Rhema = {
+  natif(type, d) {
+    if (type === 'voix') voix.recu(d.e, d.t);
+    else if (type === 'verrou') { S.encours && voix.arreter(); synchroniserVerrou(); afficher(); }
+    else if (type === 'etat') { synchroniserVerrou(); blocage && blocage(); majour && majour(); }
+    else if (type === 'maj') { majour && majour(); }
+    else if (type === 'parole') parole.recu(d.e, d.t);
+    else if (type === 'appel') { appelEnCours = d.en; montrerAppel(); }
+    else if (type === 'pause') { if (voix.active) { voix.active = false; voix.parle = false; voix.sur?.message('En pause.'); voix.sur?.arret(); } }
+  },
+  // true si le retour a été traité ici
+  retour() {
+    if (feuille.open) { feuille.close(); return true; }
+    if (choisis.size) { deselectionner(); return true; }
+    const h = location.hash;
+    if (S.encours?.verrou) { if (h !== '#/lecture') location.replace('#/lecture'); return true; }
+    if (!h || h === '#/' || h === '#/bienvenue') return false;
+    history.back(); setTimeout(() => { if (location.hash === h) aller('#/'); }, 200);
+    return true;
+  },
+};
