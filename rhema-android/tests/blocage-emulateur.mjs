@@ -174,6 +174,7 @@ sh('am start -a android.settings.SETTINGS'); await pause(1500); assert(!fenetre(
 await attendre(`heure changée à ${h2} après une lecture déjà faite : le blocage revient`, () => fenetre() && !couvert(), 200); photo('heure-changee');
 await js('Natif.debloquer(S.encours.rdv)'); await attendre('libéré', () => !fenetre());
 // Régler l'heure sur la minute en cours bloque tout de suite, au lieu d'attendre le lendemain.
+await regler(plus(30)); assert(!fenetre());
 while (+sh('date +%S') > 40) await pause(1000);
 await regler(plus(0)); await attendre('heure réglée sur la minute en cours : blocage immédiat', () => fenetre() && !couvert(), 10);
 await js('Natif.debloquer(S.encours.rdv)'); await attendre('libéré', () => !fenetre());
