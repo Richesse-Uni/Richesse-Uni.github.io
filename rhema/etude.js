@@ -24,6 +24,7 @@ function ouvrirFeuille(html) {
   if (!feuille.open) feuille.showModal();
   feuille.scrollTop = 0;
 }
+feuille.addEventListener('close', () => { if (voix.active && location.hash !== '#/lecture') voix.pauser(); });
 feuille.addEventListener('click', e => { if (e.target === feuille) feuille.close(); });
 
 /* ---------- Données d'étude ---------- */
@@ -118,6 +119,7 @@ function ecrireNote(n) {
   ouvrirFeuille(`<div class="pile"><h2>${titreSel(n.v)}</h2><p class="bible" id="n-t"></p><label><span>Ma note</span><textarea id="n" rows="6">${esc(n.t)}</textarea></label>
     <p class="doux petit">Elle s’enregistre toute seule.</p>${neuve ? '' : '<button class="large" data-a="oter">Supprimer la note</button>'}</div>`);
   texteSel(n.v).then(t => { $('#n-t', feuille).textContent = t; });
+  dicter($('#n'));
   $('#n').oninput = e => {
     n.t = e.target.value;
     S.notes = S.notes.filter(x => x !== n); if (n.t.trim()) S.notes.unshift(n);
@@ -408,7 +410,7 @@ Object.assign(VUES, {
         <div class="rang"><button class="grandir" data-a="aide">Un indice</button><button class="grandir" data-a="voir">Voir le verset</button></div>
         <div class="rang"><button class="nu grandir" data-a="non">À revoir demain</button><button class="nu grandir" data-a="oui">Je l’ai su</button></div><a class="bouton nu large" href="#/versets">Plus tard</a></div></div>`, { classe: 'plein' });
       const peindre = () => {
-        const lus = new Set(); V.att.forEach((a, k) => V.lu[k] && lus.add(a.k)); let m = 0;
+        const lus = motsLus(V); let m = 0;
         $('#trous').innerHTML = V.morceaux.map((o, k) => { if (!o.j) return esc(o.t); const pair = m++ % 2; return lus.has(k) || s.fini || aide === 3 ? `<span class="${lus.has(k) || s.fini ? 'lu' : ''}">${esc(o.t)}</span>` : aide === 2 || aide === 1 && pair ? `<span class="doux">${aide === 2 ? esc(o.t[0]) + '<i class="trou">' + esc(o.t.slice(1)) + '</i>' : esc(o.t)}</span>` : `<i class="trou" aria-label="mot caché">${esc(o.t)}</i>`; }).join('');
       };
       const finir = su => { voix.arreter(); noter(x, su); faits++; dire(su ? `Bien. À revoir ${x.b ? 'dans ' + pluriel(DELAIS[x.b], 'jour') : 'demain'}` : 'Tu le reverras demain'); suivant(); };

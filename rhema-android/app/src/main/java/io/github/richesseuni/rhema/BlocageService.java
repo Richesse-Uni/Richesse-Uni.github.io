@@ -60,7 +60,9 @@ public class BlocageService extends Service {
         try {
             c.startForegroundService(new Intent(c, BlocageService.class));
         } catch (IllegalStateException e) {
-            Log.e(Etat.TAG, "Service refusé par Android", e); // le verrou reste enregistré, l'appli le reprendra
+            // Le verrou est enregistré : on ouvre la lecture, qui relancera le service une fois à l'écran.
+            Etat.noter(c, "Service refusé par Android (" + e.getClass().getSimpleName() + "), ouverture directe");
+            ouvrirLecture(c);
         }
     }
 
@@ -131,7 +133,7 @@ public class BlocageService extends Service {
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setCategory(Notification.CATEGORY_ALARM)
-                .setContentIntent(PendingIntent.getActivity(this, 0, lecture(), PendingIntent.FLAG_IMMUTABLE))
+                .setContentIntent(PendingIntent.getActivity(this, 0, lecture(this), PendingIntent.FLAG_IMMUTABLE))
                 .build();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
             startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE | (micro ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE : 0));
@@ -228,14 +230,18 @@ public class BlocageService extends Service {
         }
     }
 
-    private Intent lecture() {
-        return new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+    static boolean arrete() { return courant == null; }
+
+    private static Intent lecture(Context c) {
+        return new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_NO_ANIMATION);
     }
 
-    private void ouvrirLecture() {
-        Context c = Garde.active != null ? Garde.active : this;
+    private void ouvrirLecture() { ouvrirLecture(this); }
+
+    private static void ouvrirLecture(Context defaut) {
+        Context c = Garde.active != null ? Garde.active : defaut;
         try {
-            c.startActivity(lecture());
+            c.startActivity(lecture(c));
         } catch (RuntimeException e) {
             Log.w(Etat.TAG, "Ouverture refusée", e);
         }

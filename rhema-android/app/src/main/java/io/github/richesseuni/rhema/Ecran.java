@@ -44,7 +44,8 @@ final class Ecran {
 
     final Context c;
     final WebView web;
-    final Voix voix;
+    private final Voix voix;
+    private final Dictee dictee;
     final Parole parole;
     private final MutableContextWrapper contexte;
     private FrameLayout fenetre;
@@ -64,6 +65,7 @@ final class Ecran {
     private Ecran(Context app) {
         c = app;
         voix = new Voix(app, (e, t) -> envoyerTexte("voix", e, t));
+        dictee = new Dictee(app, (e, t) -> envoyerTexte("voix", e, t));
         parole = new Parole(app, (e, t) -> H.post(() -> envoyerTexte("parole", e, t)));
         if ((app.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true); // tests
         contexte = new MutableContextWrapper(app);
@@ -87,6 +89,20 @@ final class Ecran {
     }
 
     void prete() { charge = 0; }
+
+    // --- Écoute : la dictée intégrée, ou celle d'Android si le téléphone manque de mémoire ---
+
+    void ecouter() {
+        if (Dictee.possible(c)) dictee.demarrer();
+        else voix.demarrer();
+    }
+
+    void taire(boolean finir) {
+        dictee.arreter(finir);
+        voix.arreter();
+    }
+
+    void preparerEcoute() { if (Dictee.possible(c) && MainActivity.micro(c)) dictee.preparer(); }
 
     /** L'interface ne s'est pas affichée : il ne faut pas laisser quelqu'un devant un écran vide. */
     boolean enPanne() { return charge != 0 && SystemClock.elapsedRealtime() - charge > 20_000; }

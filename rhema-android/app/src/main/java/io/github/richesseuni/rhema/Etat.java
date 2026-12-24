@@ -17,7 +17,10 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.Calendar;
+import java.util.Date;
+import java.util.Locale;
 
 /** Ce qui doit survivre à un redémarrage : données de l'interface, rendez-vous et verrou. */
 final class Etat {
@@ -57,6 +60,20 @@ final class Etat {
         }
     }
 
+    // --- Journal du blocage : ce que le téléphone a vraiment fait, à lire dans les réglages ---
+
+    static synchronized void noter(Context c, String quoi) {
+        Log.i(TAG, quoi);
+        SharedPreferences p = c.getSharedPreferences("journal", Context.MODE_PRIVATE);
+        String[] l = p.getString("l", "").split("\n");
+        String ligne = new SimpleDateFormat("dd/MM HH:mm:ss", Locale.FRANCE).format(new Date()) + "  " + quoi;
+        StringBuilder s = new StringBuilder(ligne);
+        for (int i = 0; i < Math.min(l.length, 39); i++) s.append('\n').append(l[i]);
+        p.edit().putString("l", s.toString().trim()).apply();
+    }
+
+    static String journal(Context c) { return c.getSharedPreferences("journal", Context.MODE_PRIVATE).getString("l", ""); }
+
     // --- Verrou ---
 
     static boolean verrou(Context c) { return prefs(c).getBoolean("actif", false); }
@@ -66,7 +83,10 @@ final class Etat {
     static long debut(Context c) { return prefs(c).getLong("debut", 0); }
 
     static void verrouiller(Context c, String rdv) {
-        if (!verrou(c)) prefs(c).edit().putBoolean("actif", true).putString("rdv", rdv).putLong("debut", System.currentTimeMillis()).commit();
+        if (!verrou(c)) {
+            prefs(c).edit().putBoolean("actif", true).putString("rdv", rdv).putLong("debut", System.currentTimeMillis()).commit();
+            noter(c, "Blocage commencé");
+        }
         BlocageService.demarrer(c);
     }
 
@@ -79,6 +99,7 @@ final class Etat {
             String jour = jour(quand), faits = prefs(c).getString("faits", "");
             e.putString("faits", (faits.startsWith(jour) ? faits : jour + ";") + rdv + ";");
         }
+        if (verrou(c)) noter(c, "Blocage terminé");
         e.commit();
         planifier(c, maintenant);
         BlocageService.reveiller();
@@ -99,8 +120,10 @@ final class Etat {
 
     static void programmer(Context c, String json, long maintenant) {
         if (!json.equals(prefs(c).getString("programme", ""))) {
-            // Un horaire modifié ne vaut que pour la suite : il ne bloque pas rétroactivement.
-            prefs(c).edit().putString("programme", json).putLong("vu", maintenant).commit();
+            // Un horaire modifié ne vaut que pour la suite, minute en cours comprise : régler 12:08 à 12:08 bloque tout de suite.
+            prefs(c).edit().putString("programme", json).putLong("vu", maintenant - maintenant % 60_000 - 1).commit();
+            long t = prochain(c, maintenant);
+            noter(c, t == Long.MAX_VALUE ? "Réglage enregistré : aucun blocage prévu" : "Réglage enregistré : prochain blocage le " + new SimpleDateFormat("dd/MM 'à' HH:mm", Locale.FRANCE).format(new Date(t)));
         }
         verifier(c, maintenant);
     }

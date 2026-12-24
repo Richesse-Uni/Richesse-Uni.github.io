@@ -49,20 +49,25 @@ final class Pont {
 
     @JavascriptInterface public void programmer(String json) { h.post(() -> Etat.programmer(c, json, System.currentTimeMillis())); }
 
+    @JavascriptInterface public String journal() { return Etat.journal(c); }
+
     @JavascriptInterface public void pret() { ecran.prete(); h.post(() -> ecran.envoyer("etat", null)); }
 
     @JavascriptInterface
     public String etat() throws JSONException {
+        long prochain = Etat.prochain(c, System.currentTimeMillis());
         return new JSONObject()
                 .put("verrou", Etat.verrou(c))
                 .put("rdv", Etat.rdv(c))
                 .put("debut", Etat.debut(c))
-                .put("garde", Garde.active != null)
+                .put("garde", Garde.permise(c))
+                .put("prochain", prochain == Long.MAX_VALUE ? 0 : prochain)
                 .put("superpo", Settings.canDrawOverlays(c))
                 .put("silence", c.getSystemService(NotificationManager.class).isNotificationPolicyAccessGranted())
                 .put("micro", MainActivity.micro(c))
                 .put("appels", c.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED)
-                .put("voix", SpeechRecognizer.isRecognitionAvailable(c))
+                .put("voix", Dictee.possible(c) || SpeechRecognizer.isRecognitionAvailable(c))
+                .put("moteur", Dictee.possible(c))
                 .put("notif", c.getSystemService(NotificationManager.class).areNotificationsEnabled())
                 .put("batterie", c.getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(c.getPackageName()))
                 .put("proprio", c.getSystemService(DevicePolicyManager.class).isDeviceOwnerApp(c.getPackageName()))
@@ -87,7 +92,7 @@ final class Pont {
             if (MainActivity.micro(c)) {
                 ecran.parole.arreter();
                 ecran.web.setKeepScreenOn(true);
-                ecran.voix.demarrer();
+                ecran.ecouter();
             } else if (MainActivity.courante != null) {
                 BlocageService.suspendre(30_000);
                 MainActivity.courante.demanderMicro();
@@ -96,12 +101,14 @@ final class Pont {
     }
 
     @JavascriptInterface
-    public void taire() {
+    public void taire(boolean finir) {
         h.post(() -> {
             ecran.web.setKeepScreenOn(false);
-            ecran.voix.arreter();
+            ecran.taire(finir);
         });
     }
+
+    @JavascriptInterface public void preparerEcoute() { h.post(ecran::preparerEcoute); }
 
     @JavascriptInterface
     public void lire(String versets, double vitesse) {

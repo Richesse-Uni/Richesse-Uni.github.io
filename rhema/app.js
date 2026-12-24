@@ -102,6 +102,15 @@ function prochainRdv() {
   return null;
 }
 
+// L'heure vient d'Android lui-même : c'est ce qui est réellement programmé, pas ce qui est affiché.
+function annonceProchain(e = etatNatif()) {
+  if (!N) return 'Heure enregistrée';
+  if (!S.arme) return 'Le blocage est éteint : le téléphone ne se bloquera pas.';
+  if (!e.prochain) return 'Aucun blocage prévu.';
+  const d = new Date(e.prochain), j = jour(d), k = new Date(); k.setDate(k.getDate() + 1);
+  return `Prochain blocage : ${j === jour() ? 'aujourd’hui' : j === jour(k) ? 'demain' : dateLongue(j)} à ${heure(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`)}${e.garde ? '' : ', mais tu pourras encore en sortir'}.`;
+}
+
 /* ---------- Marcher avec le Saint-Esprit ---------- */
 const SOUFFLE = [
   ['43.14.26', 'Avant de lire, demande-lui de t’enseigner. Après, demande-lui ce qu’il veut te rappeler aujourd’hui.'],
@@ -125,10 +134,10 @@ const souffleDuJour = () => SOUFFLE[Math.floor(Date.parse(jour()) / 864e5) % SOU
 /* ---------- Voix ---------- */
 const Reco = window.SpeechRecognition || window.webkitSpeechRecognition;
 const voix = {
-  active: false, dernier: '', sur: null, panne: 0, r: null,
+  active: false, parle: false, attente: 0, dernier: '', sur: null, panne: 0, r: null,
   possible: () => N ? etatNatif().voix : !!Reco,
   demarrer(sur) {
-    this.sur = sur; this.active = true; this.dernier = '';
+    this.sur = sur; this.active = true; this.parle = false; this.attente = 0; this.dernier = '';
     if (N) { N.ecouter(); return; }
     const r = this.r = new Reco();
     r.lang = 'fr-FR'; r.continuous = true; r.interimResults = true;
@@ -148,13 +157,21 @@ const voix = {
     r.onend = () => { if (this.active && this.r === r) { this.recu('coupe'); setTimeout(() => { if (this.active && this.r === r) try { r.start(); } catch (_) {} }, 150); } };
     r.start();
   },
+  // Pause : ce qui vient d'être dit est encore transcrit.
+  pauser() {
+    if (!this.active) return;
+    if (N) { this.active = false; N.taire(true); } else { this.recu('coupe'); this.arreter(); }
+  },
   arreter() {
-    if (!this.active && !this.r) return;
-    this.active = false;
-    if (N) N.taire(); else if (this.r) { this.r.onend = null; try { this.r.abort(); } catch (_) {} this.r = null; }
+    this.active = false; this.parle = false; this.attente = 0;
+    if (N) N.taire(false); else if (this.r) { this.r.onend = null; try { this.r.abort(); } catch (_) {} this.r = null; }
   },
   recu(e, t) {
     if (!this.sur) return;
+    if (e === 'parle') this.parle = true;                                              // la voix est captée, les mots suivent
+    else if (e === 'cherche') { this.parle = false; this.attente++; }
+    else if (e === 'final' || e === 'coupe') this.attente = Math.max(0, this.attente - 1);
+    this.sur.etat && this.sur.etat();
     if (e === 'partiel') { this.panne = 0; this.dernier = t; this.sur.entendu(t, false); }
     else if (e === 'final') { this.panne = 0; this.dernier = ''; this.sur.entendu(t, true); }
     else if (e === 'coupe') { if (this.dernier) { const d = this.dernier; this.dernier = ''; this.sur.entendu(d, true); } }
@@ -167,8 +184,8 @@ const voix = {
 let suivi = null;
 function nouvelleSession(rdv, verrou) {
   S.encours = rdv === 'essai'
-    ? { ch: ['19.117'], i: 0, v: 0, rdv, verrou, etape: 'seuil', t: Date.now() }
-    : { ch: prochains((S.rdvs.find(r => r.id === rdv) || { n: 3 }).n), i: 0, v: 0, rdv, verrou, etape: 'seuil', t: Date.now() };
+    ? { ch: ['19.117'], i: 0, rdv, verrou, etape: 'seuil', t: Date.now() }
+    : { ch: prochains((S.rdvs.find(r => r.id === rdv) || { n: 3 }).n), i: 0, rdv, verrou, etape: 'seuil', t: Date.now() };
   sauver();
 }
 function synchroniserVerrou() {
@@ -249,6 +266,7 @@ const VUES = {
         <p>${pluriel(ch.length, 'chapitre')} : <strong>${esc(resume(ch))}</strong></p>
         <button class="principal large" data-a="lire">${c ? 'Reprendre la lecture' : 'Lire à voix haute'}</button>
       </section>
+      ${N ? `<p class="petit ${S.arme && e.garde && e.prochain ? 'doux' : 'note'}">${annonceProchain(e)}</p>` : ''}
       ${N && S.arme && !e.garde ? '<a class="note bloc" href="#/reglages"><strong>Rends la sortie impossible</strong><br>Il reste une autorisation à donner pour que la lecture recouvre tout le téléphone.</a>' : ''}
       <section class="pile">${htmlSemaine()}</section>
       <section class="pile">
@@ -330,7 +348,7 @@ const VUES = {
         <p class="doux petit" id="garde">Tes notes s’enregistrent toutes seules, sur ce téléphone.</p>
         <div class="rang entre"><a class="bouton" href="#/journal">Toutes mes notes</a><button class="nu" data-a="partager">Partager</button></div>
       </div>`, { actif: 'journal' });
-      vue.querySelectorAll('textarea').forEach(t => t.oninput = () => { e[t.dataset.k] = t.value; sauver(); });
+      vue.querySelectorAll('textarea').forEach(t => { t.oninput = () => { e[t.dataset.k] = t.value; sauver(); }; dicter(t); });
       $('[data-a=partager]').onclick = () => partager([resume(e.ch) + ', ' + dateLongue(e.d), ...ret.map((x, i) => `${titreVerset(x.r)} : ${textes[i]}`), e.compris && 'Ce que j’ai compris : ' + e.compris, e.rhema && 'Rhema : ' + e.rhema, e.pas && 'Mon pas avec le Saint-Esprit : ' + e.pas].filter(Boolean).join('\n\n'));
       return;
     }
@@ -348,7 +366,7 @@ const VUES = {
         <p class="doux">Notes, versets et progression restent sur ce téléphone. Fais une copie avant d’en changer.</p>
         <div class="rang" style="flex-wrap:wrap"><button data-a="copie">Enregistrer une copie</button><button data-a="restaurer">Restaurer une copie</button><input type="file" id="fichier" accept="application/json,.json" hidden></div>
       </section>
-      <section class="pile petit doux"><h2>Sources</h2><p>Textes : Louis Segond 1910, J. N. Darby, D. Martin (domaine public). Mots hébreux et grecs : <a href="https://www.stepbible.org">STEPBible.org</a>, CC BY 4.0, reliés au français par calcul. Références : <a href="https://www.openbible.info">OpenBible.info</a>, CC BY.</p></section></div>`, { actif: 'reglages' });
+      <section class="pile petit doux"><h2>Sources</h2><p>Textes : Louis Segond 1910, J. N. Darby, D. Martin (domaine public). Écoute sur Android : <a href="https://huggingface.co/nvidia/canary-180m-flash">Canary 180M Flash</a> de NVIDIA, CC BY 4.0. Mots hébreux et grecs : <a href="https://www.stepbible.org">STEPBible.org</a>, CC BY 4.0, reliés au français par calcul. Références : <a href="https://www.openbible.info">OpenBible.info</a>, CC BY.</p></section></div>`, { actif: 'reglages' });
     blocRdv($('#b-rdv')); blocParcours($('#b-parcours')); blocBlocage($('#b-blocage')); blocAffichage($('#b-affichage'));
     $('#nom').oninput = e => { S.nom = e.target.value.trim(); sauver(); };
     $('[data-a=copie]').onclick = () => {
@@ -392,52 +410,80 @@ function brancherPied() { const b = $('[data-a=urgence]'); if (b) b.onclick = ()
 
 async function vueLire(c) {
   const r = c.ch[c.i], [l, n] = r.split('.').map(Number), vs = await chapitre(l, n);
-  suivi = new Ecoute.Suivi(vs, c.v);
+  if (N) N.preparerEcoute();
+  suivi = new Ecoute.Suivi(vs, c.lus);
   poser(`<div class="entete-lecture"><div class="rang entre"><h1 style="font-size:1.375rem">${titreChap(r)}</h1><span class="doux petit" id="ou"></span></div><div class="jauge"><i id="jauge"></i></div></div>
     <div class="texte">${suivi.versets.map((V, i) => htmlVerset(r, i, '', V.morceaux.map((m, k) => `<span data-k="${k}">${esc(m.t)}</span>`).join(''))).join('')}</div>
     <div style="margin-top:2rem">${pied(c)}</div>
-    <div class="micro"><div><p class="entendu" id="entendu"></p><button class="principal large" id="micro"></button>
+    <div class="micro"><div><p class="entendu" id="entendu" aria-live="polite"></p><button class="large" id="oublis" hidden></button><button class="principal large" id="micro"></button>
       ${N || Reco ? '' : '<button class="large" id="manuel" style="margin-top:.5rem">J’ai lu ce chapitre à voix haute</button>'}</div></div>`, { classe: 'lecture' });
   brancherPied();
-  const ps = [...vue.querySelectorAll('.verset')], micro = $('#micro'), ent = $('#entendu');
-  const peindre = (de, centrer) => {
-    for (let i = Math.max(0, de); i < ps.length && i < suivi.v + 6; i++) {
-      ps[i].classList.toggle('passe', i < suivi.v); ps[i].classList.toggle('actuel', i === suivi.v);
-      if (i >= suivi.v) { const V = suivi.versets[i], lus = new Set(); V.att.forEach((a, k) => V.lu[k] && lus.add(a.k)); ps[i].querySelectorAll('[data-k]').forEach(s => s.classList.toggle('lu', lus.has(+s.dataset.k))); }
-    }
-    $('#jauge').style.width = (c.i + suivi.v / vs.length) / c.ch.length * 100 + '%';
-    $('#ou').textContent = c.ch.length > 1 ? `Chapitre ${c.i + 1} sur ${c.ch.length}` : `Verset ${Math.min(suivi.v + 1, vs.length)} sur ${vs.length}`;
-    if (centrer && ps[suivi.v]) ps[suivi.v].scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  const ps = [...vue.querySelectorAll('.verset')], micro = $('#micro'), ent = $('#entendu'), mots = suivi.mots.length, vus = [];
+  let place = -1;
+  const peindre = centrer => {
+    const ici = suivi.fini ? -1 : Math.min(suivi.ici, vs.length - 1), oublis = suivi.oublis, loin = suivi.loin;
+    let lus = 0;
+    suivi.versets.forEach((V, i) => {
+      const manque = oublis.includes(i), etat = V.lu.join('') + (i === ici) + (manque && Math.min(loin, V.debut + V.att.length));
+      V.lu.forEach(x => { lus += x; });
+      if (vus[i] === etat) return;
+      vus[i] = etat;
+      ps[i].classList.toggle('passe', suivi.complet(i)); ps[i].classList.toggle('actuel', i === ici);
+      const s = motsLus(V);
+      ps[i].querySelectorAll('[data-k]').forEach(x => { const k = +x.dataset.k; x.classList.toggle('lu', s.has(k)); x.classList.toggle('manque', manque && !!V.morceaux[k].j?.length && !s.has(k) && V.debut + V.att.findIndex(a => a.k === k) < loin); });
+    });
+    $('#jauge').style.width = (c.i + lus / mots) / c.ch.length * 100 + '%';
+    $('#ou').textContent = c.ch.length > 1 ? `Chapitre ${c.i + 1} sur ${c.ch.length}` : `Verset ${Math.min(suivi.ici + 1, vs.length)} sur ${vs.length}`;
+    const o = $('#oublis'); o.hidden = !oublis.length || oublis.includes(suivi.ici);
+    if (!o.hidden) o.textContent = oublis.length === 1 ? `Revenir au verset ${oublis[0] + 1}, il y manque un mot` : `${oublis.length} versets à compléter`;
+    if ((centrer || ici !== place) && ps[ici]) ps[ici].scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    place = ici;
   };
   const bouton = () => {
     micro.classList.toggle('ecoute', voix.active);
-    micro.innerHTML = voix.active ? '<span class="onde" aria-hidden="true"><i></i><i></i><i></i></span>Je t’écoute, lis à voix haute' : (c.v || c.i ? 'Reprendre à voix haute' : 'Lire à voix haute');
+    micro.innerHTML = voix.active ? `<span class="onde${voix.parle ? ' forte' : ''}" aria-hidden="true"><i></i><i></i><i></i></span>${voix.parle ? 'Je t’entends, continue' : voix.attente ? 'J’écris ce que tu as dit…' : 'Je t’écoute, lis à voix haute'}` : (place > 0 || c.i || c.lus ? 'Reprendre à voix haute' : 'Lire à voix haute');
   };
   const message = (t, alerte) => { ent.textContent = t; ent.classList.toggle('alerte', !!alerte); };
+  const reprendre = i => { suivi.vers(i); peindre(true); const m = motsManquants(suivi.versets[i]); message(m.length > 4 ? `Lis le verset ${i + 1}.` : `Verset ${i + 1}, il manque : ${m.map(x => `« ${x} »`).join(', ')}.`); };
   const oreille = {
     entendu(t, final) {
-      const de = suivi.v, { avance, effort } = suivi.entendre(t, final);
-      if (avance) { c.v = suivi.v; sauver(); }
-      peindre(de, avance > 0);
-      message(final && effort > 1.6 ? `Je n’ai pas bien entendu le verset ${suivi.v + 1}. Relis-le lentement.` : t.slice(-110));
-      if (suivi.fini) chapitreFini();
+      if (suivi.fini) return;
+      const avant = suivi.ici, { erreurs, perdu } = suivi.entendre(t, final);
+      if (final) { c.lus = suivi.memoire(); sauver(); }
+      peindre();
+      if (suivi.fini) return chapitreFini();
+      const e = erreurs.filter(x => suivi.oublis.includes(x.i) || x.i === suivi.ici)[0];
+      if (final && suivi.ici !== avant && suivi.oublis.includes(suivi.ici)) reprendre(suivi.ici); // retour à un oubli
+      else if (e) message(e.dit ? `« ${e.dit} » au lieu de « ${e.attendu} », verset ${e.i + 1}` : `Tu as sauté « ${e.attendu} », verset ${e.i + 1}`, true);
+      else message(perdu ? `J’ai entendu : ${t.slice(-110)}. Je ne retrouve pas ce passage.` : t.slice(-140), perdu);
     },
+    etat: bouton,
     message(t) { message(t, true); },
     arret() { bouton(); },
   };
-  const ecouter = () => { voix.demarrer(oreille); message('Lis le verset ' + (suivi.v + 1) + '. Les mots s’allument quand je les entends.'); bouton(); };
+  const ecouter = () => { voix.demarrer(oreille); message(`Lis à partir du verset ${Math.min(suivi.ici, vs.length - 1) + 1}. Chaque mot s’allume quand je l’ai entendu.`); bouton(); };
   const chapitreFini = () => {
-    c.i++; c.v = 0;
+    c.i++; delete c.lus;
     if (c.rdv !== 'essai' && r === S.pos.join('.')) S.pos = apres(S.pos);
     if (c.i < c.ch.length) { c.auto = voix.active || !N && !Reco; voix.arreter(); sauver(); dire(`${titreChap(r)} terminé`); vueLire(c); } else terminer();
   };
   if (!voix.possible()) { message(N ? 'Aucun service de reconnaissance vocale sur ce téléphone. Installe ou active l’application Google, ou passe par « Je ne peux pas lire ».' : 'Ce navigateur ne sait pas écouter ta voix. Chrome et Safari le font.', true); micro.disabled = true; }
   else message('');
-  micro.onclick = () => { if (voix.active) { voix.arreter(); message('En pause.'); bouton(); } else ecouter(); };
+  micro.onclick = () => { if (voix.active) { voix.pauser(); message('En pause.'); bouton(); } else ecouter(); };
+  $('#oublis').onclick = () => reprendre(suivi.oublis[0]);
+  ps.forEach((p, i) => p.addEventListener('click', e => { if (suivi.oublis.includes(i) && i !== suivi.ici) { e.stopPropagation(); reprendre(i); } }));
   if ($('#manuel')) $('#manuel').onclick = chapitreFini;
-  bouton(); peindre(0, c.v > 0);
+  peindre(!!c.lus); bouton();
   if (c.auto && !micro.disabled) { c.auto = false; ecouter(); }
 }
+// Morceaux de texte entendus. Un « l’ » ou un « d’ » s'allume avec le mot qu'il précède.
+function motsLus(V) {
+  const s = new Set(V.morceaux.keys());
+  V.att.forEach((a, k) => { if (!V.lu[k]) s.delete(a.k); });
+  V.morceaux.forEach((m, k) => { if (!m.j) s.delete(k); else if (!m.j.length) { const n = V.morceaux.findIndex((x, y) => y > k && x.j?.length); if (n > 0 && !s.has(n)) s.delete(k); } });
+  return s;
+}
+const motsManquants = V => { const s = motsLus(V); return V.morceaux.filter((m, k) => m.j?.length && !s.has(k)).map(m => m.t); };
 
 function vueChoisir(c) {
   const n = VERSETS_JOUR - retenusDuJour().length;
@@ -495,7 +541,11 @@ function blocRdv(el) {
       ${parJour() < but - .01 ? `<div class="note pile"><p>Pour ${OBJECTIF} fois dans l’année, il faut ${pluriel(but, 'chapitre')} par jour.</p><button class="large" data-a="but">Passer à ${but} par jour, en ${but > 3 ? '3 rendez-vous' : '1 rendez-vous'}</button></div>` : ''}`;
     el.querySelectorAll('[data-i]').forEach(k => {
       const r = S.rdvs[k.dataset.i];
-      $('input', k).onchange = e => { if (e.target.value) r.h = e.target.value; maj(); };
+      $('input', k).onchange = e => {
+        // Nouvelle heure, nouveau rendez-vous : une lecture déjà faite aujourd'hui ne l'annule pas.
+        if (e.target.value && e.target.value !== r.h) { r.h = e.target.value; r.id = 'r' + Date.now(); }
+        maj(); if (S.pret) dire(annonceProchain());
+      };
       k.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { r.n += +b.dataset.p; maj(); });
       k.querySelectorAll('[data-j]').forEach(b => b.onclick = () => { const d = +b.dataset.j; if (!r.j.includes(d)) r.j.push(d); else if (r.j.length > 1) r.j = r.j.filter(x => x !== d); maj(); });
       const o = $('[data-a=oter]', k); if (o) o.onclick = () => { S.rdvs = S.rdvs.filter(x => x !== r); maj(); };
@@ -532,12 +582,11 @@ function blocBlocage(el) {
   if (!N) { el.innerHTML = `<p>Un site ne peut pas bloquer un téléphone. Sur Android, installe l’application Rhema : elle garde l’écran bloqué jusqu’à la fin de ta lecture.</p><a class="bouton" href="${APK}">Télécharger pour Android</a>`; return; }
   const dessiner = () => {
     const e = etatNatif(), pret = e.micro && e.garde && S.voixOk;
-    if (S.arme && !(e.micro && (e.garde || e.superpo))) { S.arme = false; programmer(); }
-    const ligne = (ok, t, d, k, b = 'Autoriser') => `<li class="rang"><div class="grandir"><strong>${t}</strong><br><span class="doux petit">${d}</span></div>${ok ? '<span class="ok">✓ Prêt</span>' : `<button data-d="${k}">${b}</button>`}</li>`;
+    const ligne = (ok, t, d, k, b = 'Autoriser') => `<li class="rang"><div class="grandir"><strong>${t}</strong><br><span class="doux petit">${d}</span></div>${ok ? `<span class="ok">✓ Prêt</span>${k === 'voix' ? '<button data-d="voix">Refaire</button>' : ''}` : `<button data-d="${k}">${b}</button>`}</li>`;
     el.innerHTML = `<ul class="liste">
       ${ligne(e.garde, 'Rendre la sortie impossible', 'Dans la page Accessibilité, ouvre « Applis installées », choisis Rhema et active-le. La lecture recouvre alors tout le téléphone.', 'garde', 'Activer')}
-      ${ligne(e.micro, 'Micro', 'Pour entendre ta lecture. Le service vocal de ton téléphone la transcrit, Rhema ne garde aucun son.', 'micro')}
-      ${e.micro ? ligne(S.voixOk, 'Essai de ta voix', 'Lis un verset pour vérifier que je t’entends.', 'voix', 'Essayer') : ''}
+      ${ligne(e.micro, 'Micro', e.moteur ? 'Pour entendre chaque mot de ta lecture. Tout reste dans ton téléphone, sans Internet, et aucun son n’est gardé.' : 'Pour entendre ta lecture. Ce téléphone a trop peu de mémoire pour l’écoute de Rhema, c’est donc celle d’Android qui transcrit, avec moins de précision.', 'micro')}
+      ${e.micro ? ligne(S.voixOk, 'Essai de ta voix', S.voixOk ? 'Tu peux le refaire quand tu veux.' : 'Lis un verset, je te montre chaque mot entendu.', 'voix', 'Essayer') : ''}
       ${ligne(e.appels, 'Laisser passer les appels', 'Pour reconnaître un appel, même en silencieux. Android dit « gérer les appels » : Rhema n’appelle personne.', 'appels')}
       ${ligne(e.silence, 'Faire taire les autres notifications', 'Pendant la lecture, seuls les appels et tes réveils passent.', 'silence')}
       ${ligne(e.notif, 'Notification de Rhema', 'Pour te prévenir quand c’est l’heure.', 'notif')}
@@ -545,12 +594,15 @@ function blocBlocage(el) {
       ${ligne(e.superpo, 'Afficher par-dessus les autres applis', 'Prend le relais si Android coupe la première autorisation.', 'superpo')}</ul>
       <div id="test-voix"></div>
       ${e.garde ? '' : `<div class="note pile"><p>Si Android refuse (« paramètre restreint ») : ouvre la fiche de l’appli, touche ⋮ en haut à droite, puis « Autoriser les paramètres restreints ».</p><button data-d="fiche">Ouvrir la fiche de l’appli</button></div>`}
-      <label class="bascule"><span><strong>Bloquer mon téléphone à l’heure choisie</strong>${pret ? '' : '<span class="aide">Termine d’abord les étapes ci-dessus.</span>'}</span><input type="checkbox" role="switch" id="arme" ${S.arme ? 'checked' : ''} ${pret ? '' : 'disabled'}></label>
+      <label class="bascule"><span><strong>Bloquer mon téléphone à l’heure choisie</strong>${pret ? '' : '<span class="aide">Termine d’abord les étapes ci-dessus.</span>'}</span><input type="checkbox" role="switch" id="arme" ${S.arme ? 'checked' : ''} ${pret || S.arme ? '' : 'disabled'}></label>
+      <p class="${S.arme && e.garde && e.prochain ? 'ok' : 'doux'}">${annonceProchain(e)}</p>
       <label class="bascule"><span><strong>Exiger 3 versets retenus</strong><span class="aide">Le téléphone reste bloqué tant que tu ne les as pas choisis.</span></span><input type="checkbox" role="switch" id="exiger" ${S.exiger3 ? 'checked' : ''}></label>
       <label class="bascule"><span><strong>Garder une sortie de secours</strong><span class="aide">Une fois par semaine, après 2 minutes d’attente. Si l’écoute tombe en panne, elle reste toujours possible.</span></span><input type="checkbox" role="switch" id="secours" ${S.secours ? 'checked' : ''}></label>
       ${pret ? '<button class="large" data-d="essayer">Essayer maintenant avec le Psaume 117 (2 versets)</button>' : ''}
+      <details><summary>Ce que le blocage a fait</summary><p class="doux petit">Si le téléphone ne s’est pas bloqué à l’heure, la raison est ici.</p><pre class="petit" id="trace"></pre><button data-a="trace">Partager</button></details>
       ${e.proprio ? '<div class="note pile"><p>Blocage total actif : Rhema est propriétaire de l’appareil.</p><button data-d="rendre">Désactiver le blocage total</button></div>' : ''}`;
-    $('#arme', el).onchange = x => { S.arme = x.target.checked; programmer(); };
+    $('#arme', el).onchange = x => { S.arme = x.target.checked; programmer(); dessiner(); };
+    $('#trace', el).textContent = N.journal() || 'Rien pour l’instant.'; $('[data-a=trace]', el).onclick = () => N.partager(`Rhema\n${JSON.stringify(etatNatif())}\n${N.journal()}`);
     $('#exiger', el).onchange = x => { S.exiger3 = x.target.checked; sauver(); };
     $('#secours', el).onchange = x => { S.secours = x.target.checked; sauver(); };
     el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
@@ -564,16 +616,49 @@ function blocBlocage(el) {
   dessiner();
 }
 
+const ESSAIS = ['19.119.105', '43.3.16', '23.40.31', '19.23.4'];
+let essaiNo = 0;
 async function essaiVoix(el, fini) {
-  const t = await texteVerset('19.119.105'), s = new Ecoute.Suivi([t]);
-  el.innerHTML = `<div class="carte pile" style="border:1px solid var(--trait)"><p>Lis à voix haute :</p><p class="parole">${esc(t)}</p><p class="doux petit" id="te">Je t’écoute…</p></div>`;
-  const dit = x => { const p = $('#te', el); if (p) p.textContent = x; };
+  const ref = ESSAIS[essaiNo++ % ESSAIS.length], t = await texteVerset(ref), s = new Ecoute.Suivi([t]), V = s.versets[0];
   voix.arreter();
-  if (!voix.possible()) return dit('Aucun service de reconnaissance vocale sur ce téléphone. Installe ou active l’application Google.');
-  voix.demarrer({
-    entendu(x, f) { s.entendre(x, f); dit('J’entends : ' + x); if (s.fini) { voix.arreter(); S.voixOk = true; sauver(); dire('Je t’entends bien'); fini(); } },
-    message: dit, arret() {},
-  });
+  el.innerHTML = `<div class="carte pile essai"><p>Lis ce verset à voix haute, à ton rythme :</p><p class="parole trous" id="te-v"></p><p id="te" aria-live="polite"></p>
+    <button class="principal large" id="te-b"></button><div class="rang"><button class="grandir" id="te-r">Recommencer</button><button class="nu grandir" id="te-f">Fermer</button></div></div>`;
+  el.scrollIntoView({ block: 'nearest' });
+  let dit = '', fait = false;
+  const peindre = () => { const l = motsLus(V); $('#te-v', el).innerHTML = V.morceaux.map((m, k) => `<span class="${l.has(k) ? 'lu' : dit && m.j?.length ? 'manque' : ''}">${esc(m.t)}</span>`).join(''); };
+  const dire2 = x => { const p = $('#te', el); if (p) p.textContent = x; };
+  const bouton = () => { const b = $('#te-b', el); if (!b) return; b.hidden = fait; b.classList.toggle('ecoute', voix.active); b.textContent = !voix.active ? (dit ? 'Reprendre' : 'Commencer') : voix.parle ? 'Je t’entends, continue' : voix.attente ? 'J’écris ce que tu as dit…' : 'Je t’écoute'; };
+  const oreille = {
+    entendu(x, f) {
+      if (fait) return;
+      s.entendre(x, f); if (f) dit += (dit ? ' ' : '') + x;
+      peindre();
+      const m = motsManquants(V), n = V.morceaux.filter(o => o.j?.length).length;
+      if (s.fini) { fait = true; voix.arreter(); S.voixOk = true; sauver(); dire2(`Tes ${n} mots sont entendus. J’ai écrit : « ${dit || x} »`); $('#te-r', el).textContent = 'Refaire avec un autre verset'; $('#te-f', el).textContent = 'Terminer'; dire('Je t’entends bien'); }
+      else dire2(`J’ai écrit : « ${f ? dit : x} »${f ? ` Il manque ${m.length === 1 ? 'un mot' : m.length + ' mots'} sur ${n} : relis ${m.length > 3 ? 'le verset' : m.map(y => `« ${y} »`).join(', ')}.` : ''}`);
+    },
+    etat: bouton, message: dire2, arret: bouton,
+  };
+  const partir = () => { voix.demarrer(oreille); bouton(); };
+  $('#te-b', el).onclick = () => { if (voix.active) { voix.pauser(); bouton(); } else partir(); };
+  $('#te-r', el).onclick = () => essaiVoix(el, fini);
+  $('#te-f', el).onclick = () => { voix.arreter(); el.innerHTML = ''; fini(); };
+  peindre();
+  if (!voix.possible()) { dire2('Aucun service de reconnaissance vocale sur ce téléphone. Installe ou active l’application Google.'); $('#te-b', el).disabled = true; return bouton(); }
+  partir();
+}
+
+/* Écrire une note en parlant : la dictée ajoute les phrases, ponctuation comprise. */
+function dicter(champ) {
+  if (!voix.possible()) return;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'petit';
+  const peindre = () => { const ici = voix.active && voix.sur === oreille; b.classList.toggle('ecoute', ici); b.textContent = ici ? (voix.attente && !voix.parle ? 'J’écris…' : 'Je t’écoute. Toucher pour arrêter') : 'Dicter'; };
+  const oreille = {
+    entendu(t, f) { if (!f || !champ.isConnected) return; champ.value += (champ.value && !/\s$/.test(champ.value) ? ' ' : '') + t; champ.dispatchEvent(new Event('input')); },
+    etat: peindre, message: dire, arret: peindre,
+  };
+  b.onclick = e => { e.preventDefault(); if (voix.active && voix.sur === oreille) { voix.pauser(); peindre(); } else { const avant = voix.sur; voix.arreter(); avant?.arret(); voix.demarrer(oreille); peindre(); } };
+  champ.closest('label').after(b); peindre();
 }
 
 let appelEnCours = false;
@@ -606,7 +691,7 @@ window.Rhema = {
     else if (type === 'etat') { synchroniserVerrou(); blocage && blocage(); }
     else if (type === 'parole') parole.recu(d.e, d.t);
     else if (type === 'appel') { appelEnCours = d.en; montrerAppel(); }
-    else if (type === 'pause') { if (voix.active) { voix.active = false; voix.sur?.message('En pause.'); voix.sur?.arret(); } }
+    else if (type === 'pause') { if (voix.active) { voix.active = false; voix.parle = false; voix.sur?.message('En pause.'); voix.sur?.arret(); } }
   },
   // true si le retour a été traité ici
   retour() {

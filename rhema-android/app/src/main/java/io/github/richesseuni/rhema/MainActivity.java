@@ -80,6 +80,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         devant = true;
+        if (Etat.verrou(this) && BlocageService.arrete()) BlocageService.demarrer(this);
         BlocageService.reveiller();
         plein();
         Ecran.obtenir(this).envoyer("etat", null);
@@ -90,7 +91,7 @@ public class MainActivity extends Activity {
         devant = false;
         Ecran e = Ecran.obtenir(this);
         if (!e.auDessus()) { // au-dessus du système, la lecture continue sans s'interrompre
-            e.voix.arreter();
+            e.taire(true);
             e.envoyer("pause", null);
         }
         BlocageService.reveiller();

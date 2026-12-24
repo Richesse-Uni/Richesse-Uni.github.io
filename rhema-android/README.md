@@ -25,7 +25,11 @@ Sur Xiaomi, Tecno, Infinix, Oppo ou Huawei, activer aussi le **démarrage automa
 
 ## Comment la lecture est vérifiée
 
-`rhema/ecoute.js` compare ce que la reconnaissance vocale du téléphone entend au texte attendu, verset par verset et dans l'ordre. Il tolère les erreurs de transcription et les noms propres. Il ne distingue pas une voix humaine d'un enregistrement.
+La dictée est **dans l'application** et marche sans Internet : [Canary 180M Flash](https://huggingface.co/nvidia/canary-180m-flash) de NVIDIA (CC BY 4.0), avec [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache 2.0) et Silero VAD (MIT). Le micro reste ouvert pendant toute la lecture, et les phrases sont transcrites l'une après l'autre : un téléphone lent prend du retard sans perdre de mot. Il faut environ 600 Mo de mémoire libre. Sinon, Rhema utilise la reconnaissance vocale d'Android, moins précise.
+
+`rhema/ecoute.js` aligne ce qui a été entendu sur le texte. Un chapitre n'est lu que lorsque **chaque mot** l'a été. Un mot sauté ou remplacé est signalé, et le redire suffit. Pardonnés, car ce sont des erreurs de la machine : les homophones, les terminaisons muettes, un nom propre rare mal transcrit, un mot redit deux fois à sa place et toujours mal reconnu. Les « l' » et « n' » ne sont pas vérifiés seuls. Rhema ne distingue pas une voix humaine d'un enregistrement.
+
+Si le téléphone ne s'est pas bloqué à l'heure : Réglages › Blocage du téléphone › **Ce que le blocage a fait**.
 
 ## Développer
 
@@ -36,10 +40,12 @@ Sur Xiaomi, Tecno, Infinix, Oppo ou Huawei, activer aussi le **démarrage automa
 | `rhema/versions/` | Darby 1885 et Martin 1744 (domaine public), ramenées à la numérotation de la Segond, sauf une quinzaine de chapitres |
 | `rhema/etude/` | Mots hébreux et grecs ([STEPBible](https://github.com/STEPBible/STEPBible-Data), CC BY 4.0), reliés aux mots français par alignement statistique : le lien peut être faux ou absent. Références croisées ([OpenBible.info](https://www.openbible.info/labs/cross-references/), CC BY) |
 | `rhema-android/donnees/` | Scripts qui ont produit ces données |
-| `rhema-android/` | Application Android (Java, sans dépendance) |
+| `rhema-android/` | Application Android (Java, et le moteur d'écoute) |
 
 - Tests de l'écoute et des données : `node --test rhema-android/tests/*.test.js`
+- Avant de compiler, télécharger le moteur d'écoute : `rhema-android/moteur.sh` (il n'est pas dans le dépôt, trop lourd)
 - Compiler : ouvrir `rhema-android/` dans Android Studio, ou `gradle assembleRelease`
 - `.github/workflows/rhema.yml` teste, compile, vérifie le blocage sur émulateur, puis publie l'APK depuis `main`.
+- `tests/psaume117*.wav` : voix de synthèse [Piper « siwis »](https://github.com/rhasspy/piper), l'une avec un mot sauté.
 - `test.keystore` est une clé **publique**. Avant une publication sur le Play Store, créer une clé privée et ne pas la mettre dans le dépôt.
 - Après une modification de l'interface, augmenter `versionCode` dans `app/build.gradle`.

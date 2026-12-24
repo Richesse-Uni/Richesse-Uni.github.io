@@ -1,6 +1,6 @@
 // Vérifie le blocage sur un vrai Android (émulateur) : node rhema-android/tests/blocage-emulateur.mjs app-debug.apk
 import { execFileSync } from 'node:child_process';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, readFileSync, mkdirSync } from 'node:fs';
 import assert from 'node:assert';
 
 const APP = 'io.github.richesseuni.rhema', DOSSIER = process.env.CAPTURES || 'captures';
@@ -145,15 +145,37 @@ await attendre('l’appel d’urgence ouvre le téléphone', () => !fenetre() &&
 touche(3); await attendre('sortir du téléphone ne libère pas le reste', () => fenetre() && !couvert(), 5);
 await pause(62000);
 await attendre('page prête', async () => await js('document.readyState === "complete" && !!S.encours && S.encours.verrou'), 30);
-await pause(2000); await js('voix.possible = () => true; S.encours.etape = "lire"; VUES.lecture()'); await pause(1500);
-await js('document.querySelector("#micro").click()'); await pause(1500);
+// Une vraie voix enregistrée, transcrite par le moteur embarqué. D'abord avec un mot sauté (« bonté »), puis entière.
+const voixEnregistree = f => adb(['shell', `run-as ${APP} sh -c 'cat > files/micro.wav'`], { input: readFileSync(new URL(f, import.meta.url)) });
+const verrouille = async () => JSON.parse(await js('Natif.etat()')).verrou;
+assert.equal(await js('JSON.parse(Natif.etat()).moteur'), true, 'moteur embarqué indisponible');
+await pause(2000); voixEnregistree('psaume117-mot-saute.wav'); await js('S.encours.etape = "lire"; VUES.lecture()'); await pause(1500);
+await js('document.querySelector("#micro").click()');
+await attendre('la voix est transcrite dans le téléphone', async () => await js('suivi.complet(0)'), 120);
+await attendre('le mot sauté est repéré', async () => (await js('suivi.versets[1].lu.length - suivi.versets[1].lu.reduce((a, b) => a + b, 0) > 0 && motsManquants(suivi.versets[1]).join(" ")')).includes?.('bonté'), 60);
+await pause(3000); assert(await verrouille() && fenetre()); console.log('✓ un mot sauté ne débloque pas :', await js('document.querySelector("#entendu").textContent')); photo('mot-saute');
 await js('Rhema.natif("voix", { e: "final", t: "bonjour je ne lis pas la bible je parle d autre chose" })');
-assert(JSON.parse(await js('Natif.etat()')).verrou); console.log('✓ parler d’autre chose ne débloque pas'); photo('lecture');
-await js('chapitre(19, 117).then(vs => vs.forEach(t => Rhema.natif("voix", { e: "final", t: t.toLowerCase() })))');
-await attendre('lire le Psaume 117 débloque', async () => !JSON.parse(await js('Natif.etat()')).verrou); await pause(1500); photo('debloque');
+assert(await verrouille()); console.log('✓ parler d’autre chose ne débloque pas'); photo('lecture');
+await js('document.querySelector("#micro").click()'); await pause(2500); voixEnregistree('psaume117.wav');
+await js('document.querySelector("#micro").click()');
+await attendre('lire le Psaume 117 débloque', async () => !await verrouille(), 120); await pause(1500); photo('debloque');
 touche(3); await pause(3000); assert(!fenetre() && devant() !== APP); assert.match(sh('settings get global zen_mode'), /0/); console.log('✓ le téléphone est libre');
 photo('libre');
 const alarme = sh(`dumpsys alarm`).includes(APP); assert(alarme); console.log('✓ le rendez-vous de demain est programmé');
+
+// La lecture du jour est faite, puis l'heure est changée : le téléphone doit se bloquer de nouveau, depuis une autre appli.
+const plus = k => { const [h, m] = sh('date +%H:%M').trim().split(':').map(Number), t = (h * 60 + m + k) % 1440; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+const regler = async h => { sh(`am start -n ${APP}/.MainActivity`); await pause(1500); await js('location.hash = "#/reglages"'); await pause(1500); await js(`(() => { const i = document.querySelector('input[type=time]'); i.value = '${h}'; i.dispatchEvent(new Event('change')); })()`); await pause(800); };
+let h2 = plus(2); await regler(h2);
+assert.match(await js('annonceProchain()'), /aujourd’hui/); console.log('✓', await js('annonceProchain()'));
+sh('am start -a android.settings.SETTINGS'); await pause(1500); assert(!fenetre());
+await attendre(`heure changée à ${h2} après une lecture déjà faite : le blocage revient`, () => fenetre() && !couvert(), 200); photo('heure-changee');
+await js('Natif.debloquer(S.encours.rdv)'); await attendre('libéré', () => !fenetre());
+// Régler l'heure sur la minute en cours bloque tout de suite, au lieu d'attendre le lendemain.
+while (+sh('date +%S') > 40) await pause(1000);
+await regler(plus(0)); await attendre('heure réglée sur la minute en cours : blocage immédiat', () => fenetre() && !couvert(), 10);
+await js('Natif.debloquer(S.encours.rdv)'); await attendre('libéré', () => !fenetre());
+console.log('Journal du téléphone :\n' + await js('Natif.journal()'));
 
 // Blocage total : Rhema propriétaire de l'appareil (mode kiosque d'Android).
 console.log(sh(`dpm set-device-owner ${APP}/.Proprietaire`).trim());
