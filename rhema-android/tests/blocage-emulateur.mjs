@@ -180,6 +180,8 @@ await regler(plus(0)); await attendre('heure réglée sur la minute en cours : b
 await js('Natif.debloquer(S.encours.rdv)'); await attendre('libéré', () => !fenetre());
 console.log('Journal du téléphone :\n' + await js('Natif.journal()'));
 
+assert(!/ALLOW_BACKUP/.test(sh(`dumpsys package ${APP}`))); console.log('✓ les notes ne partent pas dans la sauvegarde Google');
+
 // Mise à jour par l'application elle-même, depuis un serveur local.
 const MAJ = readFileSync(process.argv[3]), code = () => +sh(`dumpsys package ${APP}`).match(/versionCode=(\d+)/)[1], avant = code();
 let empreinte = 'faux';
