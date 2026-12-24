@@ -338,10 +338,8 @@ const VUES = {
   tutoriel() {
     const demo = (t, manque = -1) => { let k = 0; return `<p class="demo${manque < 0 ? ' anime' : ''}" aria-hidden="true">${t.split(' ').map(m => `<span class="${k === manque ? 'manque' : 'lu'}" style="--k:${k++}">${m}</span>`).join(' ')}</p>`; };
     const pages = [
-      N ? `<h1>À l’heure choisie, ton téléphone se bloque</h1><div class="demo centre" aria-hidden="true"><span class="heure">06 h 00</span><span>C’est l’heure de lire</span></div>
-        <p>Tu choisis l’heure et le nombre de chapitres. Le téléphone se débloque quand tu as tout lu à voix haute.</p><p>Rhema t’accueille aussi à voix haute, avec un conseil de lecture.</p>`
-        : `<h1>Un rendez-vous chaque jour avec la Bible</h1><div class="demo centre" aria-hidden="true"><span class="heure">06 h 00</span><span>C’est l’heure de lire</span></div>
-        <p>Tu choisis l’heure et le nombre de chapitres. Ta lecture est validée quand tu as tout lu à voix haute.</p>`,
+      `<img class="logo" src="logo.webp" width="200" height="200" alt="Rhema Bible : lire, méditer, vivre"><h1>Bienvenue dans Rhema Bible</h1>
+        <p>${N ? 'À l’heure que tu choisis, ton téléphone se bloque. Il se débloque quand tu as lu tes chapitres à voix haute.' : 'À l’heure que tu choisis, tu lis tes chapitres à voix haute. Ta lecture est validée quand tout est lu.'}</p><p>Rhema t’accueille en te parlant, avec un conseil de lecture.</p>`,
       `<h1>Lis à voix haute, chaque mot s’allume</h1>${demo('Ta parole est une lampe à mes pieds')}
         <p>Touche « Lire à voix haute », puis lis normalement. Les mots s’allument après une petite pause, quand Rhema les a compris.</p><p>Lire dans sa tête ne compte pas.</p>`,
       `<h1>S’il manque un mot, relis la phrase</h1>${demo('Et une lumière sur mon sentier', 2)}
@@ -668,12 +666,12 @@ function blocParcours(el) {
 
 let blocage = null;
 function blocBlocage(el) {
-  if (!N) { el.innerHTML = `<p>Un site ne peut pas bloquer un téléphone. Sur Android, installe l’application Rhema : elle garde l’écran bloqué jusqu’à la fin de ta lecture.</p><a class="bouton" href="${APK}">Télécharger pour Android</a>`; return; }
+  if (!N) { el.innerHTML = `<p>Un site ne peut pas bloquer un téléphone. Sur Android, installe l’application Rhema Bible : elle garde l’écran bloqué jusqu’à la fin de ta lecture.</p><a class="bouton" href="${APK}">Télécharger pour Android</a>`; return; }
   const dessiner = () => {
     const e = etatNatif(), pret = e.micro && e.garde && S.voixOk;
     const ligne = (ok, t, d, k, b = 'Autoriser') => `<li class="rang"><div class="grandir"><strong>${t}</strong><br><span class="doux petit">${d}</span></div>${ok ? `<span class="ok">✓ Prêt</span>${k === 'voix' ? '<button data-d="voix">Refaire</button>' : ''}` : `<button data-d="${k}">${b}</button>`}</li>`;
     el.innerHTML = `<ul class="liste">
-      ${ligne(e.garde, 'Rendre la sortie impossible', 'Dans la page Accessibilité, ouvre « Applis installées », choisis Rhema et active-le. La lecture recouvre alors tout le téléphone.', 'garde', 'Activer')}
+      ${ligne(e.garde, 'Rendre la sortie impossible', 'Dans la page Accessibilité, ouvre « Applis installées », choisis Rhema Bible et active-la. La lecture recouvre alors tout le téléphone.', 'garde', 'Activer')}
       ${ligne(e.micro, 'Micro', e.moteur ? 'Pour entendre chaque mot de ta lecture. Tout reste dans ton téléphone, sans Internet, et aucun son n’est gardé.' : 'Pour entendre ta lecture. Ce téléphone a trop peu de mémoire pour l’écoute de Rhema, c’est donc celle d’Android qui transcrit, avec moins de précision.', 'micro')}
       ${e.micro ? ligne(S.voixOk, 'Essai de ta voix', S.voixOk ? 'Tu peux le refaire quand tu veux.' : 'Lis un verset, je te montre chaque mot entendu.', 'voix', 'Essayer') : ''}
       ${ligne(e.appels, 'Laisser passer les appels', 'Pour reconnaître un appel, même en silencieux. Android dit « gérer les appels » : Rhema n’appelle personne.', 'appels')}
@@ -780,7 +778,7 @@ function blocMaj(el) {
 function annonceMaj(el) {
   const dessiner = () => {
     const u = JSON.parse(N.maj()), [texte, faire] = actionMaj(u);
-    el.innerHTML = u.nouvelle ? `<div class="note pile"><p>Rhema ${esc(u.nouvelle)} est disponible. Tes notes restent.</p><button class="large" ${faire ? '' : 'disabled'}>${texte}</button></div>` : '';
+    el.innerHTML = u.nouvelle ? `<div class="note pile"><p>Rhema Bible ${esc(u.nouvelle)} est disponible. Tes notes restent.</p><button class="large" ${faire ? '' : 'disabled'}>${texte}</button></div>` : '';
     brancherMaj($('button', el), faire);
   };
   majour = () => { if (el.isConnected) dessiner(); };

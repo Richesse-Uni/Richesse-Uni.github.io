@@ -1,4 +1,4 @@
-# Rhema
+# Rhema Bible
 
 À l'heure choisie, le téléphone se bloque. Il se débloque quand les chapitres du jour ont été lus **à voix haute**.
 

@@ -453,7 +453,7 @@ Object.assign(VUES, {
 
 /* ---------- Démarrage ---------- */
 window.Rhema.pret = true;
-if (N) { const { version } = JSON.parse(N.maj()); if (S.version !== version) { if (S.version) setTimeout(() => dire(`Rhema est passé à la version ${version}`), 1500); S.version = version; sauver(); } }
+if (N) { const { version } = JSON.parse(N.maj()); if (S.version !== version) { if (S.version) setTimeout(() => dire(`Rhema Bible est passée à la version ${version}`), 1500); S.version = version; sauver(); } }
 appliquerTheme();
 (async () => {
   try { let noms; [LIVRES, noms] = await Promise.all([json('bible/index.json'), json('bible/noms.json')]); Ecoute.definirNoms(noms); }
