@@ -165,8 +165,9 @@ dialog::backdrop { background: rgb(5 14 18 / .55); }
 .couleurs button { width: 2.75rem; min-height: 2.75rem; padding: 0; border-radius: 50%; border: 2px solid var(--trait); }
 .couleurs button[aria-pressed=true] { border-color: var(--encre); }
 
-#annonce { width: max-content; position: fixed; left: 50%; top: calc(4.5rem + var(--haut)); transform: translateX(-50%); background: var(--encre); color: var(--fond); padding: .75rem 1.125rem; border-radius: .75rem; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 9; max-width: calc(100% - 2.5rem); }
+#annonce { width: max-content; position: fixed; left: 50%; bottom: calc(5.5rem + var(--bas)); transform: translateX(-50%); background: var(--encre); color: var(--fond); padding: .75rem 1.125rem; border-radius: .75rem; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 9; max-width: calc(100% - 2.5rem); }
 #annonce.vu { opacity: 1; }
+.nuit #annonce { bottom: calc(11.5rem + var(--bas)); }
 
 /* Lecteur de Bible */
 main.lecteur { padding-top: 0; }
