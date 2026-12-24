@@ -142,9 +142,14 @@ adb(['emu', 'gsm', 'cancel', '5551234']);
 await attendre('le blocage reprend après l’appel', () => fenetre() && !couvert(), 30); await pause(1500);
 
 await attendre('page prête', async () => await js('document.readyState === "complete" && !!S.encours && S.encours.verrou && !!document.querySelector("[data-a=urgence]")'), 30);
-await toucher('Appel d’urgence');
-await attendre('l’appel d’urgence ouvre le téléphone', () => !fenetre() && /dialer|contacts|phone/.test(devant()), 20); photo('urgence');
-touche(3); await attendre('sortir du téléphone ne libère pas le reste', () => fenetre() && !couvert(), 5);
+// Trois fois : Android peut annoncer le téléphone en retard, après le retour à l'accueil. La dernière fois, on y reste un moment.
+for (const reste of [800, 1200, 5000]) {
+  await toucher('Appel d’urgence');
+  await attendre('l’appel d’urgence ouvre le téléphone', () => !fenetre() && /dialer|contacts|phone/.test(devant()), 20); await pause(reste); if (reste === 800) photo('urgence');
+  if (reste > 2500) { assert(!fenetre() && /dialer|contacts|phone/.test(devant())); console.log('✓ le téléphone reste utilisable'); }
+  touche(3); await attendre('sortir du téléphone ne libère pas le reste', () => fenetre() && !couvert(), 5);
+  await pause(4000); assert(fenetre(), 'le blocage a lâché après coup');
+}
 await pause(62000);
 await attendre('page prête', async () => await js('document.readyState === "complete" && !!S.encours && S.encours.verrou'), 30);
 // Une vraie voix enregistrée, transcrite par le moteur embarqué. D'abord avec un mot sauté (« bonté »), puis entière.

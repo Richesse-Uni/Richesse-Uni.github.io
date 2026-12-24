@@ -51,6 +51,7 @@ public class Garde extends AccessibilityService {
         CharSequence p = e.getPackageName();
         if (p == null || "com.android.systemui".contentEquals(p)) return;
         devant = p.toString();
+        BlocageService.passeDevant(this, devant);
         BlocageService.reveiller();
     }
 
