@@ -8,18 +8,20 @@
 2. Suivre les étapes de l'application : prénom, heures et nombre de chapitres, point de départ, autorisations, essai de la voix.
 3. Dans **Réglages**, « Essayer maintenant avec le Psaume 117 » permet de tester le blocage sur 2 versets.
 
-Si Android refuse « Afficher par-dessus les autres applis » (*paramètre restreint*) : fiche de l'appli › ⋮ › **Autoriser les paramètres restreints**.
+Si Android refuse d'activer Rhema dans l'accessibilité (*paramètre restreint*) : fiche de l'appli › ⋮ › **Autoriser les paramètres restreints**.
 Sur Xiaomi, Tecno, Infinix, Oppo ou Huawei, activer aussi le **démarrage automatique** de Rhema dans les réglages du téléphone.
 
 ## Ce que le blocage fait, et ne fait pas
 
-- Accueil, applis récentes, Réglages, redémarrage : l'écran reste recouvert.
-- Les appels entrants et le bouton d'appel d'urgence (112) passent toujours.
-- Android ne permet pas à une appli ordinaire d'être impossible à arrêter : quelqu'un de décidé peut encore passer par le mode sans échec ou la forcer à s'arrêter.
-- Pour un **blocage total** (mode kiosque), sur un téléphone sans aucun compte configuré, brancher le téléphone à un ordinateur avec le débogage USB et lancer :
+- La lecture s'affiche dans une fenêtre d'accessibilité, **au-dessus** de tout Android : barre d'accueil, volet des notifications, Réglages et autres applications restent dessous. Rhema ne lit pas le contenu de l'écran, seulement le nom de l'application au premier plan.
+- « Ne pas déranger » fait taire les autres notifications, puis revient à son état d'avant.
+- Passent toujours : les appels, un réveil qui sonne, les alertes d'urgence, le bouton d'appel d'urgence (112). La sortie de secours (une fois par semaine, 2 minutes d'attente) se désactive dans les réglages, mais reste possible si l'écoute est en panne.
+- Si l'interface ne s'affiche pas au bout de 20 secondes, le blocage se retire de lui-même.
+- Limites : le mode sans échec, un ordinateur branché en débogage USB, ou retirer l'autorisation **avant** l'heure du rendez-vous.
+- Pour un **blocage total** (mode kiosque d'Android), sur un téléphone sans aucun compte configuré, brancher le téléphone à un ordinateur avec le débogage USB et lancer :
   `adb shell dpm set-device-owner io.github.richesseuni.rhema/.Proprietaire`
   (se désactive dans Réglages › Blocage du téléphone).
-- **iPhone** : Apple interdit ce type de blocage à un site. La version web (`/rhema/`) garde la lecture à voix haute, les notes et les versets, sans blocage.
+- **iPhone** : Apple interdit ce type de blocage à un site. La version web (`/rhema/`) garde la lecture à voix haute et tous les outils d'étude, sans blocage.
 
 ## Comment la lecture est vérifiée
 
@@ -31,9 +33,12 @@ Sur Xiaomi, Tecno, Infinix, Oppo ou Huawei, activer aussi le **démarrage automa
 | --- | --- |
 | `rhema/` | Interface, commune au site et à l'application |
 | `rhema/bible/` | Louis Segond 1910 (domaine public ; sources : [bible-data](https://github.com/midvash/bible-data) et [eBible.org](https://ebible.org/fraLSG/)) |
+| `rhema/versions/` | Darby 1885 et Martin 1744 (domaine public), ramenées à la numérotation de la Segond, sauf une quinzaine de chapitres |
+| `rhema/etude/` | Mots hébreux et grecs ([STEPBible](https://github.com/STEPBible/STEPBible-Data), CC BY 4.0), reliés aux mots français par alignement statistique : le lien peut être faux ou absent. Références croisées ([OpenBible.info](https://www.openbible.info/labs/cross-references/), CC BY) |
+| `rhema-android/donnees/` | Scripts qui ont produit ces données |
 | `rhema-android/` | Application Android (Java, sans dépendance) |
 
-- Tests de l'écoute : `node --test rhema-android/tests/*.test.js`
+- Tests de l'écoute et des données : `node --test rhema-android/tests/*.test.js`
 - Compiler : ouvrir `rhema-android/` dans Android Studio, ou `gradle assembleRelease`
 - `.github/workflows/rhema.yml` teste, compile, vérifie le blocage sur émulateur, puis publie l'APK depuis `main`.
 - `test.keystore` est une clé **publique**. Avant une publication sur le Play Store, créer une clé privée et ne pas la mettre dans le dépôt.

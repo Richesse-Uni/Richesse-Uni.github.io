@@ -14,13 +14,17 @@
 <body>
 <main id="vue" tabindex="-1"></main>
 <nav id="nav" aria-label="Navigation principale" hidden></nav>
-<dialog id="feuille" aria-label="Actions sur le verset"></dialog>
+<div id="outils" role="toolbar" aria-label="Actions sur les versets choisis" hidden></div>
+<div id="lecteur" role="group" aria-label="Écoute du chapitre" hidden></div>
+<button id="appel" class="principal" hidden>Revenir à l’appel</button>
+<dialog id="feuille" aria-label="Détail"></dialog>
 <div id="annonce" role="status" aria-live="polite"></div>
 <script src="ecoute.js"></script>
 <script src="app.js"></script>
+<script src="etude.js"></script>
 <script>
-// Moteur web trop ancien : app.js n'a pas pu être lu.
-if (!window.Rhema) document.getElementById('vue').innerHTML = '<h1>Une mise à jour est nécessaire</h1><p>Rhema a besoin d’une version plus récente de ton navigateur. Sur Android, mets à jour « Android System WebView » et « Chrome » dans le Play Store, puis rouvre l’application.</p>';
+// Moteur web trop ancien : les scripts n'ont pas pu être lus.
+if (!window.Rhema || !window.Rhema.pret) document.getElementById('vue').innerHTML = '<h1>Une mise à jour est nécessaire</h1><p>Rhema a besoin d’une version plus récente de ton navigateur. Sur Android, mets à jour « Android System WebView » et « Chrome » dans le Play Store, puis rouvre l’application.</p>';
 </script>
 </body>
 </html>

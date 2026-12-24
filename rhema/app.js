@@ -4,7 +4,7 @@
 
 const N = window.Natif || null;
 const $ = (s, r = document) => r.querySelector(s);
-const vue = $('#vue'), nav = $('#nav'), feuille = $('#feuille');
+const vue = $('#vue'), nav = $('#nav'), feuille = $('#feuille'), outils = $('#outils');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const APK = 'https://github.com/Richesse-Uni/Richesse-Uni.github.io/releases/download/rhema/rhema.apk';
 const OBJECTIF = 3, CHAPITRES = 1189, VERSETS_JOUR = 3;
@@ -14,7 +14,8 @@ const DEFAUT = {
   nom: '', pret: false, arme: false, voixOk: false, exiger3: false, secours: true, sorties: [],
   rdvs: [{ id: 'r1', h: '06:00', n: 3, j: [1, 2, 3, 4, 5, 6, 0] }],
   parcours: 'bible', pos: [1, 1], encours: null,
-  lectures: [], journal: [], marques: {}, retenus: [],
+  lectures: [], journal: [], marques: {}, retenus: [], notes: [], tags: {}, histo: [],
+  vue: { theme: 'auto', taille: 19, continu: false, mots: false, version: 'lsg', vitesse: 1 },
 };
 let S = lireEtat();
 function lireEtat() {
@@ -63,17 +64,25 @@ function resume(ch) {
   return groupes.map(g => g.a === g.b ? titreChap(`${g.l}.${g.a}`) : `${g.l === 19 ? 'Psaumes' : nomLivre(g.l)} ${g.a} à ${g.b}`).join(', ');
 }
 
-const PARCOURS = {
-  bible: ['Toute la Bible', () => suite(1, 66)],
-  nt: ['Nouveau Testament', () => suite(40, 66)],
-  psaumes: ['Psaumes et Proverbes', () => [19, 20]],
-};
 const suite = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
-const chapDuParcours = () => PARCOURS[S.parcours][1]().reduce((n, l) => n + nbChap(l), 0);
-function apres([l, c]) {
-  if (c < nbChap(l)) return [l, c + 1];
-  const ls = PARCOURS[S.parcours][1](), i = ls.indexOf(l);
-  return [ls[(i + 1) % ls.length], 1];
+const chapitresDe = ls => ls.flatMap(l => suite(1, nbChap(l)).map(c => `${l}.${c}`));
+// Mélange plusieurs parties en avançant dans chacune à la même allure : elles se terminent ensemble.
+const tresser = (...ps) => ps.flatMap((p, k) => p.map((r, i) => [(i + .5) / p.length + k * 1e-9, r])).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+const PARCOURS = {
+  bible: ['Toute la Bible, dans l’ordre', 'la Bible', () => chapitresDe(suite(1, 66))],
+  mixte: ['Toute la Bible, Ancien et Nouveau Testament mêlés', 'la Bible', () => tresser(chapitresDe(suite(1, 39).filter(l => l !== 19)), chapitresDe([19]), chapitresDe(suite(40, 66)))],
+  nt: ['Nouveau Testament', 'le Nouveau Testament', () => chapitresDe(suite(40, 66))],
+  evangiles: ['Évangiles et Actes', 'les Évangiles et les Actes', () => chapitresDe(suite(40, 44))],
+  lettres: ['Lettres et Apocalypse', 'les Lettres et l’Apocalypse', () => chapitresDe(suite(45, 66))],
+  psaumes: ['Psaumes et Proverbes', 'Psaumes et Proverbes', () => chapitresDe([19, 20])],
+  prophetes: ['Prophètes', 'les Prophètes', () => chapitresDe(suite(23, 39))],
+};
+const memoParcours = {};
+const listeParcours = () => memoParcours[S.parcours] || (memoParcours[S.parcours] = PARCOURS[S.parcours][2]());
+const chapDuParcours = () => listeParcours().length;
+function apres(p) {
+  const l = listeParcours();
+  return l[(l.indexOf(p.join('.')) + 1) % l.length].split('.').map(Number);
 }
 function prochains(n) {
   let p = S.pos; const r = [];
@@ -213,9 +222,11 @@ function barre(actif) {
 function poser(html, { actif = null, classe = '' } = {}) {
   vue.className = classe; vue.innerHTML = html; barre(actif); window.scrollTo(0, 0);
 }
+const signes = r => (S.retenus.some(x => x.r === r) ? '<span class="cle" aria-label="retenu">★</span>' : '')
+  + (S.notes.some(x => x.v.includes(r)) ? '<span class="cle" aria-label="avec une note">✎</span>' : '');
 const htmlVerset = (r, i, texte, contenu) => {
-  const id = `${r}.${i + 1}`, m = S.marques[id], ret = S.retenus.some(x => x.r === id);
-  return `<p class="verset ${m ? 'm' + m : ''}" data-r="${id}" role="button" tabindex="0"><sup>${i + 1}</sup>${contenu || esc(texte)}${ret ? '<span class="cle" aria-label="retenu">★</span>' : ''}</p>`;
+  const id = `${r}.${i + 1}`, m = S.marques[id];
+  return `<p class="verset ${m ? 'm' + m : ''}" data-r="${id}" role="button" tabindex="0"><sup>${i + 1}</sup><span class="dit">${contenu || esc(texte)}</span><span class="signes">${signes(id)}</span></p>`;
 };
 
 /* ---------- Vues ---------- */
@@ -226,6 +237,7 @@ const VUES = {
     const retenus = retenusDuJour(), [sr, invitation] = souffleDuJour(), c = S.encours;
     const ch = c ? c.ch : prochains(r ? r.n : 3);
     const [verset, textes] = [await texteVerset(sr), await Promise.all(retenus.map(x => texteVerset(x.r)))];
+    const e = etatNatif(), revoir = aRevoir().length;
     const quand = !r ? 'Aucun rendez-vous' : r.k === 0 ? 'Aujourd’hui' : r.k === 1 ? 'Demain' : new Date(r.d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long' });
     poser(`<div class="pile-l">
       <h1>${S.nom ? `Bonjour ${esc(S.nom)}` : 'Bonjour'}</h1>
@@ -237,16 +249,20 @@ const VUES = {
         <p>${pluriel(ch.length, 'chapitre')} : <strong>${esc(resume(ch))}</strong></p>
         <button class="principal large" data-a="lire">${c ? 'Reprendre la lecture' : 'Lire à voix haute'}</button>
       </section>
+      ${N && S.arme && !e.garde ? '<a class="note bloc" href="#/reglages"><strong>Rends la sortie impossible</strong><br>Il reste une autorisation à donner pour que la lecture recouvre tout le téléphone.</a>' : ''}
+      <section class="pile">${htmlSemaine()}</section>
       <section class="pile">
         <h2>${OBJECTIF} fois la Bible en ${an}</h2>
         <div class="tours" role="img" aria-label="${lus} chapitres lus sur ${OBJECTIF * CHAPITRES}">${[0, 1, 2].map(i => `<span class="tour"><i style="width:${Math.max(0, Math.min(1, lus / CHAPITRES - i)) * 100}%"></i></span>`).join('')}</div>
         <p class="doux">${pluriel(lus, 'chapitre')} sur ${(OBJECTIF * CHAPITRES).toLocaleString('fr-FR')}. ${rythme()}</p>
+        <a href="#/progres">Voir les chapitres lus</a>
       </section>
       <section class="pile">
         <h2>Tes ${VERSETS_JOUR} versets du jour</h2>
         <ul class="liste trois">${Array.from({ length: Math.max(VERSETS_JOUR, retenus.length) }, (_, i) => retenus[i]
           ? `<li><span class="puce plein"></span><span><strong>${titreVerset(retenus[i].r)}</strong> <span class="bible">${esc(textes[i])}</span></span></li>`
           : `<li class="vide"><span class="puce"></span>Touche un verset en lisant pour le retenir</li>`).join('')}</ul>
+        ${revoir ? `<a class="bouton large" href="#/memoire">Réciter ${revoir > 1 ? `mes ${revoir} versets` : 'mon verset'} à revoir</a>` : ''}
       </section>
       <section class="pile">
         <h2>Marcher avec le Saint-Esprit</h2>
@@ -285,7 +301,7 @@ const VUES = {
 
   async lecture() {
     const c = S.encours;
-    if (!c) return aller('#/');
+    if (!c) return location.replace('#/');
     document.body.classList.add('nuit');
     if (c.etape === 'seuil') return vueSeuil(c);
     if (c.etape === 'choisir') return vueChoisir(c);
@@ -293,24 +309,6 @@ const VUES = {
   },
 
   sortie() { document.body.classList.toggle('nuit', !!S.encours?.verrou); vueSortie(); },
-
-  async bible(l, c) {
-    if (!l) {
-      const bloc = (t, a, b) => `<section class="pile"><h2>${t}</h2><div class="livres">${suite(a, b).map(i => `<a href="#/bible/${i}">${nomLivre(i)}</a>`).join('')}</div></section>`;
-      return poser(`<div class="pile-l"><h1>Bible</h1>${bloc('Nouveau Testament', 40, 66)}${bloc('Ancien Testament', 1, 39)}<p class="doux petit">Louis Segond, 1910.</p></div>`, { actif: 'bible' });
-    }
-    l = +l;
-    if (!c) return poser(`<div class="pile-l"><h1>${nomLivre(l)}</h1><div class="grille">${suite(1, nbChap(l)).map(i => `<a class="bouton" href="#/bible/${l}/${i}">${i}</a>`).join('')}</div><a class="bouton nu" href="#/bible">Tous les livres</a></div>`, { actif: 'bible' });
-    c = +c;
-    const r = `${l}.${c}`, vs = await chapitre(l, c), choix = S.encours?.verrou;
-    document.body.classList.toggle('nuit', !!choix);
-    const p = c > 1 ? [l, c - 1] : l > 1 ? [l - 1, nbChap(l - 1)] : null, s = c < nbChap(l) ? [l, c + 1] : l < 66 ? [l + 1, 1] : null;
-    poser(`<div class="pile"><h1>${titreChap(r)}</h1><p class="doux petit">Touche un verset pour le surligner ou le retenir.</p>
-      <div class="texte" ${choix ? 'style="--doux:var(--encre)"' : ''}>${vs.map((t, i) => htmlVerset(r, i, t)).join('')}</div>
-      ${choix ? '<a class="bouton principal large" href="#/lecture">Revenir</a>'
-        : `<div class="rang entre">${p ? `<a class="bouton" href="#/bible/${p.join('/')}">${titreChap(p.join('.'))}</a>` : '<span></span>'}${s ? `<a class="bouton" href="#/bible/${s.join('/')}">${titreChap(s.join('.'))}</a>` : ''}</div>`}
-    </div>`, { actif: choix ? null : 'bible' });
-  },
 
   async journal(id) {
     if (id) {
@@ -336,26 +334,7 @@ const VUES = {
       $('[data-a=partager]').onclick = () => partager([resume(e.ch) + ', ' + dateLongue(e.d), ...ret.map((x, i) => `${titreVerset(x.r)} : ${textes[i]}`), e.compris && 'Ce que j’ai compris : ' + e.compris, e.rhema && 'Rhema : ' + e.rhema, e.pas && 'Mon pas avec le Saint-Esprit : ' + e.pas].filter(Boolean).join('\n\n'));
       return;
     }
-    poser(`<div class="pile"><h1>Journal</h1>${S.journal.length ? `<ul class="liste">${S.journal.map(e => `<li><a href="#/journal/${e.id}" style="color:inherit;text-decoration:none;display:block">
-        <span class="doux petit">${dateLongue(e.d)}</span><br><strong>${esc(resume(e.ch))}</strong>
-        ${e.rhema || e.compris ? `<br><span class="doux">${esc((e.rhema || e.compris).slice(0, 140))}</span>` : '<br><span class="doux">Rien d’écrit pour l’instant</span>'}</a></li>`).join('')}</ul>`
-      : '<p class="doux">Une page s’ouvre ici après chaque lecture, pour écrire ce que tu as compris et le rhema reçu.</p>'}</div>`, { actif: 'journal' });
-  },
-
-  async versets() {
-    const liste = [...S.retenus].reverse(), textes = await Promise.all(liste.map(x => texteVerset(x.r)));
-    let date = '';
-    poser(`<div class="pile"><div class="rang entre"><h1>Versets retenus</h1>${liste.length ? '<button data-a="cacher" aria-pressed="false">Réciter</button>' : ''}</div>
-      ${liste.length ? `<p class="doux petit" id="aide" hidden>Récite chaque verset de mémoire, puis touche-le pour vérifier.</p><ul class="liste">${liste.map((x, i) => {
-        const t = x.d !== date ? `<p class="doux petit">${dateLongue(x.d)}</p>` : ''; date = x.d;
-        return `<li>${t}<strong>${titreVerset(x.r)}</strong><p class="bible texte-ret" style="font-size:1.125rem">${esc(textes[i])}</p>
-          <div class="rang"><button class="nu petit" data-su="${i}">${x.su ? '✓ Su par cœur' : 'Je le sais par cœur'}</button><a class="bouton nu petit" href="#/bible/${x.r.split('.').slice(0, 2).join('/')}">Contexte</a><button class="nu petit" data-oter="${i}">Retirer</button></div></li>`;
-      }).join('')}</ul>` : `<p class="doux">Retiens au moins ${VERSETS_JOUR} versets par jour : touche un verset pendant ta lecture, puis « Retenir ce verset ».</p>`}</div>`, { actif: 'versets' });
-    const b = $('[data-a=cacher]'), ts = vue.querySelectorAll('.texte-ret');
-    if (b) b.onclick = () => { const o = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', o); b.textContent = o ? 'Tout montrer' : 'Réciter'; $('#aide').hidden = !o; ts.forEach(t => t.classList.toggle('cache', o)); };
-    ts.forEach(t => t.onclick = () => t.classList.remove('cache'));
-    vue.querySelectorAll('[data-su]').forEach(b => b.onclick = () => { const x = liste[b.dataset.su]; x.su = !x.su; sauver(); b.textContent = x.su ? '✓ Su par cœur' : 'Je le sais par cœur'; });
-    vue.querySelectorAll('[data-oter]').forEach(b => b.onclick = () => { S.retenus = S.retenus.filter(x => x !== liste[b.dataset.oter]); sauver(); VUES.versets(); });
+    return vueNotes();
   },
 
   reglages() {
@@ -363,12 +342,14 @@ const VUES = {
       <section class="pile"><h2>Mes rendez-vous</h2><div id="b-rdv" class="pile"></div></section>
       <section class="pile"><h2>Mon parcours</h2><div id="b-parcours" class="pile"></div></section>
       <section class="pile"><h2>Blocage du téléphone</h2><div id="b-blocage" class="pile"></div></section>
+      <section class="pile"><h2>Affichage</h2><div id="b-affichage" class="pile"></div></section>
       <section class="pile"><h2>Mes données</h2>
         <label><span>Prénom</span><input type="text" id="nom" value="${esc(S.nom)}"></label>
         <p class="doux">Notes, versets et progression restent sur ce téléphone. Fais une copie avant d’en changer.</p>
         <div class="rang" style="flex-wrap:wrap"><button data-a="copie">Enregistrer une copie</button><button data-a="restaurer">Restaurer une copie</button><input type="file" id="fichier" accept="application/json,.json" hidden></div>
-      </section></div>`, { actif: 'reglages' });
-    blocRdv($('#b-rdv')); blocParcours($('#b-parcours')); blocBlocage($('#b-blocage'));
+      </section>
+      <section class="pile petit doux"><h2>Sources</h2><p>Textes : Louis Segond 1910, J. N. Darby, D. Martin (domaine public). Mots hébreux et grecs : <a href="https://www.stepbible.org">STEPBible.org</a>, CC BY 4.0, reliés au français par calcul. Références : <a href="https://www.openbible.info">OpenBible.info</a>, CC BY.</p></section></div>`, { actif: 'reglages' });
+    blocRdv($('#b-rdv')); blocParcours($('#b-parcours')); blocBlocage($('#b-blocage')); blocAffichage($('#b-affichage'));
     $('#nom').oninput = e => { S.nom = e.target.value.trim(); sauver(); };
     $('[data-a=copie]').onclick = () => {
       const t = JSON.stringify(S), nom = `rhema-${jour()}.json`;
@@ -382,7 +363,7 @@ const VUES = {
         if (!Array.isArray(d.rdvs) || !Array.isArray(d.journal)) throw 0;
         // Les autorisations dépendent du téléphone : on garde celles d'ici.
         S = { ...JSON.parse(JSON.stringify(DEFAUT)), ...d, arme: S.arme, voixOk: S.voixOk, encours: null };
-        programmer(); dire('Copie restaurée'); VUES.reglages();
+        programmer(); dire('Copie restaurée'); appliquerTheme(); VUES.reglages();
       } catch (_) { dire('Ce fichier n’est pas une copie de Rhema'); }
     };
   },
@@ -390,7 +371,7 @@ const VUES = {
 
 function rythme() {
   const f = parJour() * 365 / chapDuParcours(), x = f.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
-  return `À ton rythme : ${x} fois ${{ bible: 'la Bible', nt: 'le Nouveau Testament', psaumes: 'Psaumes et Proverbes' }[S.parcours]} par an.`;
+  return `À ton rythme : ${x} fois ${PARCOURS[S.parcours][1]} par an.`;
 }
 
 /* ---------- Lecture : les étapes ---------- */
@@ -478,17 +459,19 @@ function vueSortie() {
   const permis = essai || panne || (S.secours && semaine === 0);
   let reste = essai ? 5 : ATTENTE;
   poser(`<div class="seuil pile-l"><div class="pile"><h1>Je ne peux pas lire</h1>
-    ${permis ? `<p>${panne && !essai ? 'L’écoute ne fonctionne pas en ce moment, tu peux donc sortir.' : 'Tu peux sortir une fois par semaine. Tes chapitres t’attendront.'} Écris la phrase et patiente jusqu’à la fin du décompte.</p>
-      <label><span>${PHRASE}</span><input type="text" id="phrase" autocomplete="off"></label>`
+    ${permis ? `<p>${panne && !essai ? 'L’écoute ne fonctionne pas en ce moment, tu peux donc sortir.' : 'Tu peux sortir une fois par semaine. Tes chapitres t’attendront.'} Touche les mots dans l’ordre pour écrire « ${PHRASE} », puis patiente jusqu’à la fin du décompte.</p>
+      <p class="parole" id="phrase" aria-live="polite"></p><div class="puces" id="mots">${[...PHRASE.split(' ')].sort((a, b) => a.length % 3 - b.length % 3 || a.localeCompare(b)).map(m => `<button>${m}</button>`).join('')}</div>`
       : `<p>${S.secours ? 'Tu as déjà utilisé ta sortie cette semaine.' : 'Tu as choisi de ne pas avoir de sortie de secours.'} Reprends doucement, un verset après l’autre.</p>`}</div>
     <div class="pile">${permis ? `<button class="large" data-a="sortir" disabled></button>` : ''}<a class="bouton principal large" href="#/lecture">Revenir à la lecture</a>
     <div class="rang" style="justify-content:center"><button class="nu" data-a="urgence">Appel d’urgence</button></div></div></div>`, { classe: 'plein' });
   brancherPied();
   if (!permis) return;
-  const b = $('[data-a=sortir]'), p = $('#phrase'), net = s => s.toLowerCase().normalize('NFD').replace(/[^a-z]/g, '');
-  const maj = () => { b.textContent = reste > 0 ? `Débloquer dans ${Math.floor(reste / 60)}:${String(reste % 60).padStart(2, '0')}` : 'Débloquer sans avoir lu'; b.disabled = reste > 0 || net(p.value) !== net(PHRASE); };
+  const b = $('[data-a=sortir]'), p = $('#phrase'), mots = PHRASE.split(' ');
+  let k = 0;
+  const maj = () => { b.textContent = reste > 0 ? `Débloquer dans ${Math.floor(reste / 60)}:${String(reste % 60).padStart(2, '0')}` : 'Débloquer sans avoir lu'; b.disabled = reste > 0 || k < mots.length; };
   const h = setInterval(() => { if (!b.isConnected) return clearInterval(h); if (!document.hidden && reste > 0) reste--; maj(); }, 1000);
-  p.oninput = maj; maj();
+  $('#mots').onclick = x => { if (x.target.textContent !== mots[k]) return; x.target.disabled = true; p.textContent = mots.slice(0, ++k).join(' '); maj(); };
+  maj();
   b.onclick = () => {
     clearInterval(h);
     if (!essai) S.sorties.push(Date.now());
@@ -532,12 +515,12 @@ function blocRdv(el) {
 
 function blocParcours(el) {
   const dessiner = () => {
-    const ls = PARCOURS[S.parcours][1]();
+    const ls = [...new Set(listeParcours().map(r => +r.split('.')[0]))].sort((a, b) => a - b);
     el.innerHTML = `<label><span>Ce que je lis</span><select id="p">${Object.entries(PARCOURS).map(([k, [t]]) => `<option value="${k}" ${k === S.parcours ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <div class="rang"><label class="grandir"><span>Prochain livre</span><select id="l">${ls.map(l => `<option value="${l}" ${l === S.pos[0] ? 'selected' : ''}>${nomLivre(l)}</option>`).join('')}</select></label>
       <label style="width:7rem"><span>Chapitre</span><select id="c">${suite(1, nbChap(S.pos[0])).map(c => `<option ${c === S.pos[1] ? 'selected' : ''}>${c}</option>`).join('')}</select></label></div>`;
     const maj = () => { if (S.encours && !S.encours.verrou) S.encours = null; sauver(); dessiner(); };
-    $('#p', el).onchange = e => { S.parcours = e.target.value; const ls = PARCOURS[S.parcours][1](); if (!ls.includes(S.pos[0])) S.pos = [ls[0], 1]; maj(); };
+    $('#p', el).onchange = e => { S.parcours = e.target.value; const ls = listeParcours(); if (!ls.includes(S.pos.join('.'))) S.pos = ls[0].split('.').map(Number); maj(); };
     $('#l', el).onchange = e => { S.pos = [+e.target.value, 1]; maj(); };
     $('#c', el).onchange = e => { S.pos[1] = +e.target.value; maj(); };
   };
@@ -548,17 +531,19 @@ let blocage = null;
 function blocBlocage(el) {
   if (!N) { el.innerHTML = `<p>Un site ne peut pas bloquer un téléphone. Sur Android, installe l’application Rhema : elle garde l’écran bloqué jusqu’à la fin de ta lecture.</p><a class="bouton" href="${APK}">Télécharger pour Android</a>`; return; }
   const dessiner = () => {
-    const e = etatNatif(), pret = e.micro && e.superpo && S.voixOk;
-    if (S.arme && !(e.micro && e.superpo)) { S.arme = false; programmer(); }
+    const e = etatNatif(), pret = e.micro && e.garde && S.voixOk;
+    if (S.arme && !(e.micro && (e.garde || e.superpo))) { S.arme = false; programmer(); }
     const ligne = (ok, t, d, k, b = 'Autoriser') => `<li class="rang"><div class="grandir"><strong>${t}</strong><br><span class="doux petit">${d}</span></div>${ok ? '<span class="ok">✓ Prêt</span>' : `<button data-d="${k}">${b}</button>`}</li>`;
     el.innerHTML = `<ul class="liste">
-      ${ligne(e.superpo, 'Afficher par-dessus les autres applis', 'C’est ce qui bloque l’écran.', 'superpo')}
+      ${ligne(e.garde, 'Rendre la sortie impossible', 'Dans la page Accessibilité, ouvre « Applis installées », choisis Rhema et active-le. La lecture recouvre alors tout le téléphone.', 'garde', 'Activer')}
       ${ligne(e.micro, 'Micro', 'Pour entendre ta lecture. Le service vocal de ton téléphone la transcrit, Rhema ne garde aucun son.', 'micro')}
       ${e.micro ? ligne(S.voixOk, 'Essai de ta voix', 'Lis un verset pour vérifier que je t’entends.', 'voix', 'Essayer') : ''}
-      ${ligne(e.notif, 'Notifications', 'Pour te prévenir quand c’est l’heure.', 'notif')}
-      ${ligne(e.batterie, 'Fonctionner en arrière-plan', 'Pour que l’heure soit respectée même écran éteint.', 'batterie')}</ul>
+      ${ligne(e.silence, 'Faire taire les autres notifications', 'Pendant la lecture, seuls les appels et tes réveils passent.', 'silence')}
+      ${ligne(e.notif, 'Notification de Rhema', 'Pour te prévenir quand c’est l’heure.', 'notif')}
+      ${ligne(e.batterie, 'Fonctionner en arrière-plan', 'Pour que l’heure soit respectée même écran éteint.', 'batterie')}
+      ${ligne(e.superpo, 'Afficher par-dessus les autres applis', 'Prend le relais si Android coupe la première autorisation.', 'superpo')}</ul>
       <div id="test-voix"></div>
-      ${e.superpo ? '' : `<div class="note pile"><p>Si Android refuse (« paramètre restreint ») : ouvre la fiche de l’appli, touche ⋮ en haut à droite, puis « Autoriser les paramètres restreints ».</p><button data-d="fiche">Ouvrir la fiche de l’appli</button></div>`}
+      ${e.garde ? '' : `<div class="note pile"><p>Si Android refuse (« paramètre restreint ») : ouvre la fiche de l’appli, touche ⋮ en haut à droite, puis « Autoriser les paramètres restreints ».</p><button data-d="fiche">Ouvrir la fiche de l’appli</button></div>`}
       <label class="bascule"><span><strong>Bloquer mon téléphone à l’heure choisie</strong>${pret ? '' : '<span class="aide">Termine d’abord les étapes ci-dessus.</span>'}</span><input type="checkbox" role="switch" id="arme" ${S.arme ? 'checked' : ''} ${pret ? '' : 'disabled'}></label>
       <label class="bascule"><span><strong>Exiger 3 versets retenus</strong><span class="aide">Le téléphone reste bloqué tant que tu ne les as pas choisis.</span></span><input type="checkbox" role="switch" id="exiger" ${S.exiger3 ? 'checked' : ''}></label>
       <label class="bascule"><span><strong>Garder une sortie de secours</strong><span class="aide">Une fois par semaine, après 2 minutes d’attente. Si l’écoute tombe en panne, elle reste toujours possible.</span></span><input type="checkbox" role="switch" id="secours" ${S.secours ? 'checked' : ''}></label>
@@ -590,32 +575,8 @@ async function essaiVoix(el, fini) {
   });
 }
 
-/* ---------- Actions sur un verset ---------- */
-async function ouvrirVerset(p) {
-  const r = p.dataset.r, t = await texteVerset(r), m = S.marques[r];
-  const ret = () => S.retenus.find(x => x.r === r);
-  feuille.innerHTML = `<div class="pile"><p><strong>${titreVerset(r)}</strong></p><p class="bible">${esc(t)}</p>
-    <div class="couleurs" role="group" aria-label="Surligner">${['jaune', 'vert', 'bleu', 'rose'].map((n, i) => `<button class="m${i + 1}" aria-label="Surligner en ${n}" aria-pressed="${m === i + 1}" data-m="${i + 1}"></button>`).join('')}</div>
-    <button class="large ${ret() ? '' : 'principal'}" data-a="retenir">${ret() ? 'Ne plus retenir' : 'Retenir ce verset'}</button>
-    <div class="rang"><button class="grandir" data-a="part" ${S.encours?.verrou ? 'hidden' : ''}>Partager</button><button class="grandir" data-a="fermer">Fermer</button></div></div>`;
-  const etoile = () => { $('.cle', p)?.remove(); if (ret()) p.insertAdjacentHTML('beforeend', '<span class="cle" aria-label="retenu">★</span>'); };
-  feuille.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
-    const k = +b.dataset.m; p.classList.remove('m1', 'm2', 'm3', 'm4');
-    if (S.marques[r] === k) delete S.marques[r]; else { S.marques[r] = k; p.classList.add('m' + k); }
-    sauver(); feuille.close();
-  });
-  $('[data-a=retenir]', feuille).onclick = () => {
-    if (ret()) S.retenus = S.retenus.filter(x => x.r !== r); else S.retenus.push({ r, d: jour(), su: false });
-    sauver(); etoile(); feuille.close();
-    if (ret()) { const n = retenusDuJour().length; dire(n >= VERSETS_JOUR ? `${n} versets retenus aujourd’hui` : `Retenu, encore ${VERSETS_JOUR - n} aujourd’hui`); }
-  };
-  $('[data-a=part]', feuille).onclick = () => { feuille.close(); partager(`${t}\n${titreVerset(r)}`); };
-  $('[data-a=fermer]', feuille).onclick = () => feuille.close();
-  feuille.showModal();
-}
-vue.addEventListener('click', e => { const p = e.target.closest('.verset'); if (p) ouvrirVerset(p); });
-vue.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.verset')) { e.preventDefault(); ouvrirVerset(e.target); } });
-feuille.addEventListener('click', e => { if (e.target === feuille) feuille.close(); });
+let appelEnCours = false;
+function montrerAppel() { const b = $('#appel'); b.hidden = !(appelEnCours && S.encours?.verrou); b.onclick = () => N.appel(); }
 
 function partager(t) {
   if (N) N.partager(t);
@@ -626,11 +587,12 @@ function partager(t) {
 /* ---------- Navigation ---------- */
 function afficher() {
   voix.arreter(); if (feuille.open) feuille.close();
-  document.body.classList.remove('nuit');
+  deselectionner(); parole.arreter();
+  document.body.classList.remove('nuit'); montrerAppel();
   let h = location.hash || '#/';
   if (!S.pret && !S.encours?.verrou && h !== '#/bienvenue') return location.replace('#/bienvenue');
   if (!autorise(h)) return location.replace('#/lecture');
-  const [, v, ...a] = h.split('/');
+  const [, v, ...a] = h.split('/').map(decodeURIComponent);
   Promise.resolve((VUES[v] && v !== 'accueil' ? VUES[v](...a) : VUES.accueil())).catch(e => { console.error(e); poser(`<div class="pile"><h1>Cette page n’a pas pu s’ouvrir</h1><p>Vérifie ta connexion, puis réessaie.</p><a class="bouton principal" href="#/">Aujourd’hui</a></div>`, { actif: 'jour' }); });
 }
 addEventListener('hashchange', afficher);
@@ -641,16 +603,18 @@ window.Rhema = {
     if (type === 'voix') voix.recu(d.e, d.t);
     else if (type === 'verrou') { S.encours && voix.arreter(); synchroniserVerrou(); afficher(); }
     else if (type === 'etat') { synchroniserVerrou(); blocage && blocage(); }
+    else if (type === 'parole') parole.recu(d.e, d.t);
+    else if (type === 'appel') { appelEnCours = d.en; montrerAppel(); }
     else if (type === 'pause') { if (voix.active) { voix.active = false; voix.sur?.message('En pause.'); voix.sur?.arret(); } }
   },
   // true si le retour a été traité ici
-  retour() { if (feuille.open) { feuille.close(); return true; } if (S.encours?.verrou) { if (location.hash !== '#/lecture') history.back(); return true; } if (location.hash && location.hash !== '#/' && location.hash !== '#/bienvenue') { aller('#/'); return true; } return false; },
+  retour() {
+    if (feuille.open) { feuille.close(); return true; }
+    if (choisis.size) { deselectionner(); return true; }
+    const h = location.hash;
+    if (S.encours?.verrou) { if (h !== '#/lecture') location.replace('#/lecture'); return true; }
+    if (!h || h === '#/' || h === '#/bienvenue') return false;
+    history.back(); setTimeout(() => { if (location.hash === h) aller('#/'); }, 200);
+    return true;
+  },
 };
-
-(async () => {
-  try { let noms; [LIVRES, noms] = await Promise.all([json('bible/index.json'), json('bible/noms.json')]); Ecoute.definirNoms(noms); }
-  catch (e) { vue.innerHTML = '<div class="pile"><h1>Le texte de la Bible n’a pas pu se charger</h1><p>Vérifie ta connexion, puis rouvre l’application.</p></div>'; return; }
-  if (N) programmer();
-  synchroniserVerrou(); afficher();
-  if (N) N.pret(); else if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
-})();
