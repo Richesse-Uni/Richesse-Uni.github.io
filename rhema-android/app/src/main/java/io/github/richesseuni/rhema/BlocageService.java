@@ -117,6 +117,7 @@ public class BlocageService extends Service {
         Ecran.obtenir(this);
         Ecran.signaler("verrou");
         if (Etat.verrou(this) && !MainActivity.devant) ouvrirLecture();
+        if (Etat.verrou(this) && MainActivity.devant && MainActivity.courante != null) MainActivity.courante.plein(); // déjà ouverte à l'heure dite
         tic();
         return START_STICKY;
     }
