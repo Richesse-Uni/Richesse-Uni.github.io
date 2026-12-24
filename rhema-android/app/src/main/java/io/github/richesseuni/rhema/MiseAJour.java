@@ -37,7 +37,7 @@ import java.util.concurrent.Executors;
 
 /**
  * Mises à jour de l'application, prises sur GitHub. Android n'accepte que la même signature.
- * La première demande une confirmation ; ensuite, à partir d'Android 12, elles s'installent seules.
+ * À partir d'Android 12, elles s'installent seules ; avant, Android demande de confirmer.
  * Reçoit aussi la réponse de l'installateur d'Android.
  */
 public class MiseAJour extends BroadcastReceiver {
@@ -201,14 +201,9 @@ public class MiseAJour extends BroadcastReceiver {
 
     // --- Installation ---
 
-    /** Android laisse une application se mettre à jour sans question si c'est elle qui a posé la version actuelle. */
+    /** À partir d'Android 12, une application peut se remplacer elle-même sans question. Si Android a quand même demandé, on n'insiste pas. */
     private static boolean seule(Context c) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !permise(c)) return false;
-        try {
-            return c.getPackageName().equals(c.getPackageManager().getInstallSourceInfo(c.getPackageName()).getInstallingPackageName());
-        } catch (PackageManager.NameNotFoundException impossible) {
-            return false;
-        }
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && permise(c) && prefs(c).getInt("question", 0) != prefs(c).getInt("prete", 0);
     }
 
     /** Jamais pendant une lecture, ni juste avant l'heure : l'application s'arrête un instant pour se remplacer. */
@@ -254,6 +249,14 @@ public class MiseAJour extends BroadcastReceiver {
             Intent question = i.getParcelableExtra(Intent.EXTRA_INTENT);
             MainActivity a = MainActivity.courante;
             if (question != null && a != null && MainActivity.devant && !Etat.verrou(c)) a.lancer(question, 0);
+            else {
+                prefs(c).edit().putInt("question", prefs(c).getInt("prete", 0)).apply(); // l'accueil proposera « Installer »
+                try {
+                    c.getPackageManager().getPackageInstaller().abandonSession(i.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1));
+                } catch (RuntimeException deja) {
+                    Log.w(Etat.TAG, deja);
+                }
+            }
         } else if (r == PackageInstaller.STATUS_FAILURE_ABORTED) {
             dire("", ""); // « Annuler »
         } else if (r != PackageInstaller.STATUS_SUCCESS) {

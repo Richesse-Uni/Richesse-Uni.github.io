@@ -670,7 +670,7 @@ const enMo = t => `${Math.max(1, Math.round(t / 1e6))} Mo`;
 function actionMaj(u) {
   if (u.etat === 'cherche') return ['Je cherche…'];
   if (u.etat === 'telecharge') return [`Téléchargement, ${u.pourcent} %`];
-  if (u.etat === 'installe') return ['Android installe la mise à jour…'];
+  if (u.etat === 'installe') return ['Installation. Rhema se ferme, rouvre-la dans un instant.'];
   if (!u.nouvelle) return ['Chercher une mise à jour', 'majChercher'];
   if (!u.permise) return ['Autoriser Rhema à se mettre à jour', 'sources'];
   return u.prete ? ['Installer', 'majInstaller'] : [`Télécharger et installer (${enMo(u.taille)})`, 'majChercher'];

@@ -198,13 +198,21 @@ const bouton = () => js('document.querySelector("#maj-b").textContent');
 await js('document.querySelector("#maj-b").click()');
 await attendre('un fichier modifié en route est refusé', async () => JSON.parse(await js('Natif.maj()')).etat === 'erreur' && !JSON.parse(await js('Natif.maj()')).prete, 60);
 empreinte = createHash('sha256').update(MAJ).digest('hex');
-await js('document.querySelector("#maj-b").click()');
-await attendre('première mise à jour : Android demande de confirmer', () => /packageinstaller/.test(devant()), 90); await pause(1000); photo('maj-confirmation');
-touche(4); await pause(1500); assert.equal(code(), avant); sh(`am start -n ${APP}/.MainActivity`); await pause(1500); console.log('✓ annulée, elle reste proposée :', await bouton());
-adb(['install', '-r', '-i', APP, process.argv[2]]); // comme si la version actuelle avait été posée par Rhema
-sh(`appops set ${APP} REQUEST_INSTALL_PACKAGES allow`); touche(3); await pause(4000);
-sh(`cmd jobscheduler run -f ${APP} 1`);
-await attendre('les suivantes s’installent seules, sans ouvrir l’application', () => code() === avant + 1, 120);
+if (+sh('getprop ro.build.version.sdk') >= 31) {
+  touche(3); await pause(3000); sh(`cmd jobscheduler run -f ${APP} 1`);
+  await attendre('la mise à jour s’installe seule, sans ouvrir l’application', () => code() === avant + 1, 120);
+  // Retour à l'ancienne version, puis mise à jour voulue, par le bouton.
+  adb(['install', '-r', '-d', process.argv[2]]); await pause(4000); assert.equal(code(), avant);
+  sh(`appops set ${APP} REQUEST_INSTALL_PACKAGES allow`); sh(`am start -n ${APP}/.MainActivity`);
+  await attendre('la mise à jour est proposée', async () => { await js('location.hash = "#/reglages"'); return /installer/i.test(await bouton()); }, 40);
+  await js('document.querySelector("#maj-b").click()').catch(() => {});
+  await attendre('la mise à jour demandée s’installe', () => code() === avant + 1, 90);
+} else {
+  await js('document.querySelector("#maj-b").click()');
+  await attendre('Android demande de confirmer la mise à jour', () => /packageinstaller/.test(devant()), 90); await pause(1000); photo('maj-confirmation');
+  touche(4); await pause(1500); assert.equal(code(), avant); sh(`am start -n ${APP}/.MainActivity`); await pause(1500); console.log('✓ annulée, elle reste proposée :', await bouton());
+  adb(['install', '-r', process.argv[3]]);
+}
 serveur.close(); await pause(4000);
 assert.match(sh(`run-as ${APP} cat files/etat.json`), /"nom":"Test"/); assert(sh('dumpsys alarm').includes(APP)); console.log('✓ notes et rendez-vous gardés');
 sh(`am start -n ${APP}/.MainActivity`);

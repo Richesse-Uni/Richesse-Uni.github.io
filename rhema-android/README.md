@@ -33,7 +33,7 @@ Si le téléphone ne s'est pas bloqué à l'heure : Réglages › Blocage du té
 
 ## Mises à jour
 
-À partir de la version 3, Rhema se met à jour elle-même depuis les *releases* de ce dépôt : elle regarde deux fois par jour en Wi-Fi et à l'ouverture, télécharge, vérifie l'empreinte du fichier, puis le confie à Android. La première fois, il faut autoriser Rhema à installer des applications et confirmer. Ensuite, à partir d'Android 12, l'installation se fait seule ; avant, Android demande une confirmation à chaque fois. Jamais pendant une lecture ni dans le quart d'heure qui la précède. Les notes et la progression sont gardées.
+À partir de la version 3, Rhema se met à jour elle-même depuis les *releases* de ce dépôt : elle regarde deux fois par jour en Wi-Fi et à l'ouverture, télécharge, vérifie l'empreinte du fichier, puis le confie à Android. Il faut autoriser Rhema une fois à installer des applications. À partir d'Android 12, l'installation se fait ensuite seule ; avant, Android demande une confirmation à chaque fois. Jamais pendant une lecture ni dans le quart d'heure qui la précède. Les notes et la progression sont gardées.
 
 Pour publier une mise à jour, il suffit de fusionner dans `main` : `.github/workflows/rhema.yml` numérote, teste, puis publie `rhema.apk` (complète), `rhema-maj.apk` (sans le moteur d'écoute, déjà rangé sur le téléphone) et `version.json`, que lisent les téléphones. Changer de modèle d'écoute demande de changer `Moteur.ID`.
 
