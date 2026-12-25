@@ -37,9 +37,9 @@ final class CompteGoogle {
 
                 @Override
                 public void onError(GetCredentialException e) {
-                    Log.w(Etat.TAG, "Connexion Google : " + e.getType(), e);
+                    Log.w(Etat.TAG, "Connexion Google", e);
                     if (e instanceof GetCredentialCancellationException) s.dire("annule", true);
-                    else s.dire("erreur", e.getType());
+                    else s.dire("erreur", e.getClass().getSimpleName());
                 }
             });
         } catch (RuntimeException e) { // téléphone sans services Google
