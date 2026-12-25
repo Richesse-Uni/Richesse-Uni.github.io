@@ -11,10 +11,10 @@ const OBJECTIF = 3, CHAPITRES = 1189, VERSETS_JOUR = 3;
 
 /* ---------- État ---------- */
 const DEFAUT = {
-  nom: '', pret: false, arme: false, voixOk: false, exiger3: false, secours: true, sorties: [],
+  nom: '', photo: '', pret: false, arme: false, voixOk: false, exiger3: false, secours: true, sorties: [],
   rdvs: [{ id: 'r1', h: '06:00', n: 3, j: [1, 2, 3, 4, 5, 6, 0] }],
   parcours: 'bible', pos: [1, 1], encours: null,
-  lectures: [], journal: [], marques: {}, retenus: [], notes: [], tags: {}, histo: [],
+  lectures: [], journal: [], marques: {}, traits: {}, retenus: [], notes: [], tags: {}, histo: [],
   vue: { theme: 'auto', taille: 19, continu: false, mots: false, version: 'lsg', vitesse: 1 },
 };
 let S = lireEtat();
@@ -281,8 +281,33 @@ const ICONES = {
   bible: '<path d="M12 6c-2-1.6-4.6-2-8-2v14c3.4 0 6 .4 8 2 2-1.600 4.600-2 8-2V4c-3.400 0-6 .4-8 2zM12 6v14"/>',
   journal: '<path d="M5 20h14M6 16l1-4L16 3l3 3-9 9-4 1z"/>',
   versets: '<path d="M7 3h10v18l-5-4-5 4z"/>',
+  ecouter: '<path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z"/>',
+  reciter: '<path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21"/>',
+  chercher: '<circle cx="11" cy="11" r="6.500"/><path d="m16 16 4.500 4.500"/>',
+  progres: '<path d="M4 20h16M7 20v-6M12 20V9M17 20V4"/>',
+  jouer: '<path d="M8 5v14l11-7z"/>', pause: '<path d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/>',
   reglages: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
 };
+const icone = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONES[k]}</svg>`;
+
+/* Les livres en pochettes : l'abréviation en or, le double cercle du logo, une couleur par catégorie. */
+const FAMILLES = [['La Loi', 1, 5], ['Histoire', 6, 17], ['Poésie et sagesse', 18, 22], ['Prophètes', 23, 39], ['Évangiles et Actes', 40, 44], ['Lettres de Paul', 45, 57], ['Autres lettres et Apocalypse', 58, 66]];
+const SIGLES = 'Ge Ex Lé No De Jo Ju Ru 1S 2S 1R 2R 1Ch 2Ch Esd Né Est Jb Ps Pr Ec Ct És Jé La Éz Da Os Joë Am Ab Jon Mi Na Ha So Ag Za Ma Mt Mc Lc Jn Ac Ro 1Co 2Co Ga Ép Ph Col 1Th 2Th 1Ti 2Ti Tit Phm Hé Ja 1P 2P 1Jn 2Jn 3Jn Jd Ap'.split(' ');
+// Une couleur par catégorie : [dernier livre, couleur]. Les Actes et l'Apocalypse, seuls de leur genre, ont la leur.
+const TEINTES = [[5, '#8f5b2c'], [17, '#1f60ba'], [22, '#c23430'], [39, '#cf6a10'], [43, '#1c8c50'], [44, '#1899c6'], [57, '#7642ba'], [65, '#c4428c'], [66, '#8b9a14']];
+const pochette = l => `<span class="pochette" style="--teinte:${TEINTES.find(t => l <= t[0])[1]}" aria-hidden="true"><b class="${SIGLES[l - 1].length > 2 ? 'long' : ''}">${SIGLES[l - 1]}</b></span>`;
+const couverture = (l, c, part) => `<a class="couv" href="#/bible/${l}${c ? '/' + c : ''}">${pochette(l)}${part ? `<span class="avance"><i style="width:${part * 100}%"></i></span>` : ''}<strong>${nomLivre(l)}</strong>${c ? `<span class="doux petit">${l === 19 ? 'Psaume' : 'Chapitre'} ${c}</span>` : ''}</a>`;
+const chapitresLus = (an = jour().slice(0, 4)) => new Set(S.lectures.filter(x => x.d.startsWith(an)).flatMap(x => x.ch));
+
+/** Le double cercle : un fil blanc, et un arc par créneau du jour, en or quand il est lu. */
+function anneau(faits, centre) {
+  const n = faits.length, R = 122, vide = n > 1 ? 5 : 0, pas = 360 / Math.max(n, 1), pt = a => { const t = (a - 90) * Math.PI / 180; return `${(140 + R * Math.cos(t)).toFixed(1)} ${(140 + R * Math.sin(t)).toFixed(1)}`; };
+  const parts = n < 2 ? `<circle class="part ${faits[0] ? 'fait' : ''}" cx="140" cy="140" r="${R}"/>`
+    : faits.map((ok, i) => `<path class="part ${ok ? 'fait' : ''}" d="M${pt(i * pas + vide / 2)}A${R} ${R} 0 ${pas - vide > 180 ? 1 : 0} 1 ${pt((i + 1) * pas - vide / 2)}"/>`).join('');
+  const etoile = (a, t) => { const r = (a - 90) * Math.PI / 180, x = 140 + 134 * Math.cos(r), y = 140 + 134 * Math.sin(r), k = t * .1; return `<path class="etoile" d="M${x} ${y - t}L${x + k} ${y - k}L${x + t} ${y}L${x + k} ${y + k}L${x} ${y + t}L${x - k} ${y + k}L${x - t} ${y}L${x - k} ${y - k}z"/>`; };
+  const lus = faits.filter(Boolean).length;
+  return `<div class="anneau"><svg viewBox="0 0 280 280" role="img" aria-label="${n ? `Créneaux lus aujourd’hui : ${lus} sur ${n}` : 'Aucun créneau aujourd’hui'}"><circle class="fil" cx="140" cy="140" r="134"/>${parts}${etoile(-28, 13)}${etoile(52, 17)}${etoile(226, 15)}</svg><div>${centre}</div></div>`;
+}
 function barre(actif) {
   nav.hidden = !actif;
   nav.innerHTML = [['jour', '#/', 'Aujourd’hui'], ['bible', '#/bible', 'Bible'], ['journal', '#/journal', 'Journal'], ['versets', '#/versets', 'Versets'], ['reglages', '#/reglages', 'Réglages']]
@@ -294,9 +319,10 @@ function poser(html, { actif = null, classe = '' } = {}) {
 }
 const signes = r => (S.retenus.some(x => x.r === r) ? '<span class="cle" aria-label="retenu">★</span>' : '')
   + (S.notes.some(x => x.v.includes(r)) ? '<span class="cle" aria-label="avec une note">✎</span>' : '');
-const htmlVerset = (r, i, texte, contenu) => {
-  const id = `${r}.${i + 1}`, m = S.marques[id];
-  return `<p class="verset ${m ? 'm' + m : ''}" data-r="${id}" role="button" tabindex="0"><sup>${i + 1}</sup><span class="dit">${contenu || esc(texte)}</span><span class="signes">${signes(id)}</span></p>`;
+// La couleur suit les mots, ligne par ligne, et non tout le bloc.
+const htmlVerset = (r, i, contenu, classe = 'dit') => {
+  const id = `${r}.${i + 1}`;
+  return `<p class="verset" data-r="${id}" role="button" tabindex="0"><sup>${i + 1}</sup><span class="${classe}">${contenu}</span><span class="signes">${signes(id)}</span></p>`;
 };
 
 /* ---------- Vues ---------- */
@@ -311,22 +337,24 @@ const VUES = {
     const e = etatNatif(), revoir = aRevoir().length;
     const quand = !r ? 'Aucun créneau' : r.k === 0 ? 'Aujourd’hui' : r.k === 1 ? 'Demain' : new Date(r.d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long' });
     if (p0 !== passage) return;
+    const crens = duJour(), mnt = new Date().getHours() * 60 + new Date().getMinutes();
+    const rayon = [ch[0], ...S.histo, '19.23', '43.1', '20.1'].filter((x, i, l) => l.findIndex(y => y.split('.')[0] === x.split('.')[0]) === i).slice(0, 8);
     poser(`<div class="pile-l">
-      <h1>${S.nom ? `Bonjour ${esc(S.nom)}` : 'Bonjour'}</h1>
+      <header class="salut"><div class="grandir"><p class="doux petit">${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>${S.nom ? `Bonjour ${esc(S.nom)}` : 'Bonjour'}</h1></div>
+        <a class="bloc" href="#/reglages" aria-label="Mon profil">${avatar()}</a></header>
       ${N ? '<div id="maj-accueil"></div>' : ''}
-      <section class="carte pile">
-        <div class="rang entre" style="align-items:flex-end">
-          <div><p class="doux">${quand}</p>${r ? `<p class="heure">${heure(r.h)}</p>` : ''}</div>
-          ${N && r ? `<p class="petit ${S.arme ? 'ok' : 'doux'}">${S.arme ? 'Blocage actif' : '<a href="#/reglages">Blocage inactif</a>'}</p>` : ''}
-        </div>
+      <section class="phare">
+        ${anneau(crens.map(x => fait(x.id, jour())), `<p class="doux">${quand}</p>${r ? `<p class="heure">${heure(r.h)}</p>` : ''}${N && r ? `<p class="etat ${S.arme ? 'ok' : ''}">${S.arme ? 'Blocage actif' : '<a href="#/reglages">Blocage inactif</a>'}</p>` : ''}`)}
         <p>${pluriel(ch.length, 'chapitre')} : <strong>${esc(resume(ch))}</strong></p>
         <button class="principal large" data-a="lire">${c ? 'Reprendre la lecture' : 'Lire à voix haute'}</button>
-        <ul class="creneaux" aria-label="Créneaux d’aujourd’hui">${duJour().map(x => { const ok = fait(x.id, jour()); return `<li class="${ok ? 'fait' : ''}"><span>${heure(x.h)}</span><span class="petit">${pluriel(x.n, 'chapitre')}</span><span class="petit">${ok ? 'Lu' : minutes(x.h) <= new Date().getHours() * 60 + new Date().getMinutes() ? 'À lire' : 'À venir'}</span></li>`; }).join('')}</ul>
-        <a href="#/reglages">Ajouter ou modifier un créneau</a>
+        <ul class="creneaux" aria-label="Créneaux d’aujourd’hui">${crens.map(x => { const ok = fait(x.id, jour()); return `<li class="${ok ? 'fait' : ''}"><span>${heure(x.h)}</span><span class="petit">${pluriel(x.n, 'chapitre')}</span><span class="petit">${ok ? 'Lu' : minutes(x.h) <= mnt ? 'À lire' : 'À venir'}</span></li>`; }).join('')}</ul>
+        <p class="petit"><a href="#/reglages">Ajouter ou modifier un créneau</a></p>
       </section>
       ${N ? `<p class="petit ${S.arme && e.garde && e.prochain ? 'doux' : 'note'}">${annonceProchain(e)}</p>` : ''}
       ${N && S.arme && !e.garde ? '<a class="note bloc" href="#/reglages"><strong>Rends la sortie impossible</strong><br>Il reste une autorisation à donner pour que la lecture recouvre tout le téléphone.</a>' : ''}
-      <section class="pile">${htmlSemaine()}</section>
+      <nav class="raccourcis" aria-label="Raccourcis">${[['ecouter', '#/bible/' + ch[0].replace('.', '/'), 'Écouter'], ['reciter', '#/memoire', 'Réciter'], ['chercher', '#/chercher', 'Chercher'], ['progres', '#/progres', 'Progrès']].map(([k, h, t]) => `<a href="${h}" data-c="${k}">${icone(k)}${t}</a>`).join('')}</nav>
+      <section class="pile"><h2>Continuer dans la Bible</h2><div class="rayon">${rayon.map(x => couverture(...x.split('.').map(Number))).join('')}</div></section>
+      <section class="carte pile">${htmlSemaine()}</section>
       <section class="pile">
         <h2>${OBJECTIF} fois la Bible en ${an}</h2>
         <div class="tours" role="img" aria-label="${lus} chapitres lus sur ${OBJECTIF * CHAPITRES}">${[0, 1, 2].map(i => `<span class="tour"><i style="width:${Math.max(0, Math.min(1, lus / CHAPITRES - i)) * 100}%"></i></span>`).join('')}</div>
@@ -340,26 +368,27 @@ const VUES = {
           : `<li class="vide"><span class="puce"></span>Touche un verset en lisant pour le retenir</li>`).join('')}</ul>
         ${revoir ? `<a class="bouton large" href="#/memoire">Réciter ${revoir > 1 ? `mes ${revoir} versets` : 'mon verset'} à revoir</a>` : ''}
       </section>
-      <section class="pile">
+      <section class="carte pile">
         <h2>Marcher avec le Saint-Esprit</h2>
         <p class="parole">${esc(verset)}</p>
         <p class="doux">${titreVerset(sr)}. ${invitation}</p>
       </section>
     </div>`, { actif: 'jour' });
     if (N) annonceMaj($('#maj-accueil'));
+    $('[data-c=ecouter]').onclick = () => { parole.voulu = ch[0]; };
     $('[data-a=lire]').onclick = () => { if (!S.encours) nouvelleSession(r && r.k === 0 ? r.id : null, false); aller('#/lecture'); };
   },
 
   tutoriel() {
     const demo = (t, manque = -1) => { let k = 0; return `<p class="demo${manque < 0 ? ' anime' : ''}" aria-hidden="true">${t.split(' ').map(m => `<span class="${k === manque ? 'manque' : 'lu'}" style="--k:${k++}">${m}</span>`).join(' ')}</p>`; };
     const pages = [
-      `<img class="logo" src="logo.webp" width="200" height="200" alt="Rhema Bible : lire, méditer, vivre"><h1>Bienvenue dans Rhema Bible</h1>
+      `<img class="logo" src="logo.webp" width="200" height="200" alt="Rhéma Bible"><h1>Bienvenue dans Rhema Bible</h1>
         <p>${N ? 'Une ou plusieurs fois par jour, aux heures que tu choisis, ton téléphone se bloque. Il se débloque quand tu as lu tes chapitres à voix haute.' : 'À l’heure que tu choisis, tu lis tes chapitres à voix haute. Ta lecture est validée quand tout est lu.'}</p><p>Rhema t’accueille en te parlant, avec un conseil de lecture.</p>`,
       `<h1>Lis à voix haute, chaque mot s’allume</h1>${demo('Ta parole est une lampe à mes pieds')}
         <p>Touche « Lire à voix haute », puis lis normalement. Les mots s’allument après une petite pause, quand Rhema les a compris.</p><p>Lire dans sa tête ne compte pas.</p>`,
       `<h1>S’il manque un mot, relis la phrase</h1>${demo('Et une lumière sur mon sentier', 2)}
         <p>Un mot long que Rhema n’a pas entendu se souligne. Relis toute la phrase, pas seulement le mot.</p><p>Les petits mots, comme « y », « à » ou « de », ne te retiennent pas si le reste de la phrase est lu.</p>`,
-      `<h1>Garde ce que Dieu te dit</h1><ul class="points"><li><strong>Touche un verset</strong> pour le surligner, le noter ou le retenir.</li><li><strong>Retiens 3 versets</strong> par jour : tu les revois dans Versets.</li><li><strong>Après la lecture</strong>, écris ou dicte ce que tu as compris et ton rhema.</li></ul>
+      `<h1>Garde ce que Dieu te dit</h1><ul class="points"><li><strong>Touche un verset</strong> pour le surligner, en entier ou mot par mot, le noter ou le retenir.</li><li><strong>Retiens 3 versets</strong> par jour : tu les revois dans Versets.</li><li><strong>Après la lecture</strong>, écris ou dicte ce que tu as compris et ton rhema.</li></ul>
         <p>Avec 10 chapitres par jour, tu lis toute la Bible 3 fois dans l’année.</p>`,
       ...(N ? [`<h1>En cas de besoin</h1><ul class="points"><li><strong>Appel d’urgence</strong> reste possible pendant le blocage, et tu peux répondre aux appels.</li><li><strong>Je ne peux pas lire</strong> débloque sans lecture, une fois par semaine et après 2 minutes d’attente.</li></ul>
         <p>${S.pret ? 'Pour revoir ce tutoriel, va dans Réglages.' : 'Il te reste à choisir ton heure et à donner les autorisations. Fais aussi le test de voix.'}</p>`] : []),
@@ -449,7 +478,9 @@ const VUES = {
 
   reglages() {
     poser(`<div class="pile-l"><h1>Réglages</h1>
-      ${Compte.ouvert() ? '<section class="pile"><h2>Mon compte</h2><div id="b-compte" class="pile"></div></section>' : ''}
+      <section class="carte pile"><h2>Mon profil</h2><div id="b-photo"></div>
+        <label><span>Prénom</span><input type="text" id="nom" autocomplete="given-name" value="${esc(S.nom)}"></label>
+        ${Compte.ouvert() ? '<div id="b-compte" class="pile"></div>' : ''}</section>
       <section class="pile"><h2>Mes créneaux de lecture</h2><div id="b-rdv" class="pile"></div></section>
       <section class="pile"><h2>Mon parcours</h2><div id="b-parcours" class="pile"></div></section>
       <section class="pile"><h2>Blocage du téléphone</h2><div id="b-blocage" class="pile"></div></section>
@@ -458,12 +489,11 @@ const VUES = {
       <section class="pile"><h2>Aide</h2><a class="bouton large" href="#/tutoriel">Revoir le tutoriel</a></section>
       ${N ? '<section class="pile"><h2>Mises à jour</h2><div id="b-maj" class="pile"></div></section>' : ''}
       <section class="pile"><h2>Mes données</h2>
-        <label><span>Prénom</span><input type="text" id="nom" value="${esc(S.nom)}"></label>
         <p class="doux">Notes, versets et progression restent sur ce téléphone${Compte.lire() ? ' et dans ton compte' : N ? ' et, si tu utilises la sauvegarde Google, dans ton compte à toi' : ''}. ${Compte.lire() ? '' : 'Fais une copie avant d’en changer.'}</p>
         <div class="rang" style="flex-wrap:wrap"><button data-a="copie">Enregistrer une copie</button><button data-a="restaurer">Restaurer une copie</button><input type="file" id="fichier" accept="application/json,.json" hidden></div>
       </section>
       <section class="pile petit doux"><h2>Sources</h2><p>Textes : Louis Segond 1910, J. N. Darby, D. Martin (domaine public). Écoute sur Android : <a href="https://huggingface.co/nvidia/canary-180m-flash">Canary 180M Flash</a> de NVIDIA, CC BY 4.0. Mots hébreux et grecs : <a href="https://www.stepbible.org">STEPBible.org</a>, CC BY 4.0, reliés au français par calcul. Références : <a href="https://www.openbible.info">OpenBible.info</a>, CC BY.</p></section></div>`, { actif: 'reglages' });
-    compte.montrer(); blocRdv($('#b-rdv')); blocParcours($('#b-parcours')); blocBlocage($('#b-blocage')); blocAffichage($('#b-affichage')); blocGuide($('#b-guide')); if (N) blocMaj($('#b-maj'));
+    blocPhoto($('#b-photo')); compte.montrer(); blocRdv($('#b-rdv')); blocParcours($('#b-parcours')); blocBlocage($('#b-blocage')); blocAffichage($('#b-affichage')); blocGuide($('#b-guide')); if (N) blocMaj($('#b-maj'));
     $('#nom').oninput = e => { S.nom = e.target.value.trim(); sauver(); };
     $('[data-a=copie]').onclick = () => {
       const t = JSON.stringify(S), nom = `rhema-${jour()}.json`;
@@ -510,9 +540,9 @@ async function vueLire(c) {
   const p0 = passage, r = c.ch[c.i], [l, n] = r.split('.').map(Number), vs = await chapitre(l, n);
   if (p0 !== passage) return;
   if (N) N.preparerEcoute();
-  suivi = new Ecoute.Suivi(vs, c.lus);
+  suivi = new Ecoute.Suivi(vs, c.lus); feuillet = null;
   poser(`<div class="entete-lecture"><div class="rang entre"><h1 style="font-size:1.375rem">${titreChap(r)}</h1><span class="doux petit" id="ou"></span></div><div class="jauge"><i id="jauge"></i></div></div>
-    <div class="texte">${suivi.versets.map((V, i) => htmlVerset(r, i, '', V.morceaux.map((m, k) => `<span data-k="${k}">${esc(m.t)}</span>`).join(''))).join('')}</div>
+    <div class="texte">${suivi.versets.map((V, i) => htmlVerset(r, i, V.morceaux.map((m, k) => `<span data-k="${k}">${esc(m.t)}</span>`).join(''), classeDit(`${r}.${i + 1}`))).join('')}</div>
     <div style="margin-top:2rem">${pied(c)}</div>
     <div class="micro"><div><p class="entendu" id="entendu" aria-live="polite"></p><button class="large" id="oublis" hidden></button><button class="principal large" id="micro"></button>
       ${N || Reco ? '' : '<button class="large" id="manuel" style="margin-top:.5rem">J’ai lu ce chapitre à voix haute</button>'}</div></div>`, { classe: 'lecture' });
@@ -847,7 +877,7 @@ window.Rhema = {
   // true si le retour a été traité ici
   retour() {
     if (feuille.open) { feuille.close(); return true; }
-    if (choisis.size) { deselectionner(); return true; }
+    if (choisis.size || crayon.actif) { deselectionner(); return true; }
     const h = location.hash;
     if (S.encours?.verrou) { if (h !== '#/lecture') location.replace('#/lecture'); return true; }
     if (!h || h === '#/' || h === '#/bienvenue' || h === '#/tutoriel' && !S.pret) return false;

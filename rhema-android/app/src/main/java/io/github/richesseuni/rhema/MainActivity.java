@@ -184,10 +184,10 @@ public class MainActivity extends Activity {
         Ecran.signaler("etat");
     }
 
-    boolean choisirFichier(ValueCallback<Uri[]> cb) {
+    boolean choisirFichier(ValueCallback<Uri[]> cb, String type) {
         if (choix != null) choix.onReceiveValue(null);
         choix = cb;
-        if (lancer(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), IMPORT)) return true;
+        if (lancer(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type), IMPORT)) return true;
         choix = null;
         return false;
     }

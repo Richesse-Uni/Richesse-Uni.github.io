@@ -22,10 +22,10 @@ const devant = () => (sh('dumpsys activity activities').match(/(?:topResumedActi
 const fenetre = () => sh('dumpsys window windows').split(/\n(?=\s*Window #)/).some(w => w.includes(APP) && /ty=(ACCESSIBILITY_OVERLAY|2032)/.test(w) && /isVisible=true|isOnScreen=true/.test(w));
 const kiosque = () => (sh('dumpsys activity activities').match(/mLockTaskModeState=(\w+)/) || [])[1];
 // Lit l'image réellement affichée. Rhema couvre tout si le haut (heure, notifications) et le bas (barre d'accueil) ont sa couleur de nuit.
-const NUIT = [15, 28, 34];
+const NUIT = [11, 11, 13]; // #0b0b0d : à 2 près, un écran éteint ou une barre noire (0, 0, 0) ne passe pas pour Rhema
 function couvert() {
   const b = adb(['exec-out', 'screencap'], { encoding: null }), l = b.readUInt32LE(0), h = b.readUInt32LE(4), o = b.length - l * h * 4;
-  const nuit = (x, y) => NUIT.every((v, i) => Math.abs(b[o + (y * l + x) * 4 + i] - v) <= 6);
+  const nuit = (x, y) => NUIT.every((v, i) => Math.abs(b[o + (y * l + x) * 4 + i] - v) <= 2);
   const bords = [.1, .3, .5, .7, .9].flatMap(x => [2, 40].map(y => [Math.round(l * x), y])).concat([2, h >> 2, h >> 1, h - 200].flatMap(y => [[3, y], [l - 4, y]]));
   const ratees = bords.filter(([x, y]) => !nuit(x, y));
   return ratees.length <= 2 ? '' : 'autre chose que l’écran de nuit : ' + ratees.map(([x, y]) => `${x},${y}=${[...b.subarray(o + (y * l + x) * 4, o + (y * l + x) * 4 + 3)].join('/')}`).join(' '); // l'encoche de l'appareil peut masquer un point ou deux

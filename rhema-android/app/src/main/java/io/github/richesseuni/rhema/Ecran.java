@@ -80,7 +80,7 @@ final class Ecran {
             @Override
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 MainActivity a = MainActivity.courante;
-                return a != null && a.choisirFichier(cb);
+                return a != null && a.choisirFichier(cb, p.getAcceptTypes().length > 0 && p.getAcceptTypes()[0].startsWith("image/") ? "image/*" : "*/*");
             }
         });
         web.setOnLongClickListener(v -> Etat.verrou(app)); // pas de menu de sélection pendant le blocage
