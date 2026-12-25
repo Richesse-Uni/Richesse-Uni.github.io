@@ -1,6 +1,6 @@
 /* Rhema, la colombe : ce qu'elle sait de la personne, ce qu'elle choisit de dire, et quand.
-   Tout se passe sur le téléphone. Ses phrases sont écrites ici ; le texte des versets vient toujours de la Bible de l'application,
-   dans la version choisie. Elle n'invente ni verset, ni référence, ni progrès. */
+   Tout se passe sur le téléphone. Ses phrases sont écrites ici. Elle redit un verset avec ses mots pour encourager, sans guillemets,
+   et la référence en dessous mène au vrai texte de la Bible. Elle n'invente ni verset, ni référence, ni progrès. */
 'use strict';
 
 const Mascotte = (() => {
@@ -48,6 +48,97 @@ const Mascotte = (() => {
     retour: ['Recommencer', [['25.3.22', 'Jérusalem est détruite. Au milieu du deuil, le poète se souvient de la bonté de Dieu.'], ['25.3.23', 'Jérusalem est détruite. Au milieu du deuil, le poète se souvient de la bonté de Dieu.'], ['40.11.28', 'Jésus s’adresse à ceux qui l’écoutent.'], ['20.24.16', 'Un conseil de sagesse sur les chutes du juste.']]],
     soir: ['Finir la journée', [['19.4.8', 'Une prière de David, dans un moment de détresse.'], ['19.121.4', 'Un chant des pèlerins en route vers Jérusalem.'], ['19.91.1', 'Un psaume de confiance.'], ['19.23.2', 'David parle de Dieu comme de son berger.'], ['19.103.2', 'David s’invite lui-même à remercier Dieu.']]],
     joie: ['Dire merci', [['19.103.2', 'David s’invite lui-même à remercier Dieu.'], ['52.5.18', 'Les derniers conseils de Paul aux chrétiens de Thessalonique.'], ['19.119.162', 'Le psalmiste dit sa joie devant la parole de Dieu.'], ['19.100.4', 'Un psaume pour entrer dans le temple avec reconnaissance.']]],
+  };
+  // Le même verset, avec les mots de Rhema : le sens du texte, rien de plus, dit à la personne qui lit.
+  const PAROLES = {
+    '59.4.8': 'Fais un pas vers Dieu : il s’approche aussi de toi.',
+    '24.29.13': 'Cherche Dieu de tout ton cœur : il se laisse trouver.',
+    '19.145.18': 'Parle à Dieu avec sincérité : il est tout près de ceux qui l’appellent.',
+    '19.42.2': 'As-tu soif de Dieu ? Dis-le-lui, comme dans ce psaume.',
+    '66.3.20': 'Jésus est à la porte, et il frappe. Ouvre-lui, et partage ce moment avec lui.',
+    '48.6.9': 'Ne te lasse pas de faire le bien. La récolte vient en son temps, alors tiens bon.',
+    '58.12.1': 'Dépose ce qui t’alourdit, et continue ta course avec persévérance. Tant de témoins de la foi t’entourent !',
+    '46.15.58': 'Tiens ferme : ce que tu fais pour le Seigneur n’est jamais perdu.',
+    '50.1.6': 'Dieu a commencé quelque chose de bon en toi, et il ira jusqu’au bout.',
+    '20.24.16': 'Une chute n’est pas la fin : le juste tombe sept fois, et il se relève.',
+    '28.6.3': 'Cherche à connaître Dieu : sa venue est aussi sûre que le lever du jour.',
+    '24.9.24': 'Ta plus belle richesse, c’est de connaître Dieu, lui qui aime la bonté et la justice.',
+    '43.17.3': 'La vie éternelle, c’est connaître le seul vrai Dieu, et Jésus qu’il a envoyé.',
+    '61.3.18': 'Continue de grandir dans la grâce, et apprends à mieux connaître Jésus.',
+    '28.6.6': 'Ce que Dieu aime, c’est un cœur fidèle qui le connaît, plus que de grands gestes religieux.',
+    '19.119.18': 'Avant de lire, demande à Dieu d’ouvrir tes yeux sur les merveilles de sa Parole.',
+    '59.1.5': 'Il te manque de la sagesse ? Demande-la à Dieu : il donne simplement, sans faire de reproche.',
+    '42.24.45': 'Jésus a ouvert l’esprit de ses disciples pour qu’ils comprennent les Écritures. Demande-lui la même chose.',
+    '19.119.130': 'La Parole de Dieu éclaire, et même les plus simples peuvent la comprendre.',
+    '55.2.7': 'Prends le temps de réfléchir à ce que tu lis : le Seigneur donne l’intelligence.',
+    '16.8.8': 'Lis clairement, et cherche le sens. C’est ainsi que le peuple a compris la Parole.',
+    '19.119.11': 'Garde la Parole tout au fond de ton cœur : elle t’aide à dire non au péché.',
+    '6.1.8': 'Garde la Parole sur tes lèvres, médite-la jour et nuit, et vis ce qu’elle dit.',
+    '5.6.6': 'Ce que Dieu dit n’est pas fait pour rester sur la page : laisse-le entrer dans ton cœur.',
+    '20.4.4': 'Retiens dans ton cœur les paroles de sagesse que tu reçois : elles mènent à la vie.',
+    '19.1.2': 'Quel bonheur de prendre plaisir à la Parole, et de la méditer jour et nuit !',
+    '41.9.24': 'Tu crois, et tu doutes en même temps ? Dis-le à Jésus : un père l’a fait avant toi.',
+    '41.9.23': 'Ce qui te semble impossible ne l’est pas pour qui met sa foi en Jésus.',
+    '58.11.1': 'Croire, c’est tenir ferme à ce que tu espères, même sans le voir encore.',
+    '45.10.17': 'La foi naît de l’écoute. Lis à voix haute, et écoute la parole du Christ.',
+    '20.3.5': 'Fais confiance à Dieu de tout ton cœur. Tu n’as pas à t’appuyer sur ta seule sagesse.',
+    '20.3.6': 'Pense à Dieu dans tout ce que tu fais : il aplanit le chemin.',
+    '19.37.5': 'Confie ton chemin à Dieu, et fais-lui confiance : il agit.',
+    '6.1.9': 'Courage, ne te laisse pas effrayer : Dieu est avec toi dans tout ce que tu entreprends.',
+    '24.17.7': 'Quel bonheur de mettre sa confiance en Dieu, et tout son espoir en lui !',
+    '19.56.4': 'Avec Dieu et sa parole, tu peux avancer sans crainte.',
+    '23.41.10': 'N’aie pas peur : Dieu est avec toi. Il te fortifie, il t’aide et il te soutient.',
+    '19.34.18': 'Ton cœur est brisé ? Dieu est tout près de toi.',
+    '19.46.1': 'Quand tout tremble, Dieu est un refuge. Viens t’abriter près de lui.',
+    '47.12.9': 'Ta faiblesse n’est pas un obstacle : la grâce de Dieu te suffit, et sa force s’y montre.',
+    '43.16.33': 'Il y a des moments difficiles, Jésus l’a dit. Mais courage : il a vaincu le monde.',
+    '23.40.31': 'Tes forces baissent ? Espère en Dieu : il les renouvelle, comme l’aigle qui reprend son vol.',
+    '19.23.4': 'Même dans la vallée la plus sombre, n’aie pas peur : ton berger marche avec toi.',
+    '59.1.22': 'Ne fais pas qu’écouter la Parole : vis-la, même par un petit geste.',
+    '40.7.24': 'Écoute Jésus, et fais ce qu’il dit : tu bâtis ta maison sur le roc.',
+    '43.13.17': 'Tu sais ce que Jésus demande ? Le bonheur, c’est de le faire.',
+    '42.11.28': 'Quel bonheur d’écouter la parole de Dieu, et de la garder !',
+    '19.119.105': 'Tu ne vois pas toute la route ? La Parole éclaire ton prochain pas.',
+    '5.30.14': 'La Parole n’est pas loin : elle est dans ta bouche et dans ton cœur, pour que tu la vives.',
+    '43.14.26': 'Tu as de l’aide pour apprendre : le Saint-Esprit enseigne, et il rappelle les paroles de Jésus.',
+    '48.5.25': 'L’Esprit te donne la vie : laisse-le aussi guider tes pas.',
+    '42.11.13': 'Demande le Saint-Esprit à ton Père céleste : il aime le donner.',
+    '26.36.27': 'Dieu met son Esprit en nous pour nous apprendre à marcher dans ses voies.',
+    '45.8.14': 'Te laisser conduire par l’Esprit de Dieu, c’est vivre comme son enfant.',
+    '43.16.13': 'L’Esprit de vérité est un guide : laisse-le te conduire dans la vérité.',
+    '66.1.3': 'Lire la Parole à voix haute, l’écouter et la garder : voilà un vrai bonheur.',
+    '54.4.13': 'Applique-toi à la lecture. Paul l’a conseillé à Timothée, et c’est bon pour toi aussi.',
+    '55.3.16': 'Toute l’Écriture vient de Dieu. Laisse-la t’enseigner, te corriger et te faire grandir.',
+    '40.24.35': 'Tout passe, même le ciel et la terre. Les paroles de Jésus, elles, restent.',
+    '23.55.11': 'La parole de Dieu ne revient jamais sans effet. Laisse-la faire son travail.',
+    '19.119.103': 'Savoure la Parole doucement : elle est plus douce que le miel.',
+    '40.4.4': 'Ton corps a besoin de pain, et ton cœur a besoin de chaque parole de Dieu.',
+    '24.15.16': 'Dévore la Parole comme un bon repas : elle met la joie dans le cœur.',
+    '60.2.2': 'Aie soif de la Parole comme un tout-petit a soif de lait : elle te fait grandir.',
+    '19.119.162': 'Ouvre ta Bible comme on ouvre un trésor, et réjouis-toi de ce que tu y trouves.',
+    '43.14.27': 'Jésus te donne sa paix, pas comme celle du monde. Que ton cœur ne se trouble pas.',
+    '50.4.6': 'Ne garde pas tes inquiétudes pour toi : parle de tout à Dieu, et dis-lui merci.',
+    '50.4.7': 'La paix de Dieu dépasse tout ce qu’on peut comprendre. Qu’elle garde ton cœur et tes pensées.',
+    '40.11.28': 'Tu portes trop de choses ? Viens à Jésus : il donne du repos.',
+    '19.94.19': 'Quand tes pensées s’agitent, laisse Dieu te consoler : il rend la joie.',
+    '45.15.13': 'Que Dieu te remplisse de joie et de paix, et que l’espérance déborde en toi !',
+    '19.16.11': 'Dieu te montre le chemin de la vie. Près de lui, la joie est immense.',
+    '19.90.12': 'Tes jours sont précieux. Demande à Dieu de t’apprendre à bien les compter.',
+    '40.6.33': 'Mets le royaume de Dieu à la première place, et confie-lui le reste.',
+    '41.1.35': 'Jésus aussi cherchait un moment calme pour prier, très tôt le matin. Trouve le tien.',
+    '41.6.31': 'Viens un peu à l’écart, et repose-toi : Jésus l’a proposé à ses amis débordés.',
+    '19.119.37': 'Détourne les yeux de ce qui est vide, et demande à Dieu de te faire vivre dans sa voie.',
+    '46.6.12': 'Tout est permis, mais tout n’est pas utile. Ne laisse rien te dominer, pas même ton téléphone.',
+    '40.26.41': 'Veille et prie : ton cœur veut bien faire, mais tes forces sont petites.',
+    '25.3.22': 'La bonté de Dieu n’est pas épuisée. Tu peux revenir vers lui.',
+    '25.3.23': 'Chaque matin, la bonté de Dieu est toute neuve. Aujourd’hui aussi.',
+    '19.4.8': 'Couche-toi en paix : c’est Dieu qui te garde.',
+    '19.121.4': 'Tu peux fermer les yeux : Dieu, lui, ne dort pas.',
+    '19.91.1': 'Repose-toi à l’abri de Dieu, sous son ombre.',
+    '19.23.2': 'Respire : ton berger te mène près des eaux calmes.',
+    '19.103.2': 'Souviens-toi de ce que Dieu a fait de bon pour toi, et dis-lui merci.',
+    '52.5.18': 'Dis merci en toute circonstance : cherche une raison, même petite.',
+    '19.100.4': 'Entre dans la présence de Dieu avec un merci et un chant.',
   };
   const PROPOSES = ['paix', 'epreuve', 'confiance', 'perseverance', 'proximite', 'foi', 'esprit', 'comprendre', 'pratique', 'retour', 'joie', 'soir'];
 
@@ -129,9 +220,9 @@ const Mascotte = (() => {
     if (buts.length) { const b = MOTIFS[pris(buts, k)]; const n = Math.floor(k / buts.length); return { theme: pris(b[1].split(' '), n), texte: pris(b[2], n) }; }
     return { theme: 'lecture', texte: '' };
   }
-  const verset = (theme, k) => { const [ref, contexte] = pris(THEMES[theme][1], k); return { ref, contexte }; };
+  const verset = (theme, k) => { const [ref, contexte] = pris(THEMES[theme][1], k); return { ref, contexte, parole: PAROLES[ref] }; };
 
-  /** @returns {{quoi, pose, texte, theme?, ref?, contexte?}} */
+  /** @returns {{quoi, pose, texte, theme?, ref?, contexte?, parole?}} */
   function message(p, c, quoi = situation(p, c)) {
     const k = c.jour;
     if (quoi === 'connaissance') return { quoi, pose: 'accueil', texte: remplir('Coucou{n} ! Moi, c’est Rhema. J’aimerais savoir ce qui te donne envie de lire la Bible, pour mieux t’encourager.', c) };
@@ -148,7 +239,7 @@ const Mascotte = (() => {
   /* ---------- Les rappels des sept prochains jours ---------- */
   const JOURS = 7, AVANCE = 10 * 60000;
   /** @param o { maintenant, rdvs, arme, fait(id), contexte(k) } ; contexte(k) : la situation dans k jours si rien n'est lu d'ici là
-      @returns {{t, titre, texte, ref?}[]} jamais plus de sept jours : sans nouvelles, Rhema se tait. */
+      @returns {{t, titre, texte, ref?, parole?}[]} jamais plus de sept jours : sans nouvelles, Rhema se tait. */
   function rappels(p, o) {
     const r = [];
     if (!p?.rappel && !p?.soir) return r;
@@ -161,9 +252,9 @@ const Mascotte = (() => {
         if (k === 0 && o.fait(x.id)) return;
         const t = a(k, x.h).getTime() - (o.arme ? AVANCE : 0), quoi = c.sans !== null && c.sans >= PAUSE ? 'invite' : o.arme ? 'bientot' : 'maintenant';
         const m = message(p, { ...c, jour: c.jour + i, ch: c.titres ? c.titres(x) : c.ch }, quoi);
-        r.push({ t, titre: 'Rhema', texte: m.texte, ref: m.ref });
+        r.push({ t, titre: 'Rhema', texte: m.texte, ref: m.ref, parole: m.parole });
       });
-      if (p.soir) { const m = message(p, c, 'soir'); r.push({ t: a(k, p.soirH || '21:00').getTime(), titre: 'Rhema', texte: m.texte, ref: m.ref }); }
+      if (p.soir) { const m = message(p, c, 'soir'); r.push({ t: a(k, p.soirH || '21:00').getTime(), titre: 'Rhema', texte: m.texte, ref: m.ref, parole: m.parole }); }
     }
     return r.filter(x => x.t > o.maintenant + 30000).sort((x, y) => x.t - y.t);
   }
@@ -190,6 +281,6 @@ const Mascotte = (() => {
     ['Je veux remercier Dieu', 'priere', 'Prends un moment de silence et parle-lui avec tes mots. Moi, je me tais.', ''],
   ];
 
-  return { MOTIFS, FREINS, TONS, THEMES, PROPOSES, DIRE, POSES, ETAPES, PAUSE, REPONSES, connu, situation, message, phrase, verset, rappels, question };
+  return { MOTIFS, FREINS, TONS, THEMES, PAROLES, PROPOSES, DIRE, POSES, ETAPES, PAUSE, REPONSES, connu, situation, message, phrase, verset, rappels, question };
 })();
 if (typeof module !== 'undefined') module.exports = Mascotte;

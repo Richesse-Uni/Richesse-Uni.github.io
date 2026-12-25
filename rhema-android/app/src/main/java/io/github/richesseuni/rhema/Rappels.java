@@ -19,6 +19,7 @@ import org.json.JSONObject;
 
 /** Les messages de Rhema, préparés par l'interface pour sept jours au plus. Rien n'est envoyé si la personne ne l'a pas demandé. */
 public class Rappels extends BroadcastReceiver {
+    static final String VERSET = "verset";
     private static final String CANAL = "messages";
     private static final int ID = 5;
     /** Un message en retard (téléphone éteint, par exemple) ne sert plus à rien. */
@@ -79,10 +80,14 @@ public class Rappels extends BroadcastReceiver {
         String texte = m.optString("texte");
         // Sur l'écran verrouillé : seulement qu'il y a un message, pas ce que la personne a confié.
         Notification publique = base(c).setContentTitle(m.optString("titre")).setContentText("Un mot pour toi").build();
-        nm.notify(ID, base(c).setContentTitle(m.optString("titre")).setContentText(texte)
+        Notification.Builder b = base(c).setContentTitle(m.optString("titre")).setContentText(texte)
                 .setStyle(new Notification.BigTextStyle().bigText(texte))
                 .setLargeIcon(Icon.createWithResource(c, R.drawable.colombe))
-                .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(publique).build());
+                .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(publique);
+        String ref = m.optString("ref");
+        if (!ref.isEmpty()) b.addAction(new Notification.Action.Builder(null, m.optString("lire"),
+                PendingIntent.getActivity(c, 5, new Intent(c, MainActivity.class).putExtra(VERSET, ref), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)).build());
+        nm.notify(ID, b.build());
     }
 
     private static Notification.Builder base(Context c) {

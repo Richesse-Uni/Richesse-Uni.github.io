@@ -24,23 +24,16 @@ function etapes(e) {
 const motDeFin = e => { const c = etatRhema(), x = etapes(e); return Mascotte.message(S.profil, { ...c, ...x }, x.parcours ? 'parcours' : x.livre ? 'livre' : Mascotte.ETAPES.includes(c.serie) ? 'serie' : 'fini'); };
 
 /* ---------- Sa bulle ---------- */
-// Trois voix, jamais mélangées : les mots de Rhema dans la bulle, le verset entre guillemets avec sa référence, puis le contexte.
-const extrait = t => t.trim().replace(/[,;:]$/, '…'); // un verset peut s'arrêter au milieu d'une phrase : on le montre
+// Rhema redit le verset avec ses mots, sans guillemets. La référence, en dessous, ouvre le vrai texte dans la Bible.
 const insecable = t => t.replace(/ ([?!:;»])/g, '\u00a0$1').replace(/« /g, '«\u00a0');
-async function citation(m) {
-  if (!m.ref) return '';
-  const [l, c, v] = m.ref.split('.').map(Number); let ver = S.vue.version, t;
-  try { t = (await chapVersion(ver, l, c))[v - 1]; } catch (_) { /* cette version n'est pas sur le téléphone, et il n'y a pas de réseau */ }
-  if (!t) { ver = 'lsg'; t = await texteVerset(m.ref); }
-  return `<figure class="cite"><blockquote class="bible">« ${esc(insecable(extrait(t)))} »</blockquote><figcaption><a href="${lienVerset(m.ref)}">${titreVerset(m.ref)}</a>, ${VERSIONS[ver][1].split(',')[0]}. ${m.contexte || ''}</figcaption></figure>`;
-}
+const motRhema = m => m.ref ? `<figure class="redit"><p>${esc(insecable(m.parole))}</p><figcaption><a href="${lienVerset(m.ref)}">Lire ${titreVerset(m.ref)} dans la Bible</a><span>${m.contexte}</span></figcaption></figure>` : '';
 const bulle = (m, suite = '') => `<div class="phare rhema"><div class="rang"><img src="mascotte/${m.pose}.webp" width="104" height="104" alt="Rhema, la colombe"><p class="bulle">${esc(insecable(m.texte))}</p></div>${suite}</div>`;
 
 async function carteDuJour() {
   const m = Mascotte.message(S.profil, etatRhema());
   if (m.quoi === 'connaissance') return bulle(m, '<div class="rang"><button class="grandir" data-r="tard">Plus tard</button><a class="bouton principal grandir" href="#/rhema/questions">Répondre</a></div>');
   const lire = ['jour', 'premiere', 'retour'].includes(m.quoi) ? `<button class="principal large" data-a="lire">${S.encours ? 'Reprendre la lecture' : 'Lire à voix haute'}</button>` : '';
-  return bulle(m, await citation(m) + lire + `<p class="petit"><a href="#/rhema">${m.quoi === 'parcours' ? 'Choisir une nouvelle étape' : 'Rhema et moi'}</a></p>`);
+  return bulle(m, motRhema(m) + lire + `<p class="petit"><a href="#/rhema">${m.quoi === 'parcours' ? 'Choisir une nouvelle étape' : 'Rhema et moi'}</a></p>`);
 }
 function brancherCarte() { const b = $('[data-r=tard]'); if (b) b.onclick = () => { S.profil.vu = jour(); sauver(); VUES.accueil(); }; }
 
@@ -83,17 +76,14 @@ function garderProfil() {
 }
 
 /* ---------- Les rappels ---------- */
-let tourRappels = 0;
 /** Prépare au plus sept jours de messages. Refait à chaque ouverture, lecture ou réglage : ils disent toujours vrai. */
-async function prevoirRappels() {
+function prevoirRappels() {
   if (!N?.rappels || !LIVRES.length) return;
-  const n = ++tourRappels;
   const l = Mascotte.rappels(S.profil, {
     maintenant: Date.now(), rdvs: S.rdvs, arme: S.arme, fait: id => fait(id, jour()),
     contexte: k => ({ ...etatRhema(k), titres: x => resume(prochains(x.n)) }),
   });
-  const r = await Promise.all(l.map(async m => ({ t: m.t, titre: m.titre, texte: m.texte + (m.ref ? `\n\n« ${extrait(await texteVerset(m.ref))} »\n${titreVerset(m.ref)}` : '') })));
-  if (n === tourRappels) N.rappels(JSON.stringify(r));
+  N.rappels(JSON.stringify(l.map(m => ({ t: m.t, titre: m.titre, texte: m.texte + (m.ref ? `\n\n${m.parole}\nD’après ${titreVerset(m.ref)}` : ''), ...(m.ref && { ref: m.ref, lire: `Lire ${titreVerset(m.ref)}` }) }))));
 }
 function blocRappels(el) {
   if (!N?.rappels) { el.innerHTML = '<p class="doux">Les rappels de Rhema fonctionnent dans l’application Android.</p>'; return; }
@@ -114,6 +104,9 @@ function blocRappels(el) {
   $('[data-r=notif]', el).onclick = () => N.demander('notif');
   $('#p-refus', el).hidden = !(p.rappel || p.soir) || etatNatif().notif;
 }
+
+/** Un rappel peut ouvrir son verset : Android garde la référence, l'interface la prend une seule fois. */
+function ouvrirVersetVoulu() { const r = N?.versetVoulu && N.versetVoulu(); if (r && S.pret && !S.encours?.verrou) aller(lienVerset(r)); }
 
 /* ---------- Le bilan : seulement ce qui est enregistré ---------- */
 function bilan() {
@@ -149,14 +142,14 @@ Object.assign(VUES, {
       <section class="pile"><h2>Ce que Rhema sait de moi</h2>${connu ? recap.map(([t, l]) => `<div><h3>${t}</h3><p>${esc(l.join(', '))}</p></div>`).join('') : '<p class="doux">Rien pour l’instant. Réponds à trois questions pour qu’elle t’encourage selon tes motivations.</p>'}
         <a class="bouton large ${connu ? '' : 'principal'}" href="#/rhema/questions">${connu ? 'Changer mes réponses' : 'Répondre aux questions'}</a>${connu ? '<button class="nu" data-r="effacer">Effacer mes réponses</button>' : ''}
         <p class="doux petit">Tes réponses restent sur ce téléphone${Compte.lire() ? ' et dans ton compte' : ''}. Les messages sont choisis dans l’application, sans rien envoyer ailleurs.</p></section>
-      <p class="doux petit">Rhema est une aide de lecture. Elle ne remplace ni Dieu, ni la prière, ni ton église, ni les personnes qui t’accompagnent. Ses mots sont les siens ; les versets sont cités de ta Bible, avec leur référence.</p></div>`, { actif: 'reglages' });
+      <p class="doux petit">Rhema est une aide de lecture. Elle ne remplace ni Dieu, ni la prière, ni ton église, ni les personnes qui t’accompagnent. Quand elle redit un verset avec ses mots, touche la référence en dessous pour lire le vrai texte dans ta Bible.</p></div>`, { actif: 'reglages' });
     blocRappels($('#r-rappels')); blocage = () => $('#r-rappels') && blocRappels($('#r-rappels'));
     let k = etatRhema().jour;
-    const montrer = async theme => {
-      const m = { ...Mascotte.verset(theme, k), pose: theme === 'soir' ? 'repos' : theme === 'joie' ? 'joie' : 'priere', texte: 'Lisons ce passage tranquillement, puis regarde ce qu’il y a autour.' }, c = await citation(m), z = $('#r-verset');
+    const montrer = theme => {
+      const m = { ...Mascotte.verset(theme, k), pose: theme === 'soir' ? 'repos' : theme === 'joie' ? 'joie' : 'priere', texte: 'Voici un verset pour toi, avec mes mots. Touche la référence pour le lire dans la Bible.' }, z = $('#r-verset');
       if (!z) return;
       const garde = S.retenus.some(x => x.r === m.ref), [l, ch] = m.ref.split('.');
-      z.innerHTML = bulle(m, `${c}<div class="puces"><a class="bouton" href="#/bible/${l}/${ch}">Lire le chapitre</a><button data-r="autre">Un autre verset</button><button data-r="retenir" ${garde ? 'disabled' : ''}>${garde ? 'Retenu' : 'Retenir'}</button></div>`);
+      z.innerHTML = bulle(m, `${motRhema(m)}<div class="puces"><a class="bouton" href="#/bible/${l}/${ch}">Lire le chapitre</a><button data-r="autre">Un autre verset</button><button data-r="retenir" ${garde ? 'disabled' : ''}>${garde ? 'Retenu' : 'Retenir'}</button></div>`);
       $('[data-r=autre]', z).onclick = () => { k++; montrer(theme); };
       $('[data-r=retenir]', z).onclick = ev => { S.retenus.push({ r: m.ref, d: jour(), b: 0, p: jour() }); sauver(); ev.target.disabled = true; ev.target.textContent = 'Retenu'; dire('Verset retenu. Tu peux le réciter dans Versets'); };
     };

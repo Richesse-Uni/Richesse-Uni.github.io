@@ -5,7 +5,7 @@ const R = path.join(__dirname, '../../rhema'), lire = f => JSON.parse(fs.readFil
 const VERS = { lsg: 'bible', darby: 'versions/darby', martin: 'versions/martin' };
 const C = o => ({ jour: 20000, nom: 'Sam', ch: 'Genèse 4 à 6', sans: 1, lu: false, soir: false, serie: 1, ...o });
 const P = { but: ['dieu', 'memoire'], frein: ['temps'], ton: 'doux', vu: '2026-01-01' };
-const phrases = Object.values(M.DIRE).flatMap(x => Object.values(x).flat()), tout = [...phrases, ...Object.values(M.MOTIFS).flatMap(x => x[2]), ...Object.values(M.FREINS).map(x => x[2]), ...M.REPONSES.map(x => x[2])];
+const phrases = Object.values(M.DIRE).flatMap(x => Object.values(x).flat()), tout = [...phrases, ...Object.values(M.MOTIFS).flatMap(x => x[2]), ...Object.values(M.FREINS).map(x => x[2]), ...M.REPONSES.map(x => x[2]), ...Object.values(M.PAROLES)];
 
 test('chaque verset de Rhema existe dans les trois versions, avec son contexte', () => {
   const memo = {}; let n = 0;
@@ -19,6 +19,14 @@ test('les versets disent bien ce que leur thème annonce', () => { // un mot du 
   const mots = { '59.4.8': 'Approchez-vous', '48.6.9': 'Ne nous lassons', '28.6.3': 'connaître', '19.119.11': 'dans mon cœur', '6.1.8': 'médite', '20.3.5': 'Confie-toi', '41.9.23': 'Tout est possible', '58.11.1': 'la foi', '58.12.1': 'persévérance', '50.4.6': 'inquiétez', '19.34.18': 'cœur brisé', '19.46.1': 'refuge', '19.119.18': 'Ouvre mes yeux', '19.4.8': 'en paix', '43.14.27': 'ma paix', '40.6.33': 'premièrement', '19.90.12': 'compter nos jours', '25.3.23': 'chaque matin', '24.9.24': 'connaître', '19.103.2': 'bienfaits', '46.6.12': 'asservir', '43.14.26': 'consolateur' };
   const refs = new Set(Object.values(M.THEMES).flatMap(x => x[1].map(y => y[0])));
   for (const [r, m] of Object.entries(mots)) { const [l, c, v] = r.split('.'); assert(refs.has(r), r); assert(lire(`bible/${l}.json`)[c - 1][v - 1].includes(m), `${r} ${m}`); }
+});
+test('Rhema redit chaque verset avec ses mots, sans le faire passer pour le texte de la Bible', () => {
+  const refs = new Set(Object.values(M.THEMES).flatMap(x => x[1].map(y => y[0]))); assert.deepEqual(Object.keys(M.PAROLES).sort(), [...refs].sort());
+  const nu = t => t.toLowerCase().replace(/[^a-zà-ÿœ]+/g, ' ').trim();
+  for (const [r, t] of Object.entries(M.PAROLES)) {
+    const [l, c, v] = r.split('.'); assert(t.length > 20 && t.length < 130 && /[.!?]$/.test(t), t); assert.doesNotMatch(t, /[«»"]/, r);
+    assert(!nu(lire(`bible/${l}.json`)[c - 1][v - 1]).includes(nu(t)), `${r} : mot pour mot, il faudrait des guillemets`);
+  }
 });
 test('motivations et freins mènent à des thèmes qui existent, chaque situation a son image', () => {
   for (const [, t] of [...Object.values(M.MOTIFS), ...Object.values(M.FREINS)]) for (const x of t.split(' ')) assert(M.THEMES[x], x);
@@ -39,7 +47,7 @@ test('les messages suivent les motivations, le ton et le prénom, sans trou dans
   const vus = new Set();
   for (let j = 0; j < 60; j++) for (const quoi of Object.keys(M.DIRE)) for (const p of [P, { vu: 'x' }, { but: ['foi'], ton: 'melange' }, { frein: ['telephone'], ton: 'taquin' }]) for (const nom of ['Sam', '', '$& {ch}']) {
     const m = M.message(p, C({ jour: 20000 + j, nom, serie: 7, livre: 'Ruth' }), quoi);
-    assert(m.texte && !/undefined|\{(n|livre|serie)\}/.test(m.texte), m.texte); if (nom === 'Sam') assert.doesNotMatch(m.texte, /\{/); if (m.ref) assert(m.contexte);
+    assert(m.texte && !/undefined|\{(n|livre|serie)\}/.test(m.texte), m.texte); if (nom === 'Sam') assert.doesNotMatch(m.texte, /\{/); if (m.ref) assert(m.contexte && m.parole);
     if (p === P && quoi === 'jour') vus.add(m.theme);
   }
   assert.deepEqual([...vus].sort(), ['memoire', 'proximite', 'temps']);

@@ -877,7 +877,7 @@ window.Rhema = {
   natif(type, d) {
     if (type === 'voix') voix.recu(d.e, d.t);
     else if (type === 'verrou') { S.encours && voix.arreter(); synchroniserVerrou(); afficher(); }
-    else if (type === 'etat') { synchroniserVerrou(); blocage && blocage(); majour && majour(); }
+    else if (type === 'etat') { synchroniserVerrou(); blocage && blocage(); majour && majour(); if (LIVRES.length) ouvrirVersetVoulu(); }
     else if (type === 'maj') { majour && majour(); }
     else if (type === 'google') { attenteGoogle && attenteGoogle(d); }
     else if (type === 'parole') parole.recu(d.e, d.t);
