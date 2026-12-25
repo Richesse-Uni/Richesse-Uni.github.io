@@ -65,7 +65,7 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      matrix: { api: [30, 31, 34, 36], include: [{ api: 36, canal: play }] }
+      matrix: { api: [30, 31, 34, 36], canal: [site], include: [{ api: 36, canal: play }] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -90,7 +90,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: captures-${{ matrix.api }}
+          name: captures-${{ matrix.api }}-${{ matrix.canal }}
           path: captures
 
   publier:

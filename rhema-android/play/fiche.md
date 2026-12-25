@@ -35,6 +35,7 @@ Tout est prêt à copier. L'ordre suit celui de la Play Console.
 > À TON RYTHME
 > • Choisis tes heures, tes jours et ton nombre de chapitres.
 > • Les appels, les réveils et les urgences passent toujours.
+> • Tu ne peux pas lire ? Tu peux toujours sortir, après 2 minutes d'attente.
 >
 > RHEMA, LA COLOMBE
 > • Elle t'accueille, t'encourage et te redit un verset avec ses mots, avec un lien vers le texte de la Bible.
@@ -90,7 +91,7 @@ Tout est prêt à copier. L'ordre suit celui de la Play Console.
 - Outil d'accessibilité pour personnes handicapées : **non**.
 - Texte à coller :
 
-> Rhema Bible is a Bible reading habit app. The user picks a time and a number of chapters. At that time, the app shows the reading screen on top of other apps until the user has read aloud. The AccessibilityService API is used only to (1) display this reading screen with an accessibility overlay, and (2) read the package name of the foreground app, so that phone calls, alarms and emergency screens are never covered. canRetrieveWindowContent is false: the app never reads screen content or typed text, and nothing obtained through the API is stored, sent or shared. The service does not perform actions for the user or change settings. A prominent disclosure with an explicit "J'accepte" button is shown before the settings page opens. The user can turn the service off in Android settings outside reading sessions.
+> Rhema Bible is a Bible reading habit app. The user picks a time and a number of chapters. At that time, the app shows the reading screen on top of other apps until the user has read aloud. The AccessibilityService API is used only to (1) display this reading screen with an accessibility overlay, and (2) read the package name of the foreground app, so that phone calls, alarms and emergency screens are never covered. canRetrieveWindowContent is false: the app never reads screen content or typed text, and nothing obtained through the API is stored, sent or shared. The service does not perform actions for the user or change settings. A prominent disclosure with an explicit "J'accepte" button is shown before the settings page opens. The user can always leave a reading session without reading, with the "Je ne peux pas lire" button and a 2-minute wait, can place an emergency call at any time, and can turn the service off or uninstall the app in Android settings.
 
 - Vidéo à fournir (lien YouTube non répertorié, environ 1 minute) : ouvrir Rhema › Réglages › « Garder la lecture à l'écran » › Activer ; montrer la fenêtre d'accord en entier ; toucher « J'accepte » ; activer Rhema dans l'accessibilité ; revenir et toucher « Essayer maintenant » ; lire le psaume à voix haute jusqu'au déblocage ; montrer aussi « Appel d'urgence » et « Je ne peux pas lire ».
 

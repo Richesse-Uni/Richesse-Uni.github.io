@@ -11,7 +11,7 @@ const OBJECTIF = 3, CHAPITRES = 1189, VERSETS_JOUR = 3;
 
 /* ---------- État ---------- */
 const DEFAUT = {
-  nom: '', photo: '', pret: false, arme: false, voixOk: false, exiger3: false, secours: true, sorties: [],
+  nom: '', photo: '', pret: false, arme: false, voixOk: false, exiger3: false,
   rdvs: [{ id: 'r1', h: '06:00', n: 3, j: [1, 2, 3, 4, 5, 6, 0] }],
   parcours: 'bible', pos: [1, 1], encours: null,
   lectures: [], journal: [], marques: {}, traits: {}, retenus: [], notes: [], tags: {}, histo: [],
@@ -394,7 +394,7 @@ const VUES = {
         <p>Un mot long que Rhema n’a pas entendu se souligne. Relis toute la phrase, pas seulement le mot.</p><p>Les petits mots, comme « y », « à » ou « de », ne te retiennent pas si le reste de la phrase est lu.</p>`,
       `<h1>Garde ce que Dieu te dit</h1><ul class="points"><li><strong>Touche un verset</strong> pour le surligner, en entier ou mot par mot, le noter ou le retenir.</li><li><strong>Retiens 3 versets</strong> par jour : tu les revois dans Versets.</li><li><strong>Après la lecture</strong>, écris ou dicte ce que tu as compris et ton rhema.</li></ul>
         <p>Avec 10 chapitres par jour, tu lis toute la Bible 3 fois dans l’année.</p>`,
-      ...(N ? [`<h1>En cas de besoin</h1><ul class="points"><li><strong>Appel d’urgence</strong> reste possible pendant le blocage, et tu peux répondre aux appels.</li><li><strong>Je ne peux pas lire</strong> débloque sans lecture, une fois par semaine et après 2 minutes d’attente.</li></ul>
+      ...(N ? [`<h1>En cas de besoin</h1><ul class="points"><li><strong>Appel d’urgence</strong> reste possible pendant le blocage, et tu peux répondre aux appels.</li><li><strong>Je ne peux pas lire</strong> débloque sans lecture, après 2 minutes d’attente.</li></ul>
         <p>${S.pret ? 'Pour revoir ce tutoriel, va dans Réglages.' : 'Il te reste à choisir ton heure et à donner les autorisations. Fais aussi le test de voix.'}</p>`] : []),
     ];
     let e = 0;
@@ -648,23 +648,19 @@ function vueChoisir(c) {
   brancherPied();
 }
 
-/* Sortie de secours : lente, écrite, et comptée. Toujours possible si l'écoute est en panne. */
+/* Sortie de secours : lente et écrite, mais toujours possible. Google interdit d'enfermer quelqu'un dans une application. */
 const PHRASE = 'Je remets ma lecture à plus tard', ATTENTE = 120;
 function vueSortie() {
   const c = S.encours;
   if (!c?.verrou) return aller('#/');
-  const semaine = S.sorties.filter(t => Date.now() - t < 7 * 864e5).length;
   const panne = voix.panne >= 3 || !voix.possible() || !etatNatif().micro, essai = c.rdv === 'essai';
-  const permis = essai || panne || (S.secours && semaine === 0);
   let reste = essai ? 5 : ATTENTE;
   poser(`<div class="seuil pile-l"><div class="pile"><h1>Je ne peux pas lire</h1>
-    ${permis ? `<p>${panne && !essai ? 'L’écoute ne fonctionne pas en ce moment, tu peux donc sortir.' : 'Tu peux sortir une fois par semaine. Tes chapitres t’attendront.'} Touche les mots dans l’ordre pour écrire « ${PHRASE} », puis patiente jusqu’à la fin du décompte.</p>
-      <p class="parole" id="phrase" aria-live="polite"></p><div class="puces" id="mots">${[...PHRASE.split(' ')].sort((a, b) => a.length % 3 - b.length % 3 || a.localeCompare(b)).map(m => `<button>${m}</button>`).join('')}</div>`
-      : `<p>${S.secours ? 'Tu as déjà utilisé ta sortie cette semaine.' : 'Tu as choisi de ne pas avoir de sortie de secours.'} Reprends doucement, un verset après l’autre.</p>`}</div>
-    <div class="pile">${permis ? `<button class="large" data-a="sortir" disabled></button>` : ''}<a class="bouton principal large" href="#/lecture">Revenir à la lecture</a>
+    <p>${panne && !essai ? 'L’écoute ne fonctionne pas en ce moment, tu peux donc sortir.' : 'Tu peux sortir sans avoir lu. Tes chapitres t’attendront.'} Touche les mots dans l’ordre pour écrire « ${PHRASE} », puis patiente jusqu’à la fin du décompte.</p>
+      <p class="parole" id="phrase" aria-live="polite"></p><div class="puces" id="mots">${[...PHRASE.split(' ')].sort((a, b) => a.length % 3 - b.length % 3 || a.localeCompare(b)).map(m => `<button>${m}</button>`).join('')}</div></div>
+    <div class="pile"><button class="large" data-a="sortir" disabled></button><a class="bouton principal large" href="#/lecture">Revenir à la lecture</a>
     <div class="rang" style="justify-content:center"><button class="nu" data-a="urgence">Appel d’urgence</button></div></div></div>`, { classe: 'plein' });
   brancherPied();
-  if (!permis) return;
   const b = $('[data-a=sortir]'), p = $('#phrase'), mots = PHRASE.split(' ');
   let k = 0;
   const maj = () => { b.textContent = reste > 0 ? `Débloquer dans ${Math.floor(reste / 60)}:${String(reste % 60).padStart(2, '0')}` : 'Débloquer sans avoir lu'; b.disabled = reste > 0 || k < mots.length; };
@@ -673,7 +669,6 @@ function vueSortie() {
   maj();
   b.onclick = () => {
     clearInterval(h);
-    if (!essai) S.sorties.push(Date.now());
     c.verrou = false; if (essai) S.encours = null; else c.etape = 'seuil';
     sauver(); N.sortir(c.rdv || ''); if (etatNatif().verrou) synchroniserVerrou(); aller('#/');
   };
@@ -741,7 +736,7 @@ function accordGarde() {
       <p>Pour bloquer ton téléphone à l’heure que tu choisis, Rhema Bible utilise le service d’accessibilité d’Android (AccessibilityService API).</p>
       <p><strong>Ce qu’il fait</strong></p><ul class="puces-texte"><li>Il affiche ta lecture par-dessus les autres applications jusqu’à la fin.</li><li>Il regarde le nom de l’application ouverte, pour laisser passer les appels, les réveils et les urgences.</li></ul>
       <p><strong>Ce qu’il ne fait pas</strong></p><p>Il ne lit pas le contenu de ton écran, ni ce que tu tapes. Il n’envoie et ne partage rien.</p>
-      <p>Tu peux le couper dans les réglages d’Android, en dehors de tes lectures.</p>
+      <p>Tu peux le couper dans les réglages d’Android quand tu veux. Pendant une lecture, touche d’abord « Je ne peux pas lire » pour sortir.</p>
       <p class="doux petit">Si tu acceptes, la page Accessibilité s’ouvre : va dans « Applis installées », choisis Rhema Bible et active-la.</p>
       <button class="principal large" data-r="oui">J’accepte</button><button class="large" data-r="non">Non merci</button></div>`;
     let r = false; feuille.onclick = e => { const b = e.target.closest('[data-r]'); if (b) { r = b.dataset.r === 'oui'; feuille.close(); } };
@@ -769,14 +764,13 @@ function blocBlocage(el) {
       <label class="bascule"><span><strong>Bloquer mon téléphone à l’heure choisie</strong>${pret ? '' : '<span class="aide">Termine d’abord les étapes ci-dessus.</span>'}</span><input type="checkbox" role="switch" id="arme" ${S.arme ? 'checked' : ''} ${pret || S.arme ? '' : 'disabled'}></label>
       <p class="${S.arme && e.garde && e.prochain ? 'ok' : 'doux'}">${annonceProchain(e)}</p>
       <label class="bascule"><span><strong>Exiger 3 versets retenus</strong><span class="aide">Le téléphone reste bloqué tant que tu ne les as pas choisis.</span></span><input type="checkbox" role="switch" id="exiger" ${S.exiger3 ? 'checked' : ''}></label>
-      <label class="bascule"><span><strong>Garder une sortie de secours</strong><span class="aide">Une fois par semaine, après 2 minutes d’attente. Si l’écoute tombe en panne, elle reste toujours possible.</span></span><input type="checkbox" role="switch" id="secours" ${S.secours ? 'checked' : ''}></label>
+      <p class="doux">Si tu ne peux pas lire, tu peux toujours sortir après 2 minutes d’attente.</p>
       ${pret ? '<button class="large" data-d="essayer">Essayer maintenant avec le Psaume 117 (2 versets)</button>' : ''}
       <details><summary>Ce que le blocage a fait</summary><p class="doux petit">Si le téléphone ne s’est pas bloqué à l’heure, la raison est ici.</p><pre class="petit" id="trace"></pre><button data-a="trace">Partager</button></details>
       ${e.proprio ? '<div class="note pile"><p>Blocage total actif : Rhema est propriétaire de l’appareil.</p><button data-d="rendre">Désactiver le blocage total</button></div>' : ''}`;
     $('#arme', el).onchange = x => { S.arme = x.target.checked; programmer(); dessiner(); };
     $('#trace', el).textContent = N.journal() || 'Rien pour l’instant.'; $('[data-a=trace]', el).onclick = () => N.partager(`Rhema\n${JSON.stringify(etatNatif())}\n${N.journal()}`);
     $('#exiger', el).onchange = x => { S.exiger3 = x.target.checked; sauver(); };
-    $('#secours', el).onchange = x => { S.secours = x.target.checked; sauver(); };
     el.querySelectorAll('[data-d]').forEach(b => b.onclick = () => {
       const k = b.dataset.d;
       if (k === 'voix') return essaiVoix($('#test-voix', el), dessiner);

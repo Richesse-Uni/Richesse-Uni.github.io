@@ -18,6 +18,7 @@ android {
     defaultConfig {
         applicationId 'io.github.richesseuni.rhema'
         minSdk 26
+        targetSdk 36 // exigé par Google Play
         versionCode((findProperty('code') ?: '3').toInteger())
         versionName((findProperty('nom') ?: '3.0').toString())
         ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
@@ -25,8 +26,8 @@ android {
     // La même application, deux chemins : le fichier du site (src/site) et le Play Store (src/play).
     flavorDimensions 'canal'
     productFlavors {
-        site { targetSdk 34 }
-        play { targetSdk 36 } // exigé par Google Play
+        site {}
+        play {}
     }
     // Clé publique de test : elle garde la même signature d'une version à l'autre pour que
     // les mises à jour s'installent. À remplacer par une clé privée avant une publication sur un store.

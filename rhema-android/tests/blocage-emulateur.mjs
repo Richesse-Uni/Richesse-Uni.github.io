@@ -79,7 +79,14 @@ async function demarrage() {
 await demarrage();
 adb(['install', '-r', '-g', process.argv[2]]);
 // Comme dans les réglages du téléphone : accessibilité et « Ne pas déranger » accordés.
-sh(`settings put secure enabled_accessibility_services ${APP}/${APP}.Garde`); sh('settings put secure accessibility_enabled 1');
+// Juste après l'installation, Android 16 peut oublier le service : on vérifie qu'il l'a vraiment lancé.
+await attendre('Android a lancé le service d’accessibilité', async () => {
+  const lance = () => sh('dumpsys accessibility').split(/Bound services/)[1]?.split(/Enabled services/)[0].includes('Rhema');
+  if (lance()) return true;
+  sh(`settings put secure enabled_accessibility_services ${APP}/${APP}.Garde`); sh('settings put secure accessibility_enabled 1'); await pause(4000);
+  if (lance()) return true;
+  console.log('(service pas encore lancé)', sh('settings get secure enabled_accessibility_services').trim(), '|', sh('dumpsys accessibility | grep -E "Bound services|Enabled services|Binding services|Crashed services"').trim().slice(0, 500));
+}, 60);
 sh(`cmd notification allow_dnd ${APP}`);
 const [h, m] = sh('date +%H:%M').trim().split(':').map(Number), t = h * 60 + m + 2;
 assert(t < 1439, 'trop près de minuit');
