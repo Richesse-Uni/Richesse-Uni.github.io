@@ -3,7 +3,7 @@
    Ces trois valeurs sont publiques par nature ; ce qui protège les données, ce sont les règles (rhema-android/firestore.rules). */
 'use strict';
 
-const FIREBASE = { cle: '', projet: '', google: '' };
+const FIREBASE = { cle: 'AIzaSyCiK_OKF_HV0bX07SGcivKC0uz8cfQO7Vw', projet: 'rhema-bible-e704a', google: '1088203642929-q20k2o8fevi27oce28m08n30shpva8a5.apps.googleusercontent.com' };
 
 const Compte = (() => {
   /* ---------- Fusion : ce qui a changé ici, ce qui a changé ailleurs, par rapport à la dernière synchronisation ---------- */

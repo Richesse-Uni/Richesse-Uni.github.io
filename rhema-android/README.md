@@ -48,7 +48,7 @@ Pour publier une mise à jour, il suffit de fusionner dans `main` : `.github/wor
 
 Le compte est facultatif : sans lui, ou sans Internet, tout marche pareil. `rhema/compte.js` gère la connexion (Google, ou e-mail à vérifier), la synchronisation et la fusion : deux téléphones hors ligne gardent chacun leurs lectures et leurs notes. Ce qui dépend du téléphone (autorisations, blocage, lecture en cours) ne part jamais. Rien n'est échangé pendant une lecture.
 
-Tant que `FIREBASE`, en haut de `rhema/compte.js`, est vide, rien ne s'affiche. Pour l'activer :
+Les trois valeurs de `FIREBASE`, en haut de `rhema/compte.js`, sont publiques ; vides, elles masquent les comptes. Pour refaire le réglage :
 
 1. Créer un projet Firebase, y ajouter une application Web, puis recopier `apiKey` (`cle`) et `projectId` (`projet`).
 2. Authentication : activer **Google** et **E-mail/Mot de passe**. Recopier l'« ID client Web » (`google`).
