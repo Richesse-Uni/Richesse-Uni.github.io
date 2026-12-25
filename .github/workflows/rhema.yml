@@ -30,19 +30,31 @@ jobs:
         run: |
           # Chaque publication porte un numéro plus grand que la précédente : les téléphones la reconnaissent.
           code=$((1000 + GITHUB_RUN_NUMBER)); nom=3.$GITHUB_RUN_NUMBER
-          gradle lintRelease assembleRelease assembleDebug -Pcode=$code -Pnom=$nom
-          mv app/build/outputs/apk/release/app-release.apk rhema.apk
-          mv app/build/outputs/apk/debug/app-debug.apk rhema-debug.apk
-          gradle assembleRelease -Pleger -Pcode=$code -Pnom=$nom
-          mv app/build/outputs/apk/release/app-release.apk rhema-maj.apk
-          gradle assembleDebug -Pleger -Pcode=$((code + 1)) -Pnom=essai-maj
-          mv app/build/outputs/apk/debug/app-debug.apk rhema-debug-maj.apk
+          gradle lintSiteRelease lintPlayRelease assembleSiteRelease assembleSiteDebug assemblePlayDebug bundlePlayRelease -Pcode=$code -Pnom=$nom
+          S=app/build/outputs/apk/site
+          mv $S/release/app-site-release.apk rhema.apk
+          mv $S/debug/app-site-debug.apk rhema-debug.apk
+          mv app/build/outputs/apk/play/debug/app-play-debug.apk rhema-debug-play.apk
+          mv app/build/outputs/bundle/playRelease/app-play-release.aab rhema-play.aab
+          gradle assembleSiteRelease -Pleger -Pcode=$code -Pnom=$nom
+          mv $S/release/app-site-release.apk rhema-maj.apk
+          gradle assembleSiteDebug -Pleger -Pcode=$((code + 1)) -Pnom=essai-maj
+          mv $S/debug/app-site-debug.apk rhema-debug-maj.apk
           moteur=$(sed -n 's/.*String ID = "\(.*\)";/\1/p' app/src/main/java/io/github/richesseuni/rhema/Moteur.java)
           fiche() { printf '{"fichier":"%s","taille":%s,"sha256":"%s"}' "$1" "$(stat -c %s "$1")" "$(sha256sum "$1" | cut -c1-64)"; }
           printf '{"code":%s,"nom":"%s","moteur":"%s","complete":%s,"legere":%s}' "$code" "$nom" "$moteur" "$(fiche rhema.apk)" "$(fiche rhema-maj.apk)" > version.json
           python3 -m json.tool version.json; ls -la rhema*.apk
+      - name: Taille du téléchargement sur Google Play
+        working-directory: rhema-android
+        run: |
+          curl -fsSL --retry 4 -o /tmp/bundletool.jar https://github.com/google/bundletool/releases/download/1.18.2/bundletool-all-1.18.2.jar
+          echo "378b5434cd1378bef6b2bc527b8c7f0ff2584b273830335bce54d6d0813c8584  /tmp/bundletool.jar" | sha256sum --check
+          java -jar /tmp/bundletool.jar build-apks --bundle=rhema-play.aab --output=/tmp/play.apks
+          java -jar /tmp/bundletool.jar get-size total --apks=/tmp/play.apks | tee /tmp/taille.csv
+          max=$(tail -n +2 /tmp/taille.csv | cut -d, -f2 | sort -n | tail -1)
+          [ "$max" -lt 200000000 ] || { echo "::error::Trop lourd pour Google Play : $max octets."; exit 1; }
       - uses: actions/upload-artifact@v4
-        with: { name: rhema, path: "rhema-android/*.apk\nrhema-android/version.json", if-no-files-found: error }
+        with: { name: rhema, path: "rhema-android/*.apk\nrhema-android/*.aab\nrhema-android/version.json", if-no-files-found: error }
 
   blocage:
     needs: apk
@@ -50,7 +62,7 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      matrix: { api: [30, 31, 34] }
+      matrix: { api: [30, 31, 34, 36], include: [{ api: 36, canal: play }] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -71,7 +83,7 @@ jobs:
           disable-animations: true
           ram-size: 4096M
           cores: 4
-          script: CAPTURES=captures node rhema-android/tests/blocage-emulateur.mjs rhema-debug.apk rhema-debug-maj.apk
+          script: CANAL=${{ matrix.canal }} CAPTURES=captures node rhema-android/tests/blocage-emulateur.mjs ${{ matrix.canal == 'play' && 'rhema-debug-play.apk' || 'rhema-debug.apk rhema-debug-maj.apk' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -106,6 +118,12 @@ jobs:
             grep -q "$(cat rhema-android/cle.sha256)" empreinte.txt || { echo "::error::Ce n'est pas la clé de Rhema : rien n'est publié."; exit 1; }
             mv signe.apk $f
           done
+          # Google Play attend un seul signataire : la clé de Rhema, qui sert de clé d'importation.
+          umask 077; cle=$(mktemp); printf %s "$RHEMA_CLE" | tr -d ' \r\n' | cut -d: -f2 | base64 -d > $cle
+          MDP=$(printf %s "$RHEMA_CLE" | tr -d ' \r\n' | cut -d: -f1); export MDP
+          zip -q -d rhema-play.aab 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/MANIFEST.MF'
+          jarsigner -keystore $cle -storetype PKCS12 -storepass:env MDP -sigalg SHA256withRSA -digestalg SHA-256 rhema-play.aab rhema >/dev/null; rm -f $cle
+          keytool -printcert -jarfile rhema-play.aab | grep 'SHA256:' | tr -d ': \t' | sed 's/SHA256//' | tr 'A-F' 'a-f' | grep -qx "$(cat rhema-android/cle.sha256)" || { echo "::error::Le fichier du Play Store n'a pas la clé de Rhema."; exit 1; }
           python3 - <<'FIN'
           import hashlib, json, os
           v = json.load(open('version.json')); v['cle'] = 'privee'
@@ -120,5 +138,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release view rhema >/dev/null 2>&1 || gh release create rhema --target "$GITHUB_SHA" --title "Rhema Bible pour Android" --notes "Télécharge rhema.apk depuis ton téléphone, puis ouvre-le pour l’installer."
-          gh release upload rhema rhema.apk rhema-maj.apk --clobber
+          gh release upload rhema rhema.apk rhema-maj.apk rhema-play.aab --clobber
           gh release upload rhema version.json --clobber # en dernier : c'est lui que lisent les téléphones

@@ -9,6 +9,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -17,6 +18,7 @@ import android.provider.Settings;
 import android.telecom.TelecomManager;
 import android.util.Log;
 import android.view.View;
+import android.view.WindowInsets;
 import android.webkit.ValueCallback;
 import android.widget.FrameLayout;
 
@@ -76,6 +78,11 @@ public class MainActivity extends Activity {
         if (b == null) lireDemande(getIntent());
         racine = new FrameLayout(this);
         racine.setBackgroundColor(getColor(R.color.nuit));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) racine.setOnApplyWindowInsetsListener((v, i) -> { // Android 15 et plus dessine sous les barres et le clavier
+            Insets m = i.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            v.setPadding(m.left, m.top, m.right, m.bottom);
+            return WindowInsets.CONSUMED;
+        });
         setContentView(racine);
         Ecran e = Ecran.obtenir(this);
         if (!e.auDessus()) e.decouvrir();
@@ -176,7 +183,11 @@ public class MainActivity extends Activity {
             case "silence": lancer(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS), 0); break;
             case "micro": demanderMicro(); break;
             case "appels": requestPermissions(new String[]{Manifest.permission.READ_PHONE_STATE}, APPELS); break;
-            case "batterie": lancer(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, moi), 0); break;
+            case "batterie": // le Play Store n'admet pas la question directe : on ouvre la liste des réglages
+                if (checkSelfPermission(Manifest.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS) == PackageManager.PERMISSION_GRANTED) lancer(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, moi), 0);
+                else lancer(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS), 0);
+                break;
+            case "alarme": if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) lancer(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, moi), 0); break;
             case "notif":
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIF);
                 else lancer(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()), 0);

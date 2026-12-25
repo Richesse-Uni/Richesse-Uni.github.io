@@ -5,6 +5,8 @@ import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert';
 
+// CANAL=play : la version du Play Store, sans mise à jour intégrée ni blocage total.
+const PLAY = process.env.CANAL === 'play';
 const APP = 'io.github.richesseuni.rhema', DOSSIER = process.env.CAPTURES || 'captures';
 mkdirSync(DOSSIER, { recursive: true });
 const adb = (args, o = {}) => {
@@ -87,6 +89,14 @@ adb(['shell', `run-as ${APP} sh -c 'mkdir -p files && cat > files/etat.json'`], 
 sh(`am start -n ${APP}/.MainActivity`);
 await attendre('l’application s’ouvre', async () => (await js('S.nom + location.hash')).startsWith('Test'), 40);
 photo('accueil');
+if (PLAY) { // sans l'accord pour l'heure exacte, la première lecture doit quand même s'imposer à l'heure
+  const e = JSON.parse(await js('Natif.etat()')), u = JSON.parse(await js('Natif.maj()'));
+  assert.equal(e.alarme, false); assert.equal(e.garde, true); assert.equal(u.magasin, true);
+  const demandes = sh(`dumpsys package ${APP}`).split('requested permissions:')[1].split('install permissions:')[0];
+  assert(!/INSTALL_PACKAGES|WITHOUT_USER_ACTION|USE_EXACT_ALARM|IGNORE_BATTERY/.test(demandes)); console.log('✓ aucune autorisation réservée par Google Play');
+  assert(await js('(screen.height - innerHeight) * devicePixelRatio') > 40); console.log('✓ l’interface ne passe pas sous les barres d’Android');
+  await js('location.hash = "#/bible"'); await pause(1000); touche(4); await attendre('la touche Retour revient en arrière dans l’application', async () => (await js('location.hash')) === '#/' && devant() === APP, 5);
+}
 await attendre('le blocage est resté armé', async () => (await js('S.arme')) === true);
 touche(3);
 await attendre('avant l’heure, le téléphone est libre', () => devant() !== APP && !fenetre());
@@ -171,6 +181,7 @@ photo('libre');
 const alarme = sh(`dumpsys alarm`).includes(APP); assert(alarme); console.log('✓ le rendez-vous de demain est programmé');
 
 // La lecture du jour est faite, puis l'heure est changée : le téléphone doit se bloquer de nouveau, depuis une autre appli.
+if (PLAY) { sh(`appops set ${APP} SCHEDULE_EXACT_ALARM allow`); await pause(3000); sh(`am start -n ${APP}/.MainActivity`); await attendre('l’heure exacte est accordée', async () => JSON.parse(await js('Natif.etat()')).alarme === true, 30); }
 const plus = k => { const [h, m] = sh('date +%H:%M').trim().split(':').map(Number), t = (h * 60 + m + k) % 1440; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
 const regler = async h => { sh(`am start -n ${APP}/.MainActivity`); await pause(1500); await js('location.hash = "#/reglages"'); await pause(1500); await js(`(() => { const i = document.querySelector('input[type=time]'); i.value = '${h}'; i.dispatchEvent(new Event('change')); })()`); await pause(800); };
 let h2 = plus(2); await regler(h2);
@@ -221,6 +232,8 @@ const prevus = () => JSON.parse((sh(`run-as ${APP} cat shared_prefs/rappels.xml`
 assert(prevus().length >= 7 && prevus().every(x => /\nD’après .+ \d+\.\d+$/.test(x.texte) && x.ref && x.lire)); console.log('✓ les messages des 7 prochains jours sont prêts :', prevus()[0].texte.replace(/\s+/g, ' '));
 await js('S.profil = {}; programmer()'); await pause(2500); assert.equal(prevus().length, 0); console.log('✓ rappels coupés : plus aucun message prévu');
 console.log('Journal du téléphone :\n' + await js('Natif.journal()'));
+
+if (PLAY) { console.log('Version Play Store : tout passe'); process.exit(0); }
 
 // Mise à jour par l'application elle-même, depuis un serveur local.
 // La même mise à jour, signée par une nouvelle clé qui prend la suite de l'ancienne, puis par la clé d'un imposteur.

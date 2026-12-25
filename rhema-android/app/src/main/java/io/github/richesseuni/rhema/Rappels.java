@@ -10,7 +10,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.drawable.Icon;
-import android.os.Build;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -51,7 +50,7 @@ public class Rappels extends BroadcastReceiver {
         AlarmManager am = c.getSystemService(AlarmManager.class);
         PendingIntent pi = PendingIntent.getBroadcast(c, 4, new Intent(c, Rappels.class), PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         if (t == Long.MAX_VALUE) am.cancel(pi);
-        else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi);
+        else if (Etat.heureExacte(c)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi);
         else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, t, pi);
     }
 

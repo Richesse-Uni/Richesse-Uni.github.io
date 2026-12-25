@@ -298,7 +298,7 @@ function vueCompte(mode = 'entrer') {
   sur('google', async () => avecGoogle(await jetonGoogle()));
   if ($('#c-google')) boutonGoogle($('#c-google'), j => faire(null, () => avecGoogle(j))).catch(() => { $('#c-google')?.replaceChildren('La connexion Google n’a pas pu se charger.'); });
 }
-const blocVie = () => '<details><summary>Où vont mes données ?</summary><p class="doux petit">Tes notes, ta progression, tes réponses à Rhema et la photo que tu choisis sont gardées en ligne par Google Firebase, en Europe. Les autres utilisateurs n’y ont pas accès. La personne qui gère Rhema pourrait techniquement les voir : n’y écris pas ce que tu ne confierais à personne. L’enregistrement de ta voix ne quitte jamais ton téléphone. Tu peux tout supprimer quand tu veux.</p></details>';
+const blocVie = () => '<details><summary>Où vont mes données ?</summary><p class="doux petit">Tes notes, ta progression, tes réponses à Rhema et la photo que tu choisis sont gardées en ligne par Google Firebase, en Europe. Les autres utilisateurs n’y ont pas accès. La personne qui gère Rhema pourrait techniquement les voir : n’y écris pas ce que tu ne confierais à personne. Le son de ta voix n’y est jamais. Tu peux tout supprimer quand tu veux. <a href="#/confidentialite">Tout lire sur la confidentialité</a></p></details>';
 function effacerIci() {
   Compte.quitter(); compte.etat = ''; suivi = null;
   S = { ...JSON.parse(JSON.stringify(DEFAUT)), tuto: true, version: S.version };

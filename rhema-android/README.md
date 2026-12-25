@@ -75,8 +75,15 @@ Les images sont dans `rhema/mascotte/`, toujours posées sur un fond sombre. `lo
 
 - Tests de l'écoute et des données : `node --test rhema-android/tests/*.test.js`
 - Avant de compiler, télécharger le moteur d'écoute : `rhema-android/moteur.sh` (il n'est pas dans le dépôt, trop lourd)
-- Compiler : ouvrir `rhema-android/` dans Android Studio, ou `gradle assembleRelease`
+- Compiler : ouvrir `rhema-android/` dans Android Studio, ou `gradle assembleSiteRelease` (fichier du site) et `gradle bundlePlayRelease` (Play Store)
 - `.github/workflows/rhema.yml` teste, compile, vérifie le blocage sur émulateur, puis publie l'APK depuis `main`.
 - `tests/psaume117*.wav` : voix de synthèse [Piper « siwis »](https://github.com/rhasspy/piper), l'une avec un mot sauté.
 - **Signature.** `test.keystore` est l'ancienne clé, **publique**. Les versions publiées sont signées par une clé privée, gardée hors du dépôt dans le secret GitHub `RHEMA_CLE` ; `signer.sh` prouve à Android qu'elle remplace l'ancienne (à partir d'Android 9, sans désinstaller). `cle.sha256` est son empreinte : la publication s'arrête si le secret manque ou n'est pas la bonne clé. Perdre cette clé, c'est ne plus pouvoir mettre l'application à jour.
 - Android 8 ne sait pas changer de clé : ces téléphones restent protégés par l'ancienne seulement.
+
+## Deux versions de la même application
+
+- **site** (`app/src/site`) : le fichier `rhema.apk` du site. Il se met à jour lui-même et permet le blocage total par ADB.
+- **play** (`app/src/play`) : le fichier `rhema-play.aab` pour Google Play. Sans mise à jour intégrée, sans administrateur de l'appareil, et avec l'heure exacte à accorder par la personne (`SCHEDULE_EXACT_ALARM`), car Google réserve `USE_EXACT_ALARM` aux réveils et aux agendas.
+- Avant d'ouvrir les réglages d'accessibilité, les deux demandent un accord explicite (`accordGarde` dans `rhema/app.js`), exigé par Google Play.
+- `rhema/confidentialite.html` et `rhema/supprimer-compte.html` sont les pages à déclarer dans la Play Console. À tenir à jour quand l'application change ce qu'elle utilise.
