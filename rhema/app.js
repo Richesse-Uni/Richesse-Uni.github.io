@@ -14,7 +14,7 @@ const DEFAUT = {
   nom: '', photo: '', pret: false, arme: false, voixOk: false, exiger3: false, secours: true, sorties: [],
   rdvs: [{ id: 'r1', h: '06:00', n: 3, j: [1, 2, 3, 4, 5, 6, 0] }],
   parcours: 'bible', pos: [1, 1], encours: null,
-  lectures: [], journal: [], marques: {}, retenus: [], notes: [], tags: {}, histo: [],
+  lectures: [], journal: [], marques: {}, traits: {}, retenus: [], notes: [], tags: {}, histo: [],
   vue: { theme: 'auto', taille: 19, continu: false, mots: false, version: 'lsg', vitesse: 1 },
 };
 let S = lireEtat();
@@ -290,10 +290,12 @@ const ICONES = {
 };
 const icone = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONES[k]}</svg>`;
 
-/* Les livres en pochettes : l'abréviation en or, le double cercle du logo, une teinte par famille. */
+/* Les livres en pochettes : l'abréviation en or, le double cercle du logo, une couleur par catégorie. */
 const FAMILLES = [['La Loi', 1, 5], ['Histoire', 6, 17], ['Poésie et sagesse', 18, 22], ['Prophètes', 23, 39], ['Évangiles et Actes', 40, 44], ['Lettres de Paul', 45, 57], ['Autres lettres et Apocalypse', 58, 66]];
 const SIGLES = 'Ge Ex Lé No De Jo Ju Ru 1S 2S 1R 2R 1Ch 2Ch Esd Né Est Jb Ps Pr Ec Ct És Jé La Éz Da Os Joë Am Ab Jon Mi Na Ha So Ag Za Ma Mt Mc Lc Jn Ac Ro 1Co 2Co Ga Ép Ph Col 1Th 2Th 1Ti 2Ti Tit Phm Hé Ja 1P 2P 1Jn 2Jn 3Jn Jd Ap'.split(' ');
-const pochette = l => `<span class="pochette g${FAMILLES.findIndex(f => l <= f[2])}" aria-hidden="true"><b class="${SIGLES[l - 1].length > 2 ? 'long' : ''}">${SIGLES[l - 1]}</b></span>`;
+// Une couleur par catégorie : [dernier livre, couleur]. Les Actes et l'Apocalypse, seuls de leur genre, ont la leur.
+const TEINTES = [[5, '#8f5b2c'], [17, '#1f60ba'], [22, '#c23430'], [39, '#cf6a10'], [43, '#1c8c50'], [44, '#1899c6'], [57, '#7642ba'], [65, '#c4428c'], [66, '#8b9a14']];
+const pochette = l => `<span class="pochette" style="--teinte:${TEINTES.find(t => l <= t[0])[1]}" aria-hidden="true"><b class="${SIGLES[l - 1].length > 2 ? 'long' : ''}">${SIGLES[l - 1]}</b></span>`;
 const couverture = (l, c, part) => `<a class="couv" href="#/bible/${l}${c ? '/' + c : ''}">${pochette(l)}${part ? `<span class="avance"><i style="width:${part * 100}%"></i></span>` : ''}<strong>${nomLivre(l)}</strong>${c ? `<span class="doux petit">${l === 19 ? 'Psaume' : 'Chapitre'} ${c}</span>` : ''}</a>`;
 const chapitresLus = (an = jour().slice(0, 4)) => new Set(S.lectures.filter(x => x.d.startsWith(an)).flatMap(x => x.ch));
 
@@ -317,9 +319,10 @@ function poser(html, { actif = null, classe = '' } = {}) {
 }
 const signes = r => (S.retenus.some(x => x.r === r) ? '<span class="cle" aria-label="retenu">★</span>' : '')
   + (S.notes.some(x => x.v.includes(r)) ? '<span class="cle" aria-label="avec une note">✎</span>' : '');
-const htmlVerset = (r, i, texte, contenu) => {
-  const id = `${r}.${i + 1}`, m = S.marques[id];
-  return `<p class="verset ${m ? 'm' + m : ''}" data-r="${id}" role="button" tabindex="0"><sup>${i + 1}</sup><span class="dit">${contenu || esc(texte)}</span><span class="signes">${signes(id)}</span></p>`;
+// La couleur suit les mots, ligne par ligne, et non tout le bloc.
+const htmlVerset = (r, i, contenu) => {
+  const id = `${r}.${i + 1}`;
+  return `<p class="verset" data-r="${id}" role="button" tabindex="0"><sup>${i + 1}</sup><span class="dit">${contenu}</span><span class="signes">${signes(id)}</span></p>`;
 };
 
 /* ---------- Vues ---------- */
@@ -379,13 +382,13 @@ const VUES = {
   tutoriel() {
     const demo = (t, manque = -1) => { let k = 0; return `<p class="demo${manque < 0 ? ' anime' : ''}" aria-hidden="true">${t.split(' ').map(m => `<span class="${k === manque ? 'manque' : 'lu'}" style="--k:${k++}">${m}</span>`).join(' ')}</p>`; };
     const pages = [
-      `<img class="logo" src="logo.webp" width="200" height="200" alt="Rhema Bible : lire, méditer, vivre"><h1>Bienvenue dans Rhema Bible</h1>
+      `<img class="logo" src="logo.webp" width="200" height="200" alt="Rhéma Bible"><h1>Bienvenue dans Rhema Bible</h1>
         <p>${N ? 'Une ou plusieurs fois par jour, aux heures que tu choisis, ton téléphone se bloque. Il se débloque quand tu as lu tes chapitres à voix haute.' : 'À l’heure que tu choisis, tu lis tes chapitres à voix haute. Ta lecture est validée quand tout est lu.'}</p><p>Rhema t’accueille en te parlant, avec un conseil de lecture.</p>`,
       `<h1>Lis à voix haute, chaque mot s’allume</h1>${demo('Ta parole est une lampe à mes pieds')}
         <p>Touche « Lire à voix haute », puis lis normalement. Les mots s’allument après une petite pause, quand Rhema les a compris.</p><p>Lire dans sa tête ne compte pas.</p>`,
       `<h1>S’il manque un mot, relis la phrase</h1>${demo('Et une lumière sur mon sentier', 2)}
         <p>Un mot long que Rhema n’a pas entendu se souligne. Relis toute la phrase, pas seulement le mot.</p><p>Les petits mots, comme « y », « à » ou « de », ne te retiennent pas si le reste de la phrase est lu.</p>`,
-      `<h1>Garde ce que Dieu te dit</h1><ul class="points"><li><strong>Touche un verset</strong> pour le surligner, le noter ou le retenir.</li><li><strong>Retiens 3 versets</strong> par jour : tu les revois dans Versets.</li><li><strong>Après la lecture</strong>, écris ou dicte ce que tu as compris et ton rhema.</li></ul>
+      `<h1>Garde ce que Dieu te dit</h1><ul class="points"><li><strong>Touche un verset</strong> pour le surligner, en entier ou mot par mot, le noter ou le retenir.</li><li><strong>Retiens 3 versets</strong> par jour : tu les revois dans Versets.</li><li><strong>Après la lecture</strong>, écris ou dicte ce que tu as compris et ton rhema.</li></ul>
         <p>Avec 10 chapitres par jour, tu lis toute la Bible 3 fois dans l’année.</p>`,
       ...(N ? [`<h1>En cas de besoin</h1><ul class="points"><li><strong>Appel d’urgence</strong> reste possible pendant le blocage, et tu peux répondre aux appels.</li><li><strong>Je ne peux pas lire</strong> débloque sans lecture, une fois par semaine et après 2 minutes d’attente.</li></ul>
         <p>${S.pret ? 'Pour revoir ce tutoriel, va dans Réglages.' : 'Il te reste à choisir ton heure et à donner les autorisations. Fais aussi le test de voix.'}</p>`] : []),
@@ -539,7 +542,7 @@ async function vueLire(c) {
   if (N) N.preparerEcoute();
   suivi = new Ecoute.Suivi(vs, c.lus);
   poser(`<div class="entete-lecture"><div class="rang entre"><h1 style="font-size:1.375rem">${titreChap(r)}</h1><span class="doux petit" id="ou"></span></div><div class="jauge"><i id="jauge"></i></div></div>
-    <div class="texte">${suivi.versets.map((V, i) => htmlVerset(r, i, '', V.morceaux.map((m, k) => `<span data-k="${k}">${esc(m.t)}</span>`).join(''))).join('')}</div>
+    <div class="texte">${suivi.versets.map((V, i) => htmlVerset(r, i, V.morceaux.map((m, k) => `<span data-k="${k}">${esc(m.t)}</span>`).join(''))).join('')}</div>
     <div style="margin-top:2rem">${pied(c)}</div>
     <div class="micro"><div><p class="entendu" id="entendu" aria-live="polite"></p><button class="large" id="oublis" hidden></button><button class="principal large" id="micro"></button>
       ${N || Reco ? '' : '<button class="large" id="manuel" style="margin-top:.5rem">J’ai lu ce chapitre à voix haute</button>'}</div></div>`, { classe: 'lecture' });
@@ -874,7 +877,7 @@ window.Rhema = {
   // true si le retour a été traité ici
   retour() {
     if (feuille.open) { feuille.close(); return true; }
-    if (choisis.size) { deselectionner(); return true; }
+    if (choisis.size || crayon.actif) { deselectionner(); return true; }
     const h = location.hash;
     if (S.encours?.verrou) { if (h !== '#/lecture') location.replace('#/lecture'); return true; }
     if (!h || h === '#/' || h === '#/bienvenue' || h === '#/tutoriel' && !S.pret) return false;

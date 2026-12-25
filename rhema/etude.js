@@ -57,9 +57,104 @@ function titreSel(rs) { // « Jean 3.16-18, 20 »
 const texteSel = async rs => (await Promise.all([...rs].sort(triRef).map(texteVerset))).join(' ');
 
 /* ---------- Versets choisis : une barre d'outils, comme un surligneur qu'on garde en main ---------- */
+// S.marques[verset] : la couleur du verset entier. S.traits['version|verset'][n° du mot] : celle d'un mot, qui passe devant (0 = sans couleur).
+const COULEURS = ['jaune', 'vert', 'bleu', 'rose', 'rouge', 'violet', 'orange'];
+const traitsDe = (r, ver) => S.traits[`${ver}|${r}`] || {};
+const traitsPresents = r => Object.keys(VERSIONS).filter(v => S.traits[`${v}|${r}`]);
+let feuillet = null; // le chapitre affiché : { r, ver, vs, mot }
+/** Le texte d'un verset avec ses couleurs ; g(indice, mot) peut habiller un mot (mots d'origine). */
+function colorer(r, t, ver, g) {
+  const base = S.marques[r] || 0, traits = traitsDe(r, ver);
+  let h = '', bout = '', c = base, k = 0, fin = 0;
+  const fermer = () => { h += bout && c ? `<span class="surl m${c}">${bout}</span>` : bout; bout = ''; };
+  for (const m of t.matchAll(MOT)) {
+    const n = traits[k] ?? base, entre = esc(t.slice(fin, m.index)), mot = (g && g(k, m[0])) || esc(m[0]);
+    if (n === c) bout += entre; else { fermer(); h += entre; c = n; }
+    bout += crayon.actif ? `<span data-k="${k}">${mot}</span>` : mot;
+    k++; fin = m.index + m[0].length;
+  }
+  if (c !== base) { fermer(); c = 0; }
+  bout += esc(t.slice(fin)); fermer();
+  return h;
+}
+function repeindre(r) {
+  const p = enVue(r), i = r.split('.')[2] - 1;
+  if (p && feuillet) $('.dit', p).innerHTML = colorer(r, feuillet.vs[i] || '—', feuillet.ver, feuillet.mot && feuillet.mot(i));
+}
+function marquerVersets(rs, c) {
+  for (const r of rs) { if (c) S.marques[r] = c; else delete S.marques[r]; delete S.traits[`${feuillet.ver}|${r}`]; repeindre(r); }
+}
+/** @param mots liste de [verset, n° du mot] */
+function marquerMots(mots, c) {
+  const { ver, vs } = feuillet, par = new Map();
+  for (const [r, k] of mots) par.set(r, [...(par.get(r) || []), k]);
+  for (const [r, ks] of par) {
+    const cle = `${ver}|${r}`, base = S.marques[r] || 0, tr = { ...S.traits[cle] }, n = (vs[r.split('.')[2] - 1].match(MOT) || []).length;
+    for (const k of ks) if (c === base) delete tr[k]; else tr[k] = c;
+    const tous = Array.from({ length: n }, (_, k) => tr[k] ?? base);
+    if (tous.every(x => x === tous[0])) { delete S.traits[cle]; if (tous[0]) S.marques[r] = tous[0]; else delete S.marques[r]; } // tout le verset est de la même couleur
+    else S.traits[cle] = tr;
+    repeindre(r);
+  }
+}
+const palette = (choix, dit) => `<div class="couleurs" role="group" aria-label="Surligner">${COULEURS.map((n, i) => `<button class="m${i + 1}" aria-label="${dit} ${n}" aria-pressed="${choix === i + 1}" data-m="${i + 1}"></button>`).join('')}<button class="gomme" aria-label="Effacer la couleur" aria-pressed="${choix === 0}" data-m="0"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8.500 19-4-4a1.500 1.500 0 0 1 0-2.100l8.400-8.400a1.500 1.500 0 0 1 2.100 0l4.500 4.500a1.500 1.500 0 0 1 0 2.100L11.500 19zM8.700 8.700l6.600 6.600M8.500 19H20"/></svg></button></div>`;
+
+/** Le crayon : toucher un mot, ou glisser le doigt sur plusieurs. Le doigt qui monte ou descend fait toujours défiler la page. */
+const crayon = {
+  actif: false, c: 1, trait: null, avant: [],
+  prendre() {
+    deselectionner(); this.actif = true; this.avant = []; vue.classList.add('crayon');
+    feuillet.vs.forEach((_, i) => repeindre(`${feuillet.r}.${i + 1}`)); this.montrer();
+  },
+  poser() {
+    if (!this.actif) return;
+    this.lacher(); this.actif = false; vue.classList.remove('crayon'); outils.hidden = true;
+    if (vue.querySelector('.dit [data-k]')) feuillet.vs.forEach((_, i) => repeindre(`${feuillet.r}.${i + 1}`));
+  },
+  montrer() {
+    outils.hidden = false;
+    outils.innerHTML = `<div><p class="petit">${this.c ? 'Touche un mot, ou glisse le doigt sur plusieurs mots.' : 'Touche ou glisse sur ce que tu veux effacer.'}</p>${palette(this.c, 'Crayon')}
+      <div class="rang"><button class="grandir" data-o="annuler" ${this.avant.length ? '' : 'disabled'}>Annuler le trait</button><button class="grandir principal" data-o="fini">Terminé</button></div></div>`;
+    outils.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { this.c = +b.dataset.m; this.montrer(); });
+    $('[data-o=fini]', outils).onclick = () => this.poser();
+    $('[data-o=annuler]', outils).onclick = () => {
+      const x = this.avant.pop(); if (!x) return;
+      for (const [r, m, t] of x) { if (m) S.marques[r] = m; else delete S.marques[r]; if (t) S.traits[`${feuillet.ver}|${r}`] = t; else delete S.traits[`${feuillet.ver}|${r}`]; repeindre(r); }
+      sauver(); this.montrer();
+    };
+  },
+  debut(e) {
+    const m = e.isPrimary && e.button === 0 && e.target.closest('.dit [data-k]'); if (!m) return;
+    const tous = [...vue.querySelectorAll('.dit [data-k]')], i = tous.indexOf(m);
+    this.trait = { tous, i, j: i, id: e.pointerId };
+  },
+  suivre(e) {
+    const t = this.trait; if (!t || e.pointerId !== t.id) return;
+    const m = document.elementFromPoint(e.clientX, e.clientY)?.closest('.dit [data-k]'), j = m ? t.tous.indexOf(m) : -1;
+    if (j < 0 || j === t.j) return;
+    t.j = j; t.glisse = true;
+    const [a, b] = [Math.min(t.i, j), Math.max(t.i, j)];
+    t.tous.forEach((x, k) => { const dedans = k >= a && k <= b; if (dedans !== x.classList.contains('trace')) x.className = dedans ? `trace m${this.c}` : ''; });
+  },
+  finir(e) {
+    const t = this.trait; if (!t || e.pointerId !== t.id) return;
+    this.trait = null;
+    const lire = x => [x.closest('.verset').dataset.r, +x.dataset.k], mots = t.tous.slice(Math.min(t.i, t.j), Math.max(t.i, t.j) + 1).map(lire), [r0, k0] = mots[0];
+    const deja = !t.glisse && (traitsDe(r0, feuillet.ver)[k0] ?? (S.marques[r0] || 0)) === this.c; // retoucher un mot retire sa couleur
+    const ici = [...new Set(mots.map(x => x[0]))].map(r => [r, S.marques[r], S.traits[`${feuillet.ver}|${r}`]]);
+    marquerMots(mots, deja ? 0 : this.c);
+    this.avant.push(ici); sauver(); this.montrer();
+  },
+  lacher() { if (this.trait) this.trait.tous.forEach(x => { x.className = ''; }); this.trait = null; }, // le doigt faisait défiler la page
+};
+vue.addEventListener('pointerdown', e => crayon.actif && crayon.debut(e));
+vue.addEventListener('pointermove', e => crayon.suivre(e));
+addEventListener('pointerup', e => crayon.finir(e));
+addEventListener('pointercancel', () => crayon.lacher());
+
 const choisis = new Set();
 const enVue = r => vue.querySelector(`.verset[data-r="${r}"]`);
-function deselectionner() { for (const r of choisis) enVue(r)?.classList.remove('choisi'); choisis.clear(); outils.hidden = true; }
+function deselectionner() { crayon.poser(); for (const r of choisis) enVue(r)?.classList.remove('choisi'); choisis.clear(); outils.hidden = true; }
 function choisir(p) {
   const r = p.dataset.r;
   if (choisis.has(r)) choisis.delete(r); else choisis.add(r);
@@ -68,25 +163,19 @@ function choisir(p) {
 }
 function montrerOutils() {
   const rs = [...choisis].sort(triRef), tous = rs.every(r => S.retenus.some(x => x.r === r));
-  const commune = rs.every(r => S.marques[r] === S.marques[rs[0]]) ? S.marques[rs[0]] : 0, verrou = S.encours?.verrou;
+  const commune = rs.every(r => S.marques[r] === S.marques[rs[0]] && !S.traits[`${feuillet.ver}|${r}`]) ? S.marques[rs[0]] || -1 : -1, verrou = S.encours?.verrou;
   outils.hidden = false;
   outils.innerHTML = `<div><div class="rang entre"><strong>${titreSel(rs)}</strong><button class="nu" data-o="fermer" aria-label="Annuler le choix">✕</button></div>
-    <div class="rang"><div class="couleurs" role="group" aria-label="Surligner">${['jaune', 'vert', 'bleu', 'rose'].map((n, i) => `<button class="m${i + 1}" aria-label="Surligner en ${n}" aria-pressed="${commune === i + 1}" data-m="${i + 1}"></button>`).join('')}</div>
-      <button class="grandir ${tous ? '' : 'principal'}" data-o="retenir">${tous ? '★ Retenu' : 'Retenir'}</button></div>
+    ${palette(commune, 'Surligner en')}
+    <div class="rang"><button class="grandir" data-o="mots">Choisir les mots</button><button class="grandir ${tous ? '' : 'principal'}" data-o="retenir">${tous ? '★ Retenu' : 'Retenir'}</button></div>
     ${verrou ? '' : `<div class="actions">${[['note', 'Note'], ['tags', 'Étiquettes'], ['etudier', 'Étudier'], ['copier', 'Copier'], ['image', 'Image'], ['partager', 'Partager']].map(([k, t]) => `<button data-o="${k}">${t}</button>`).join('')}</div>`}</div>`;
-  outils.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
-    const k = +b.dataset.m;
-    for (const r of rs) {
-      if (commune === k) delete S.marques[r]; else S.marques[r] = k;
-      const p = enVue(r); p.classList.remove('m1', 'm2', 'm3', 'm4'); if (S.marques[r]) p.classList.add('m' + k);
-    }
-    sauver(); deselectionner();
-  });
+  outils.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const k = +b.dataset.m; marquerVersets(rs, commune === k ? 0 : k); sauver(); deselectionner(); });
   outils.querySelectorAll('[data-o]').forEach(b => b.onclick = () => ACTIONS[b.dataset.o](rs, tous));
 }
 const rafraichirSignes = rs => rs.forEach(r => { const s = enVue(r)?.querySelector('.signes'); if (s) s.innerHTML = signes(r); });
 const ACTIONS = {
   fermer: deselectionner,
+  mots: () => crayon.prendre(),
   retenir(rs, tous) {
     S.retenus = S.retenus.filter(x => !(tous && rs.includes(x.r)));
     if (!tous) for (const r of rs) if (!S.retenus.some(x => x.r === r)) S.retenus.push({ r, d: jour(), b: 0, p: jour() });
@@ -107,11 +196,12 @@ async function copier(t) {
   }
 }
 vue.addEventListener('click', e => {
+  if (crayon.actif) return;
   const s = e.target.closest('[data-s]');
   if (s && !choisis.size) return ouvrirMot(s.dataset.s);
   const p = e.target.closest('.verset'); if (p) choisir(p);
 });
-vue.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.verset')) { e.preventDefault(); choisir(e.target); } });
+vue.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.verset') && !crayon.actif) { e.preventDefault(); choisir(e.target); } });
 
 /* ---------- Notes et étiquettes ---------- */
 function ecrireNote(n) {
@@ -149,7 +239,7 @@ async function vueNotes(quoi = S.vue.notes || 'lectures') {
   const p0 = passage;
   S.vue.notes = quoi;
   const onglets = { lectures: 'Lectures', notes: 'Notes', tags: 'Étiquettes', marques: 'Surlignés' };
-  const ligne = async (r, plus = '') => `<li><a class="ligne" href="${lienVerset(r)}"><strong>${titreVerset(r)}</strong><br><span class="bible ${S.marques[r] && quoi === 'marques' ? 'm' + S.marques[r] : ''}">${esc(await texteVerset(r))}</span></a>${plus}</li>`;
+  const ligne = async (r, plus = '') => `<li><a class="ligne" href="${lienVerset(r)}"><strong>${titreVerset(r)}</strong><br><span class="bible">${esc(await texteVerset(r))}</span></a>${plus}</li>`;
   let h = '';
   if (quoi === 'lectures') h = S.journal.length ? `<ul class="liste">${S.journal.map(e => `<li><a class="ligne" href="#/journal/${e.id}">
       <span class="doux petit">${dateLongue(e.d)}</span><br><strong>${esc(resume(e.ch))}</strong><br><span class="doux">${esc((e.rhema || e.compris).slice(0, 140)) || 'Rien d’écrit pour l’instant'}</span></a></li>`).join('')}</ul>`
@@ -161,7 +251,12 @@ async function vueNotes(quoi = S.vue.notes || 'lectures') {
     h = ts.length ? (await Promise.all(ts.map(async t => { const rs = Object.keys(S.tags).filter(r => S.tags[r].includes(t)).sort(triRef); return `<details><summary><strong>${esc(t)}</strong> <span class="doux">${pluriel(rs.length, 'verset')}</span></summary><ul class="liste">${(await Promise.all(rs.map(r => ligne(r)))).join('')}</ul></details>`; }))).join('')
       : '<p class="doux">Range tes versets par thème : touche un verset puis « Étiquettes ».</p>';
   }
-  if (quoi === 'marques') { const rs = Object.keys(S.marques).sort(triRef); h = rs.length ? `<ul class="liste">${(await Promise.all(rs.map(r => ligne(r)))).join('')}</ul>` : '<p class="doux">Touche un verset puis une couleur pour le surligner.</p>'; }
+  if (quoi === 'marques') { 
+    const rs = [...new Set([...Object.keys(S.marques), ...Object.keys(S.traits).map(k => k.split('|')[1])])].sort(triRef);
+    // Des mots choisis dans une autre version se montrent dans cette version.
+    const surligne = async r => { const ver = traitsPresents(r)[0] || 'lsg', [l, c, v] = r.split('.').map(Number); return `<li><a class="ligne" href="${lienVerset(r)}"><strong>${titreVerset(r)}</strong>${ver === 'lsg' ? '' : ` <span class="doux petit">${VERSIONS[ver][0]}</span>`}<br><span class="bible">${colorer(r, (await chapVersion(ver, l, c))[v - 1] || '—', ver)}</span></a></li>`; };
+    h = rs.length ? `<ul class="liste">${(await Promise.all(rs.map(surligne))).join('')}</ul>` : '<p class="doux">Touche un verset puis une couleur pour le surligner, ou « Choisir les mots » pour n’en prendre qu’une partie.</p>';
+  }
   if (p0 !== passage) return;
   poser(`<div class="pile"><h1>Journal</h1><div class="onglets" role="group" aria-label="Afficher">${Object.entries(onglets).map(([k, t]) => `<button data-q="${k}" aria-pressed="${k === quoi}">${t}</button>`).join('')}</div>${h}</div>`, { actif: 'journal' });
   vue.querySelectorAll('[data-q]').forEach(b => b.onclick = () => vueNotes(b.dataset.q));
@@ -340,14 +435,15 @@ Object.assign(VUES, {
     let contenu = null;
     if (!choix && S.vue.mots && ver === 'lsg') {
       const ms = (await mots(l))[c - 1];
-      contenu = (t, i) => { const par = new Map(ms[i].filter(x => x.length > 1).map(([n, k]) => [k, langue(l) + n])); return parMots(t, (k, m) => par.has(k) ? `<span class="mot" data-s="${par.get(k)}">${esc(m)}</span>` : ''); };
+      contenu = i => { const par = new Map(ms[i].filter(x => x.length > 1).map(([n, k]) => [k, langue(l) + n])); return (k, m) => par.has(k) ? `<span class="mot" data-s="${par.get(k)}">${esc(m)}</span>` : ''; };
     }
     if (!choix) { S.histo = [r, ...S.histo.filter(x => x !== r)].slice(0, 12); sauver(); }
     if (p0 !== passage) return;
+    deselectionner(); feuillet = { r, ver, vs, mot: contenu };
     poser(`${choix ? `<div class="pile"><h1>${titreChap(r)}</h1><p>Touche le verset que tu veux retenir.</p></div>` : `<div class="tete"><a class="bouton nu titre" href="#/bible/${l}">${titreChap(r)}</a><span class="grandir"></span>
         <button data-b="version" aria-label="Version : ${VERSIONS[ver][1]}">${VERSIONS[ver][0]}</button><button data-b="mots" aria-pressed="${S.vue.mots}" aria-label="Mots d’origine">${l < 40 ? 'א' : 'α'}</button>
         <button data-b="ecouter" aria-label="Écouter le chapitre"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/></svg></button><button data-b="aa" aria-label="Affichage du texte">Aa</button></div>`}
-      <div class="pile"><div class="texte ${S.vue.continu ? 'continu' : ''} ${choix ? 'choix' : ''}">${vs.map((t, i) => htmlVerset(r, i, t || '—', contenu && contenu(t, i))).join(' ')}</div>
+      <div class="pile"><div class="texte ${S.vue.continu ? 'continu' : ''} ${choix ? 'choix' : ''}">${vs.map((t, i) => htmlVerset(r, i, colorer(`${r}.${i + 1}`, t || '—', ver, contenu && contenu(i)))).join(' ')}</div>
       ${choix ? '<a class="bouton principal large" href="#/lecture">Revenir</a>'
         : `<div class="rang entre">${p ? `<a class="bouton" href="#/bible/${p.join('/')}">‹ ${titreChap(p.join('.'))}</a>` : '<span></span>'}${s ? `<a class="bouton" href="#/bible/${s.join('/')}">${titreChap(s.join('.'))} ›</a>` : ''}</div>`}
     </div>`, { actif: choix ? null : 'bible', classe: choix ? '' : 'lecteur' });

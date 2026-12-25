@@ -13,7 +13,7 @@ const Compte = (() => {
     notes: [x => x.id, (a, b) => (b.d || '').localeCompare(a.d || '')],
     retenus: [x => x.r, (a, b) => (a.d || '').localeCompare(b.d || '')],
   };
-  const OBJETS = ['marques', 'tags', 'vue'];
+  const OBJETS = ['marques', 'traits', 'tags', 'vue'];
   const VALEURS = ['nom', 'photo', 'pret', 'exiger3', 'secours', 'guide', 'rdvs', 'parcours', 'pos', 'histo', 'sorties']; // le reste dépend du téléphone (autorisations, lecture en cours)
   const objet = x => x && typeof x === 'object' && !Array.isArray(x);
   const canon = x => Array.isArray(x) ? x.map(canon) : objet(x) ? Object.fromEntries(Object.keys(x).sort().filter(k => x[k] !== undefined).map(k => [k, canon(x[k])])) : x;
@@ -51,7 +51,8 @@ const Compte = (() => {
       const m = l => Object.fromEntries((l || []).map(x => [cle(x), x]));
       r[k] = Object.values(cles(m(b[k]), m(ici[k]), m(la[k]))).sort(ordre);
     }
-    for (const k of OBJETS) r[k] = base || k !== 'vue' ? cles(b[k], ici[k], la[k]) : la[k] || ici[k];
+    // Absent là-bas : écrit par une version de l'appli qui ne le connaît pas encore, et non effacé.
+    for (const k of OBJETS) r[k] = la[k] === undefined ? ici[k] : base || k !== 'vue' ? cles(b[k], ici[k], la[k]) : la[k] || ici[k];
     for (const k of VALEURS) {
       const v = la[k] === undefined ? ici[k] : ici[k] === undefined || !base ? la[k] : pareil(ici[k], b[k]) ? la[k] : ici[k];
       if (v !== undefined) r[k] = v;
@@ -181,7 +182,7 @@ const compte = {
   actif: () => { const c = Compte.lire(); return !!c && c.verifie && !c.expire; },
   bientot(ms = 12000) { if (Compte.ouvert() && this.actif()) { clearTimeout(this.minuteur); this.minuteur = setTimeout(() => this.synchroniser(), ms); } },
   // Jamais sous les doigts de quelqu'un : ni pendant une lecture, ni pendant qu'on écrit.
-  occupe: () => !!S.encours?.verrou || voix.active || feuille.open || /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement?.tagName || '') || location.hash.startsWith('#/lecture'),
+  occupe: () => !!S.encours?.verrou || voix.active || feuille.open || !outils.hidden || /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement?.tagName || '') || location.hash.startsWith('#/lecture'),
   async synchroniser(voulue) {
     if (!this.actif()) return false;
     if (!voulue && this.occupe()) { this.bientot(30000); return false; }

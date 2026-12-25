@@ -31,3 +31,8 @@ test('réglage changé d’un seul côté, et fusion stable', () => {
   const b = S({}), i = S({ pos: [1, 7] }), l = S({ rdvs: [{ id: 'r2', h: '20:00', n: 1, j: [0] }] }), r = fusion(b, i, l);
   assert.deepEqual(r.pos, [1, 7]); assert.equal(r.rdvs[0].id, 'r2'); assert.ok(pareil(fusion(r, r, r), r)); assert.ok(pareil(fusion(b, r, l), r));
 });
+test('mots surlignés : les deux téléphones s’ajoutent, un effacement passe, une ancienne version de l’appli n’efface rien', () => {
+  const k = 'lsg|43.3.16', b = S({ traits: { [k]: { 1: 5, 2: 3 } } });
+  assert.deepEqual(fusion(b, S({ traits: { [k]: { 1: 5, 2: 3, 7: 1 } } }), S({ traits: { [k]: { 2: 3, 9: 2 } } })).traits, { [k]: { 2: 3, 7: 1, 9: 2 } });
+  assert.deepEqual(fusion(b, b, S({})).traits, b.traits); assert.equal(fusion(S({ photo: 'x' }), S({ photo: 'x' }), S({})).photo, 'x');
+});
