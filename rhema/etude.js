@@ -423,10 +423,14 @@ Object.assign(VUES, {
     const p0 = passage;
     if (!l) {
       const lus = chapitresLus(), part = i => suite(1, nbChap(i)).filter(c => lus.has(`${i}.${c}`)).length / nbChap(i);
-      const bloc = ([t, a, b]) => `<section class="pile"><h2>${t}</h2><div class="etagere">${suite(a, b).map(i => couverture(i, 0, part(i))).join('')}</div></section>`;
-      return poser(`<div class="pile-l"><h1>Bible</h1><a class="bouton large champ" href="#/chercher">Chercher un mot ou « Jean 3.16 »</a>
+      const bloc = ([t, a, b]) => `<section class="pile"><h3>${t}</h3><div class="etagere">${suite(a, b).map(i => couverture(i, 0, part(i))).join('')}</div></section>`;
+      const testament = (id, t, n, f) => `<section class="pile-l testament" id="${id}" tabindex="-1"><header><h2>${t}</h2><p class="doux petit">${n} livres</p></header>${f.map(bloc).join('')}</section>`;
+      poser(`<div class="pile-l"><h1>Bible</h1><a class="bouton large champ" href="#/chercher">Chercher un mot ou « Jean 3.16 »</a>
         ${S.histo.length ? `<section class="pile"><h2>Ouverts récemment</h2><div class="rayon">${S.histo.slice(0, 8).map(r => couverture(...r.split('.').map(Number))).join('')}</div></section>` : ''}
-        ${[...FAMILLES.slice(4), ...FAMILLES.slice(0, 4)].map(bloc).join('')}</div>`, { actif: 'bible' });
+        <div class="rang deux"><button data-vers="ancien">Ancien Testament</button><button data-vers="nouveau">Nouveau Testament</button></div>
+        ${testament('ancien', 'Ancien Testament', 39, FAMILLES.slice(0, 4))}${testament('nouveau', 'Nouveau Testament', 27, FAMILLES.slice(4))}</div>`, { actif: 'bible' });
+      vue.querySelectorAll('[data-vers]').forEach(b => b.onclick = () => { const s = $('#' + b.dataset.vers); s.scrollIntoView({ block: 'start' }); s.focus({ preventScroll: true }); });
+      return;
     }
     l = +l;
     if (!c) return poser(`<div class="pile-l"><div class="titre-livre">${pochette(l)}<div><h1>${nomLivre(l)}</h1><p class="doux">${pluriel(nbChap(l), 'chapitre')}</p></div></div><div class="grille">${suite(1, nbChap(l)).map(i => `<a class="bouton ${chapitresLus().has(`${l}.${i}`) ? 'lu' : ''}" href="#/bible/${l}/${i}">${i}</a>`).join('')}</div><a class="bouton nu" href="#/bible">Tous les livres</a></div>`, { actif: 'bible' });
