@@ -11,5 +11,6 @@ public class Reveil extends BroadcastReceiver {
         String a = i.getAction();
         Etat.noter(c, a == null ? "L’heure a sonné" : "Android : " + a.substring(a.lastIndexOf('.') + 1));
         Etat.verifier(c, System.currentTimeMillis());
+        if (a != null) Rappels.planifier(c, System.currentTimeMillis());
     }
 }

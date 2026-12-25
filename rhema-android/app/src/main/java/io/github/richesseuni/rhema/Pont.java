@@ -50,6 +50,9 @@ final class Pont {
 
     @JavascriptInterface public void programmer(String json) { h.post(() -> Etat.programmer(c, json, System.currentTimeMillis())); }
 
+    /** Les prochains messages de Rhema : [{ t, titre, texte }], vide si la personne n'en veut pas. */
+    @JavascriptInterface public void rappels(String json) { h.post(() -> Rappels.programmer(c, json)); }
+
     /** Le compte ouvert sur ce téléphone, hors des sauvegardes : il contient de quoi se reconnecter. */
     @JavascriptInterface public String compte() { return Etat.lireCompte(c); }
 

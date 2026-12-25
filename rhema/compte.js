@@ -13,7 +13,7 @@ const Compte = (() => {
     notes: [x => x.id, (a, b) => (b.d || '').localeCompare(a.d || '')],
     retenus: [x => x.r, (a, b) => (a.d || '').localeCompare(b.d || '')],
   };
-  const OBJETS = ['marques', 'traits', 'tags', 'vue'];
+  const OBJETS = ['marques', 'traits', 'tags', 'vue', 'profil'];
   const VALEURS = ['nom', 'photo', 'pret', 'exiger3', 'secours', 'guide', 'rdvs', 'parcours', 'pos', 'histo', 'sorties']; // le reste dépend du téléphone (autorisations, lecture en cours)
   const objet = x => x && typeof x === 'object' && !Array.isArray(x);
   const canon = x => Array.isArray(x) ? x.map(canon) : objet(x) ? Object.fromEntries(Object.keys(x).sort().filter(k => x[k] !== undefined).map(k => [k, canon(x[k])])) : x;
@@ -52,7 +52,7 @@ const Compte = (() => {
       r[k] = Object.values(cles(m(b[k]), m(ici[k]), m(la[k]))).sort(ordre);
     }
     // Absent là-bas : écrit par une version de l'appli qui ne le connaît pas encore, et non effacé.
-    for (const k of OBJETS) r[k] = la[k] === undefined ? ici[k] : base || k !== 'vue' ? cles(b[k], ici[k], la[k]) : la[k] || ici[k];
+    for (const k of OBJETS) r[k] = la[k] === undefined ? ici[k] : base || k !== 'vue' && k !== 'profil' ? cles(b[k], ici[k], la[k]) : Object.keys(la[k] || {}).length ? la[k] : ici[k];
     for (const k of VALEURS) {
       const v = la[k] === undefined ? ici[k] : ici[k] === undefined || !base ? la[k] : pareil(ici[k], b[k]) ? la[k] : ici[k];
       if (v !== undefined) r[k] = v;
@@ -298,7 +298,7 @@ function vueCompte(mode = 'entrer') {
   sur('google', async () => avecGoogle(await jetonGoogle()));
   if ($('#c-google')) boutonGoogle($('#c-google'), j => faire(null, () => avecGoogle(j))).catch(() => { $('#c-google')?.replaceChildren('La connexion Google n’a pas pu se charger.'); });
 }
-const blocVie = () => '<details><summary>Où vont mes données ?</summary><p class="doux petit">Tes notes, ta progression et la photo que tu choisis sont gardées en ligne par Google Firebase, en Europe. Les autres utilisateurs n’y ont pas accès. La personne qui gère Rhema pourrait techniquement les voir : n’y écris pas ce que tu ne confierais à personne. L’enregistrement de ta voix ne quitte jamais ton téléphone. Tu peux tout supprimer quand tu veux.</p></details>';
+const blocVie = () => '<details><summary>Où vont mes données ?</summary><p class="doux petit">Tes notes, ta progression, tes réponses à Rhema et la photo que tu choisis sont gardées en ligne par Google Firebase, en Europe. Les autres utilisateurs n’y ont pas accès. La personne qui gère Rhema pourrait techniquement les voir : n’y écris pas ce que tu ne confierais à personne. L’enregistrement de ta voix ne quitte jamais ton téléphone. Tu peux tout supprimer quand tu veux.</p></details>';
 function effacerIci() {
   Compte.quitter(); compte.etat = ''; suivi = null;
   S = { ...JSON.parse(JSON.stringify(DEFAUT)), tuto: true, version: S.version };

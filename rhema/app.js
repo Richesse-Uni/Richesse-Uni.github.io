@@ -15,6 +15,7 @@ const DEFAUT = {
   rdvs: [{ id: 'r1', h: '06:00', n: 3, j: [1, 2, 3, 4, 5, 6, 0] }],
   parcours: 'bible', pos: [1, 1], encours: null,
   lectures: [], journal: [], marques: {}, traits: {}, retenus: [], notes: [], tags: {}, histo: [],
+  profil: {}, // ce que la personne a confié à Rhema : voir compagne.js
   vue: { theme: 'auto', taille: 19, continu: false, mots: false, version: 'lsg', vitesse: 1 },
 };
 let S = lireEtat();
@@ -32,6 +33,7 @@ function programmer() {
   S.rdvs.sort((a, b) => a.h.localeCompare(b.h));
   sauver();
   if (N) N.programmer(JSON.stringify({ arme: S.arme, rdvs: S.rdvs }));
+  prevoirRappels();
 }
 const etatNatif = () => N ? JSON.parse(N.etat()) : { verrou: false };
 
@@ -260,14 +262,14 @@ function terminer() {
     S.lectures.push({ d: jour(), du: c.verrou ? c.du : jour(), t: Date.now(), ch: c.ch, rdv: c.rdv });
     S.journal.unshift({ id, d: jour(), ch: c.ch, compris: '', rhema: '', pas: '' });
   }
-  S.encours = null; suivi = null; sauver();
+  S.encours = null; suivi = null; sauver(); prevoirRappels();
   if (N) N.debloquer(c.rdv || '');
   if (c.verrou && etatNatif().verrou) { // un autre créneau a sonné pendant cette lecture : il prend la suite
     synchroniserVerrou(); dire('Lecture terminée. Ton créneau suivant commence.');
     return aller('#/lecture');
   }
   dire(c.verrou ? 'Téléphone débloqué' : 'Lecture terminée');
-  if (!essai) guide.dire(tour(FINS));
+  if (!essai) guide.dire(id && Mascotte.connu(S.profil) ? motDeFin(S.journal[0]).texte : tour(FINS));
   aller(essai ? '#/reglages' : '#/journal/' + id);
 }
 const retenusDuJour = () => S.retenus.filter(x => x.d === jour());
@@ -334,7 +336,7 @@ const VUES = {
     const retenus = retenusDuJour(), [sr, invitation] = souffleDuJour(), c = S.encours;
     const ch = c ? c.ch : prochains(r ? r.n : 3);
     const [verset, textes] = [await texteVerset(sr), await Promise.all(retenus.map(x => texteVerset(x.r)))];
-    const e = etatNatif(), revoir = aRevoir().length;
+    const e = etatNatif(), revoir = aRevoir().length, rhema = await carteDuJour();
     const quand = !r ? 'Aucun créneau' : r.k === 0 ? 'Aujourd’hui' : r.k === 1 ? 'Demain' : new Date(r.d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long' });
     if (p0 !== passage) return;
     const crens = duJour(), mnt = new Date().getHours() * 60 + new Date().getMinutes();
@@ -343,10 +345,11 @@ const VUES = {
       <header class="salut"><div class="grandir"><p class="doux petit">${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>${S.nom ? `Bonjour ${esc(S.nom)}` : 'Bonjour'}</h1></div>
         <a class="bloc" href="#/reglages" aria-label="Mon profil">${avatar()}</a></header>
       ${N ? '<div id="maj-accueil"></div>' : ''}
+      ${rhema}
       <section class="phare">
         ${anneau(crens.map(x => fait(x.id, jour())), `<p class="doux">${quand}</p>${r ? `<p class="heure">${heure(r.h)}</p>` : ''}${N && r ? `<p class="etat ${S.arme ? 'ok' : ''}">${S.arme ? 'Blocage actif' : '<a href="#/reglages">Blocage inactif</a>'}</p>` : ''}`)}
         <p>${pluriel(ch.length, 'chapitre')} : <strong>${esc(resume(ch))}</strong></p>
-        <button class="principal large" data-a="lire">${c ? 'Reprendre la lecture' : 'Lire à voix haute'}</button>
+        ${rhema.includes('data-a="lire"') ? '' : `<button class="principal large" data-a="lire">${c ? 'Reprendre la lecture' : 'Lire à voix haute'}</button>`}
         <ul class="creneaux" aria-label="Créneaux d’aujourd’hui">${crens.map(x => { const ok = fait(x.id, jour()); return `<li class="${ok ? 'fait' : ''}"><span>${heure(x.h)}</span><span class="petit">${pluriel(x.n, 'chapitre')}</span><span class="petit">${ok ? 'Lu' : minutes(x.h) <= mnt ? 'À lire' : 'À venir'}</span></li>`; }).join('')}</ul>
         <p class="petit"><a href="#/reglages">Ajouter ou modifier un créneau</a></p>
       </section>
@@ -375,6 +378,7 @@ const VUES = {
       </section>
     </div>`, { actif: 'jour' });
     if (N) annonceMaj($('#maj-accueil'));
+    brancherCarte();
     $('[data-c=ecouter]').onclick = () => { parole.voulu = ch[0]; };
     $('[data-a=lire]').onclick = () => { if (!S.encours) nouvelleSession(r && r.k === 0 ? r.id : null, false); aller('#/lecture'); };
   },
@@ -382,8 +386,8 @@ const VUES = {
   tutoriel() {
     const demo = (t, manque = -1) => { let k = 0; return `<p class="demo${manque < 0 ? ' anime' : ''}" aria-hidden="true">${t.split(' ').map(m => `<span class="${k === manque ? 'manque' : 'lu'}" style="--k:${k++}">${m}</span>`).join(' ')}</p>`; };
     const pages = [
-      `<img class="logo" src="logo.webp" width="200" height="200" alt="Rhéma Bible"><h1>Bienvenue dans Rhema Bible</h1>
-        <p>${N ? 'Une ou plusieurs fois par jour, aux heures que tu choisis, ton téléphone se bloque. Il se débloque quand tu as lu tes chapitres à voix haute.' : 'À l’heure que tu choisis, tu lis tes chapitres à voix haute. Ta lecture est validée quand tout est lu.'}</p><p>Rhema t’accueille en te parlant, avec un conseil de lecture.</p>`,
+      `<img class="logo" src="logo-rhema.webp" width="220" height="220" alt="Rhéma Bible : une colombe blanche sort du H"><h1>Bienvenue dans Rhema Bible</h1>
+        <p>${N ? 'Une ou plusieurs fois par jour, aux heures que tu choisis, ton téléphone se bloque. Il se débloque quand tu as lu tes chapitres à voix haute.' : 'À l’heure que tu choisis, tu lis tes chapitres à voix haute. Ta lecture est validée quand tout est lu.'}</p><p>Rhema, la petite colombe, t’accompagne : elle t’accueille, t’encourage et te rappelle pourquoi tu as commencé.</p>`,
       `<h1>Lis à voix haute, chaque mot s’allume</h1>${demo('Ta parole est une lampe à mes pieds')}
         <p>Touche « Lire à voix haute », puis lis normalement. Les mots s’allument après une petite pause, quand Rhema les a compris.</p><p>Lire dans sa tête ne compte pas.</p>`,
       `<h1>S’il manque un mot, relis la phrase</h1>${demo('Et une lumière sur mon sentier', 2)}
@@ -410,10 +414,11 @@ const VUES = {
   bienvenue() {
     let e = 0;
     const etapes = [
-      () => `<h1>Lis la Bible à voix haute, avant tout le reste</h1>
+      () => `${bulle({ pose: 'accueil', texte: 'Coucou ! Moi, c’est Rhema. Je suis ravie de faire ta connaissance. Comment t’appelles-tu ?' })}<h1>Lis la Bible à voix haute, avant tout le reste</h1>
         <p>À l’heure que tu choisis, ${N ? 'ton téléphone se bloque. Il se débloque' : 'Rhema t’attend. Ta lecture est validée'} quand tu as lu tes chapitres à voix haute : l’application écoute et suit chaque mot.</p>
         <label><span>Ton prénom</span><input type="text" id="nom" autocomplete="given-name" value="${esc(S.nom)}"></label>
         ${Compte.ouvert() && !Compte.lire() ? '<a class="bouton large" href="#/compte">J’ai un compte, ou je veux en créer un</a>' : ''}`,
+      ...QUESTIONNAIRE.map(q => q.html),
       () => `<h1>À quelle heure veux-tu rencontrer Dieu ?</h1><p>Tu peux choisir plusieurs créneaux dans la journée : le matin, à midi, le soir. ${N ? 'Ton téléphone se bloque à chacun.' : ''}</p><div id="b-rdv" class="pile"></div>`,
       () => `<h1>Par où commences-tu ?</h1><div id="b-parcours" class="pile"></div>`,
       ...(N ? [() => `<h1>Prépare le blocage</h1><div id="b-blocage" class="pile"></div>`] : []),
@@ -424,9 +429,11 @@ const VUES = {
       if ($('#b-rdv')) blocRdv($('#b-rdv'));
       if ($('#b-parcours')) blocParcours($('#b-parcours'));
       if ($('#b-blocage')) blocBlocage($('#b-blocage'));
-      if (e) $('[data-a=retour]').onclick = () => { e--; montrer(); };
+      if (e) $('[data-a=retour]').onclick = () => { QUESTIONNAIRE[e - 1]?.lire(); e--; montrer(); };
       $('[data-a=suite]').onclick = () => {
         if ($('#nom')) S.nom = $('#nom').value.trim();
+        QUESTIONNAIRE[e - 1]?.lire();
+        if (e === QUESTIONNAIRE.length) garderProfil();
         if (++e < etapes.length) { sauver(); return montrer(); }
         S.pret = true; programmer(); aller('#/');
       };
@@ -457,6 +464,7 @@ const VUES = {
       const manque = VERSETS_JOUR - ret.length;
       poser(`<div class="pile-l">
         <div><p class="doux">${dateLongue(e.d)}</p><h1>${esc(resume(e.ch))}</h1></div>
+        ${e.d === jour() && e === S.journal[0] ? carteDeFin(e) : ''}
         <section class="pile"><h2>Versets retenus</h2>
           ${ret.length ? `<ul class="liste">${ret.map((x, i) => `<li><strong>${titreVerset(x.r)}</strong> <span class="bible">${esc(textes[i])}</span></li>`).join('')}</ul>` : ''}
           ${manque > 0 ? `<p class="doux">Choisis encore ${pluriel(manque, 'verset')} dans ce que tu as lu.</p><div class="rang" style="flex-wrap:wrap">${e.ch.map(c => `<a class="bouton" href="#/bible/${c.replace('.', '/')}">${titreChap(c)}</a>`).join('')}</div>` : ''}
@@ -468,6 +476,7 @@ const VUES = {
         <div class="rang entre"><a class="bouton" href="#/journal">Toutes mes notes</a><button class="nu" data-a="partager">Partager</button></div>
       </div>`, { actif: 'journal' });
       vue.querySelectorAll('textarea').forEach(t => { t.oninput = () => { e[t.dataset.k] = t.value; sauver(); }; dicter(t); });
+      brancherFin(e);
       $('[data-a=partager]').onclick = () => partager([resume(e.ch) + ', ' + dateLongue(e.d), ...ret.map((x, i) => `${titreVerset(x.r)} : ${textes[i]}`), e.compris && 'Ce que j’ai compris : ' + e.compris, e.rhema && 'Rhema : ' + e.rhema, e.pas && 'Mon pas avec le Saint-Esprit : ' + e.pas].filter(Boolean).join('\n\n'));
       return;
     }
@@ -481,6 +490,7 @@ const VUES = {
       <section class="carte pile"><h2>Mon profil</h2><div id="b-photo"></div>
         <label><span>Prénom</span><input type="text" id="nom" autocomplete="given-name" value="${esc(S.nom)}"></label>
         ${Compte.ouvert() ? '<div id="b-compte" class="pile"></div>' : ''}</section>
+      <a class="phare bloc ligne-rhema" href="#/rhema"><img src="mascotte/clin.webp" width="72" height="72" alt=""><span><strong>Rhema et moi</strong><span class="doux petit">Mes motivations, ses rappels, mon chemin</span></span></a>
       <section class="pile"><h2>Mes créneaux de lecture</h2><div id="b-rdv" class="pile"></div></section>
       <section class="pile"><h2>Mon parcours</h2><div id="b-parcours" class="pile"></div></section>
       <section class="pile"><h2>Blocage du téléphone</h2><div id="b-blocage" class="pile"></div></section>
@@ -524,7 +534,7 @@ async function vueSeuil(c) {
   if (p0 !== passage) return;
   poser(`<div class="seuil pile-l">
     <div class="pile"><h1>${c.rdv === 'essai' ? 'Essai du blocage' : c.verrou ? `C’est l’heure${S.nom ? ', ' + esc(S.nom) : ''}` : 'Avant de lire'}</h1>
-      <p>${c.verrou ? 'Ton téléphone se débloquera quand tu auras lu à voix haute' : 'À lire à voix haute'} : <strong>${esc(resume(c.ch))}</strong>.</p><p>${tour(CONSEILS)}</p></div>
+      <p>${c.verrou ? 'Ton téléphone se débloquera quand tu auras lu à voix haute' : 'À lire à voix haute'} : <strong>${esc(resume(c.ch))}</strong>.</p>${bulle({ pose: 'lecture', texte: (Mascotte.connu(S.profil) ? Mascotte.phrase('commence', S.profil, etatRhema()) + ' ' : '') + tour(CONSEILS) })}</div>
     <div class="pile"><p class="parole">${esc(t)}</p><p class="doux">${titreVerset(r)}. ${invitation}</p></div>
     <div class="pile"><button class="principal large" data-a="go">Commencer à lire</button>${pied(c)}</div></div>`, { classe: 'plein' });
   if (!c.salue) { c.salue = true; sauver(); guide.dire(guide.accueil(c)); }

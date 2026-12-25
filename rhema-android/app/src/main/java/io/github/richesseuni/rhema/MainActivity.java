@@ -82,6 +82,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         devant = true;
+        Rappels.effacer(this);
         if (Etat.verrou(this) && BlocageService.arrete()) BlocageService.demarrer(this);
         BlocageService.reveiller();
         plein();

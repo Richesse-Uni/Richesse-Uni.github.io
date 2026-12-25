@@ -205,6 +205,19 @@ await js('location.hash = "#/"'); await pause(1500); photo('creneaux-du-jour'); 
 touche(3); await attendre(`troisième créneau, ${cc}`, () => fenetre() && !couvert(), 200); assert.equal(await rdvActif(), 'c2');
 await js('Natif.sortir("c2")'); await attendre('la sortie de secours libère le téléphone', () => !fenetre());
 await js(`S.rdvs = [{ id: 'r1', h: '${plus(-5)}', n: 1, j: [0, 1, 2, 3, 4, 5, 6] }]; programmer()`);
+
+// Les messages de Rhema : à l'heure prévue sur un téléphone libre, jamais pendant le blocage, et effacés si la personne n'en veut plus.
+const rappel = (texte, s) => js(`Natif.rappels(JSON.stringify([{ t: Date.now() + ${s * 1000}, titre: 'Rhema', texte: '${texte}' }]))`);
+const affiche = texte => sh('dumpsys notification --noredact').split('Notification List')[1]?.split(/\n {2}\S/)[0].includes(texte);
+await rappel('petit mot un', 8); touche(3);
+await attendre('le message de Rhema arrive à l’heure', () => affiche('petit mot un'), 60); sh('cmd statusbar expand-notifications'); await pause(1500); photo('message-de-rhema'); sh('cmd statusbar collapse');
+await js('Natif.essayer()'); await attendre('(essai de blocage)', () => fenetre() && !couvert(), 20);
+await rappel('petit mot deux', 6); await pause(20000); assert(!affiche('petit mot deux')); console.log('✓ aucun message de Rhema pendant le blocage');
+await js('Natif.debloquer("essai")'); await attendre('libéré', () => !fenetre());
+await js('S.profil = { but: ["dieu"], ton: "doux", rappel: "creneaux", soir: true }; programmer()'); await pause(2500);
+const prevus = () => JSON.parse((sh(`run-as ${APP} cat shared_prefs/rappels.xml`).match(/name="l">(.*?)<\/string>/s) || [])[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+assert(prevus().length >= 7 && prevus().every(x => /«.*»/s.test(x.texte))); console.log('✓ les messages des 7 prochains jours sont prêts :', prevus()[0].texte.replace(/\s+/g, ' '));
+await js('S.profil = {}; programmer()'); await pause(2500); assert.equal(prevus().length, 0); console.log('✓ rappels coupés : plus aucun message prévu');
 console.log('Journal du téléphone :\n' + await js('Natif.journal()'));
 
 // Mise à jour par l'application elle-même, depuis un serveur local.
