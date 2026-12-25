@@ -90,16 +90,24 @@ final class Etat {
         BlocageService.demarrer(c);
     }
 
-    /** Lecture terminée (ou sortie de secours) : ce rendez-vous ne sonnera plus ce jour-là. */
-    static void debloquer(Context c, String rdv, long maintenant) {
-        SharedPreferences.Editor e = prefs(c).edit().putBoolean("actif", false);
+    /**
+     * Lecture terminée (ou sortie de secours) : ce rendez-vous ne sonnera plus ce jour-là.
+     * @param suite si un autre rendez-vous a sonné pendant la lecture, il commence tout de suite, sans libérer le téléphone.
+     */
+    static synchronized void debloquer(Context c, String rdv, long maintenant, boolean suite) {
+        SharedPreferences.Editor e = prefs(c).edit();
         // Une lecture finie après minuit compte pour le jour où le blocage a commencé.
         long quand = verrou(c) ? debut(c) : maintenant;
         if (!rdv.isEmpty() && !ESSAI.equals(rdv)) {
             String jour = jour(quand), faits = prefs(c).getString("faits", "");
             e.putString("faits", (faits.startsWith(jour) ? faits : jour + ";") + rdv + ";");
         }
-        if (verrou(c)) noter(c, "Blocage terminé");
+        e.commit();
+        String du = suite && verrou(c) ? echu(c, Math.min(prefs(c).getLong("vu", maintenant), maintenant), maintenant) : null;
+        e = prefs(c).edit().putLong("vu", maintenant);
+        if (du != null) e.putString("rdv", du).putLong("debut", maintenant);
+        else e.putBoolean("actif", false);
+        if (verrou(c)) noter(c, du != null ? "Lecture terminée, le créneau suivant commence" : "Blocage terminé");
         e.commit();
         planifier(c, maintenant);
         BlocageService.reveiller();
@@ -131,13 +139,13 @@ final class Etat {
     /** Bloque si un rendez-vous est passé depuis la dernière vérification, puis arme le suivant. */
     static void verifier(Context c, long maintenant) {
         if (verrou(c)) {
-            BlocageService.demarrer(c);
+            BlocageService.demarrer(c); // « vu » ne bouge pas : un rendez-vous qui sonne maintenant suivra cette lecture
         } else {
             long vu = prefs(c).getLong("vu", maintenant);
             String du = echu(c, Math.min(vu, maintenant), maintenant);
             if (du != null) verrouiller(c, du);
+            prefs(c).edit().putLong("vu", maintenant).commit();
         }
-        prefs(c).edit().putLong("vu", maintenant).commit();
         planifier(c, maintenant);
     }
 
@@ -167,6 +175,7 @@ final class Etat {
         return -1;
     }
 
+    /** Le dernier rendez-vous passé depuis {@code vu} : après une longue absence, un seul est à rattraper. */
     static String echu(Context c, long vu, long maintenant) {
         JSONArray rs = rdvs(c);
         String du = null;

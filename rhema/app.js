@@ -93,6 +93,14 @@ function prochains(n) {
 /* ---------- Rendez-vous ---------- */
 const parJour = () => S.rdvs.reduce((s, r) => s + r.n * r.j.length / 7, 0);
 const fait = (id, d) => S.lectures.some(x => x.rdv === id && (x.du || x.d) === d);
+const duJour = (d = new Date()) => S.rdvs.filter(r => r.j.includes(d.getDay()));
+const MINUTES_CHAPITRE = 4; // lecture à voix haute, en moyenne
+const minutes = h => h.slice(0, 2) * 60 + +h.slice(3);
+const memeJour = (a, b) => a.j.some(d => b.j.includes(d));
+const occupe = (r, h = r.h, j = r.j) => S.rdvs.some(x => x !== r && x.h === h && memeJour(x, { j }));
+// Une heure éloignée des autres créneaux : matin, midi, soir, puis entre les deux.
+const heureLibre = () => ['06:00', '12:30', '20:00', '17:00', '09:00', '22:00', '15:00'].find(h => S.rdvs.every(r => Math.abs(minutes(r.h) - minutes(h)) >= 90))
+  || Array.from({ length: 48 }, (_, i) => `${String(i >> 1).padStart(2, '0')}:${i % 2 ? '30' : '00'}`).find(h => S.rdvs.every(r => r.h !== h)) || '20:00';
 function prochainRdv() {
   for (let k = 0; k < 8; k++) {
     const d = new Date(); d.setDate(d.getDate() + k);
@@ -231,7 +239,7 @@ function synchroniserVerrou() {
   if (e.verrou) {
     const c = S.encours;
     if (!c || (c.rdv === 'essai') !== (e.rdv === 'essai')) nouvelleSession(e.rdv, true);
-    else if (!c.verrou) { c.verrou = true; c.rdv = e.rdv; sauver(); }
+    else if (!c.verrou || c.rdv !== e.rdv) { c.verrou = true; c.rdv = e.rdv; sauver(); }
     S.encours.du = jour(new Date(e.debut)); sauver(); // après minuit, la lecture compte pour la veille
     if (!autorise(location.hash)) location.replace('#/lecture');
   } else if (S.encours && S.encours.verrou) {
@@ -253,6 +261,10 @@ function terminer() {
   }
   S.encours = null; suivi = null; sauver();
   if (N) N.debloquer(c.rdv || '');
+  if (c.verrou && etatNatif().verrou) { // un autre créneau a sonné pendant cette lecture : il prend la suite
+    synchroniserVerrou(); dire('Lecture terminée. Ton créneau suivant commence.');
+    return aller('#/lecture');
+  }
   dire(c.verrou ? 'Téléphone débloqué' : 'Lecture terminée');
   if (!essai) guide.dire(tour(FINS));
   aller(essai ? '#/reglages' : '#/journal/' + id);
@@ -296,7 +308,7 @@ const VUES = {
     const ch = c ? c.ch : prochains(r ? r.n : 3);
     const [verset, textes] = [await texteVerset(sr), await Promise.all(retenus.map(x => texteVerset(x.r)))];
     const e = etatNatif(), revoir = aRevoir().length;
-    const quand = !r ? 'Aucun rendez-vous' : r.k === 0 ? 'Aujourd’hui' : r.k === 1 ? 'Demain' : new Date(r.d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long' });
+    const quand = !r ? 'Aucun créneau' : r.k === 0 ? 'Aujourd’hui' : r.k === 1 ? 'Demain' : new Date(r.d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long' });
     if (p0 !== passage) return;
     poser(`<div class="pile-l">
       <h1>${S.nom ? `Bonjour ${esc(S.nom)}` : 'Bonjour'}</h1>
@@ -308,6 +320,8 @@ const VUES = {
         </div>
         <p>${pluriel(ch.length, 'chapitre')} : <strong>${esc(resume(ch))}</strong></p>
         <button class="principal large" data-a="lire">${c ? 'Reprendre la lecture' : 'Lire à voix haute'}</button>
+        <ul class="creneaux" aria-label="Créneaux d’aujourd’hui">${duJour().map(x => { const ok = fait(x.id, jour()); return `<li class="${ok ? 'fait' : ''}"><span>${heure(x.h)}</span><span class="petit">${pluriel(x.n, 'chapitre')}</span><span class="petit">${ok ? 'Lu' : minutes(x.h) <= new Date().getHours() * 60 + new Date().getMinutes() ? 'À lire' : 'À venir'}</span></li>`; }).join('')}</ul>
+        <a href="#/reglages">Ajouter ou modifier un créneau</a>
       </section>
       ${N ? `<p class="petit ${S.arme && e.garde && e.prochain ? 'doux' : 'note'}">${annonceProchain(e)}</p>` : ''}
       ${N && S.arme && !e.garde ? '<a class="note bloc" href="#/reglages"><strong>Rends la sortie impossible</strong><br>Il reste une autorisation à donner pour que la lecture recouvre tout le téléphone.</a>' : ''}
@@ -339,7 +353,7 @@ const VUES = {
     const demo = (t, manque = -1) => { let k = 0; return `<p class="demo${manque < 0 ? ' anime' : ''}" aria-hidden="true">${t.split(' ').map(m => `<span class="${k === manque ? 'manque' : 'lu'}" style="--k:${k++}">${m}</span>`).join(' ')}</p>`; };
     const pages = [
       `<img class="logo" src="logo.webp" width="200" height="200" alt="Rhema Bible : lire, méditer, vivre"><h1>Bienvenue dans Rhema Bible</h1>
-        <p>${N ? 'À l’heure que tu choisis, ton téléphone se bloque. Il se débloque quand tu as lu tes chapitres à voix haute.' : 'À l’heure que tu choisis, tu lis tes chapitres à voix haute. Ta lecture est validée quand tout est lu.'}</p><p>Rhema t’accueille en te parlant, avec un conseil de lecture.</p>`,
+        <p>${N ? 'Une ou plusieurs fois par jour, aux heures que tu choisis, ton téléphone se bloque. Il se débloque quand tu as lu tes chapitres à voix haute.' : 'À l’heure que tu choisis, tu lis tes chapitres à voix haute. Ta lecture est validée quand tout est lu.'}</p><p>Rhema t’accueille en te parlant, avec un conseil de lecture.</p>`,
       `<h1>Lis à voix haute, chaque mot s’allume</h1>${demo('Ta parole est une lampe à mes pieds')}
         <p>Touche « Lire à voix haute », puis lis normalement. Les mots s’allument après une petite pause, quand Rhema les a compris.</p><p>Lire dans sa tête ne compte pas.</p>`,
       `<h1>S’il manque un mot, relis la phrase</h1>${demo('Et une lumière sur mon sentier', 2)}
@@ -369,7 +383,7 @@ const VUES = {
       () => `<h1>Lis la Bible à voix haute, avant tout le reste</h1>
         <p>À l’heure que tu choisis, ${N ? 'ton téléphone se bloque. Il se débloque' : 'Rhema t’attend. Ta lecture est validée'} quand tu as lu tes chapitres à voix haute : l’application écoute et suit chaque mot.</p>
         <label><span>Ton prénom</span><input type="text" id="nom" autocomplete="given-name" value="${esc(S.nom)}"></label>`,
-      () => `<h1>À quelle heure veux-tu rencontrer Dieu ?</h1><div id="b-rdv" class="pile"></div>`,
+      () => `<h1>À quelle heure veux-tu rencontrer Dieu ?</h1><p>Tu peux choisir plusieurs créneaux dans la journée : le matin, à midi, le soir. ${N ? 'Ton téléphone se bloque à chacun.' : ''}</p><div id="b-rdv" class="pile"></div>`,
       () => `<h1>Par où commences-tu ?</h1><div id="b-parcours" class="pile"></div>`,
       ...(N ? [() => `<h1>Prépare le blocage</h1><div id="b-blocage" class="pile"></div>`] : []),
     ];
@@ -431,7 +445,7 @@ const VUES = {
 
   reglages() {
     poser(`<div class="pile-l"><h1>Réglages</h1>
-      <section class="pile"><h2>Mes rendez-vous</h2><div id="b-rdv" class="pile"></div></section>
+      <section class="pile"><h2>Mes créneaux de lecture</h2><div id="b-rdv" class="pile"></div></section>
       <section class="pile"><h2>Mon parcours</h2><div id="b-parcours" class="pile"></div></section>
       <section class="pile"><h2>Blocage du téléphone</h2><div id="b-blocage" class="pile"></div></section>
       <section class="pile"><h2>Affichage</h2><div id="b-affichage" class="pile"></div></section>
@@ -609,7 +623,7 @@ function vueSortie() {
     clearInterval(h);
     if (!essai) S.sorties.push(Date.now());
     c.verrou = false; if (essai) S.encours = null; else c.etape = 'seuil';
-    sauver(); N.debloquer(c.rdv || ''); aller('#/');
+    sauver(); N.sortir(c.rdv || ''); if (etatNatif().verrou) synchroniserVerrou(); aller('#/');
   };
 }
 
@@ -622,22 +636,24 @@ function blocRdv(el) {
         <div class="rang entre"><label class="grandir"><span>Heure</span><input type="time" value="${r.h}" required></label>
           <div><span class="etiquette">Chapitres</span><span class="pas"><button data-p="-1" aria-label="Un chapitre de moins" ${r.n < 2 ? 'disabled' : ''}>−</button><output>${r.n}</output><button data-p="1" aria-label="Un chapitre de plus" ${r.n > 29 ? 'disabled' : ''}>+</button></span></div></div>
         <div class="jours">${J.map(([d, t, nom]) => `<button data-j="${d}" aria-label="${nom}" aria-pressed="${r.j.includes(d)}">${t}</button>`).join('')}</div>
-        ${S.rdvs.length > 1 ? '<button class="nu petit" data-a="oter">Supprimer ce rendez-vous</button>' : ''}</div>`).join('')
-      + `<button class="large" data-a="ajout">Ajouter un rendez-vous</button>
+        ${S.rdvs.length > 1 ? '<button class="nu petit" data-a="oter">Supprimer ce créneau</button>' : ''}</div>`).join('')
+      + (S.rdvs.some((r, i) => S.rdvs.some((x, k) => k > i && memeJour(x, r) && minutes(x.h) - minutes(r.h) < r.n * MINUTES_CHAPITRE)) ? '<p class="doux">Deux créneaux sont très proches. Si le second sonne pendant ta lecture, il commencera juste après.</p>' : '')
+      + `<button class="large" data-a="ajout">Ajouter un créneau</button>
       <p class="doux">${rythme()}</p>
-      ${parJour() < but - .01 ? `<div class="note pile"><p>Pour ${OBJECTIF} fois dans l’année, il faut ${pluriel(but, 'chapitre')} par jour.</p><button class="large" data-a="but">Passer à ${but} par jour, en ${but > 3 ? '3 rendez-vous' : '1 rendez-vous'}</button></div>` : ''}`;
+      ${parJour() < but - .01 ? `<div class="note pile"><p>Pour ${OBJECTIF} fois dans l’année, il faut ${pluriel(but, 'chapitre')} par jour.</p><button class="large" data-a="but">Passer à ${but} par jour, en ${but > 3 ? '3 créneaux' : '1 créneau'}</button></div>` : ''}`;
     el.querySelectorAll('[data-i]').forEach(k => {
       const r = S.rdvs[k.dataset.i];
       $('input', k).onchange = e => {
-        // Nouvelle heure, nouveau rendez-vous : une lecture déjà faite aujourd'hui ne l'annule pas.
+        // Nouvelle heure, nouveau créneau : une lecture déjà faite aujourd'hui ne l'annule pas.
+        if (e.target.value && occupe(r, e.target.value)) { dessiner(); return dire('Tu as déjà un créneau à cette heure'); }
         if (e.target.value && e.target.value !== r.h) { r.h = e.target.value; r.id = 'r' + Date.now(); }
         maj(); if (S.pret) dire(annonceProchain());
       };
       k.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { r.n += +b.dataset.p; maj(); });
-      k.querySelectorAll('[data-j]').forEach(b => b.onclick = () => { const d = +b.dataset.j; if (!r.j.includes(d)) r.j.push(d); else if (r.j.length > 1) r.j = r.j.filter(x => x !== d); maj(); });
+      k.querySelectorAll('[data-j]').forEach(b => b.onclick = () => { const d = +b.dataset.j; if (!r.j.includes(d) && occupe(r, r.h, [d])) return dire('Tu as déjà un créneau à cette heure ce jour-là'); if (!r.j.includes(d)) r.j.push(d); else if (r.j.length > 1) r.j = r.j.filter(x => x !== d); maj(); });
       const o = $('[data-a=oter]', k); if (o) o.onclick = () => { S.rdvs = S.rdvs.filter(x => x !== r); maj(); };
     });
-    $('[data-a=ajout]', el).onclick = () => { S.rdvs.push({ id: 'r' + Date.now(), h: '20:00', n: 3, j: [1, 2, 3, 4, 5, 6, 0] }); maj(); };
+    $('[data-a=ajout]', el).onclick = () => { S.rdvs.push({ id: 'r' + Date.now(), h: heureLibre(), n: 3, j: [1, 2, 3, 4, 5, 6, 0] }); maj(); if (S.pret) dire('Créneau ajouté. Tu peux changer son heure.'); };
     const b = $('[data-a=but]', el);
     if (b) b.onclick = () => {
       const h1 = S.rdvs[0].h, tous = [1, 2, 3, 4, 5, 6, 0];

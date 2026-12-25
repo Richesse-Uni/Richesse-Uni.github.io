@@ -183,6 +183,28 @@ await regler(plus(30)); assert(!fenetre());
 while (+sh('date +%S') > 40) await pause(1000);
 await regler(plus(0)); await attendre('heure réglée sur la minute en cours : blocage immédiat', () => fenetre() && !couvert(), 10);
 await js('Natif.debloquer(S.encours.rdv)'); await attendre('libéré', () => !fenetre());
+
+// Plusieurs créneaux dans la journée. Le deuxième sonne pendant la lecture du premier ; le troisième, plus tard, sur un téléphone libre.
+while (+sh('date +%S') > 30) await pause(1000);
+const [ca, cb, cc] = [1, 2, 4].map(plus);
+sh(`am start -n ${APP}/.MainActivity`); await pause(1500);
+await js(`S.rdvs = ${JSON.stringify([ca, cb, cc].map((h, i) => ({ id: 'c' + i, h, n: 1, j: [0, 1, 2, 3, 4, 5, 6] })))}; programmer()`);
+touche(3); await pause(1500); assert(!fenetre());
+await attendre(`premier créneau, ${ca}`, () => fenetre() && !couvert(), 100);
+const rdvActif = async () => JSON.parse(await js('Natif.etat()')).rdv;
+assert.equal(await rdvActif(), 'c0');
+while (sh('date +%H:%M').trim() < cb) await pause(1000);
+await pause(4000); assert.equal(await rdvActif(), 'c0'); console.log('✓ le deuxième créneau n’interrompt pas la lecture en cours');
+await attendre('page prête', async () => await js('!!S.encours && S.encours.rdv === "c0"'), 20);
+await js('S.encours.i = S.encours.ch.length; terminer()');
+for (let i = 0; i < 12; i++) { const vu = couvert(); assert(!vu, 'entre deux créneaux : ' + vu); await pause(120); }
+assert.equal(await rdvActif(), 'c1'); assert(await verrouille() && fenetre());
+await attendre(`créneau de ${cb} : il commence juste après, sans libérer le téléphone`, async () => await js('!!S.encours && S.encours.rdv === "c1" && S.encours.verrou && location.hash === "#/lecture"')); photo('creneau-suivant');
+await js('S.encours.i = S.encours.ch.length; terminer()'); await attendre('puis le téléphone se débloque', () => !fenetre());
+await js('location.hash = "#/"'); await pause(1500); photo('creneaux-du-jour'); assert.equal(await js('document.querySelectorAll(".creneaux .fait").length'), 2);
+touche(3); await attendre(`troisième créneau, ${cc}`, () => fenetre() && !couvert(), 200); assert.equal(await rdvActif(), 'c2');
+await js('Natif.sortir("c2")'); await attendre('la sortie de secours libère le téléphone', () => !fenetre());
+await js(`S.rdvs = [{ id: 'r1', h: '${plus(-5)}', n: 1, j: [0, 1, 2, 3, 4, 5, 6] }]; programmer()`);
 console.log('Journal du téléphone :\n' + await js('Natif.journal()'));
 
 // Mise à jour par l'application elle-même, depuis un serveur local.

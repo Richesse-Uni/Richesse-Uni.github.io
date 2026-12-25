@@ -123,7 +123,7 @@ public class BlocageService extends Service {
     public void onCreate() {
         super.onCreate();
         courant = this;
-        NotificationChannel k = new NotificationChannel(CANAL, "Rendez-vous de lecture", NotificationManager.IMPORTANCE_HIGH);
+        NotificationChannel k = new NotificationChannel(CANAL, "Créneaux de lecture", NotificationManager.IMPORTANCE_HIGH);
         getSystemService(NotificationManager.class).createNotificationChannel(k);
         IntentFilter f = new IntentFilter(Intent.ACTION_SCREEN_OFF);
         f.addAction(Intent.ACTION_USER_PRESENT);

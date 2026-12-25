@@ -84,8 +84,13 @@ final class Pont {
     }
 
     @JavascriptInterface
-    public void debloquer(String rdv) {
-        Etat.debloquer(c, rdv, System.currentTimeMillis());
+    public void debloquer(String rdv) { liberer(rdv, true); }
+
+    /** Sortie de secours : elle vaut aussi pour un rendez-vous qui aurait sonné entre-temps. */
+    @JavascriptInterface public void sortir(String rdv) { liberer(rdv, Etat.ESSAI.equals(rdv)); }
+
+    private void liberer(String rdv, boolean suite) {
+        Etat.debloquer(c, rdv, System.currentTimeMillis(), suite);
         h.post(() -> ecran.envoyer("etat", null));
     }
 
