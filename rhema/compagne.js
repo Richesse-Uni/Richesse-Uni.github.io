@@ -144,7 +144,7 @@ Object.assign(VUES, {
     const connu = Mascotte.connu(p), recap = [['Ce qui me motive', (p.but || []).filter(k => Mascotte.MOTIFS[k]).map(k => Mascotte.MOTIFS[k][0])], ['Ce qui me freine', [...(p.frein || []).filter(k => Mascotte.FREINS[k]).map(k => Mascotte.FREINS[k][0]), ...(p.autre ? [p.autre] : [])]], ['Sa façon de me parler', p.ton ? [Mascotte.TONS[p.ton]] : []]].filter(x => x[1].length);
     poser(`<div class="pile-l"><h1>Rhema et moi</h1>
       <section class="pile">${bilan()}</section>
-      <section class="pile"><h2>Aujourd’hui, j’ai besoin de…</h2><div class="puces">${Mascotte.PROPOSES.map(k => `<button data-theme-r="${k}" aria-pressed="false">${Mascotte.THEMES[k][0]}</button>`).join('')}</div><div id="r-verset" aria-live="polite"></div></section>
+      <section class="pile"><h2>Qu’est-ce qui t’aiderait aujourd’hui ?</h2><div class="puces">${Mascotte.PROPOSES.map(k => `<button data-theme-r="${k}" aria-pressed="false">${Mascotte.THEMES[k][0]}</button>`).join('')}</div><div id="r-verset" aria-live="polite"></div></section>
       <section class="pile"><h2>Ses rappels</h2><div id="r-rappels" class="pile"></div></section>
       <section class="pile"><h2>Ce que Rhema sait de moi</h2>${connu ? recap.map(([t, l]) => `<div><h3>${t}</h3><p>${esc(l.join(', '))}</p></div>`).join('') : '<p class="doux">Rien pour l’instant. Réponds à trois questions pour qu’elle t’encourage selon tes motivations.</p>'}
         <a class="bouton large ${connu ? '' : 'principal'}" href="#/rhema/questions">${connu ? 'Changer mes réponses' : 'Répondre aux questions'}</a>${connu ? '<button class="nu" data-r="effacer">Effacer mes réponses</button>' : ''}
