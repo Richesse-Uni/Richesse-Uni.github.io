@@ -46,7 +46,7 @@ android {
     sourceSets.main.assets.srcDir layout.buildDirectory.dir('interface')
     sourceSets.main.assets.srcDir layout.buildDirectory.dir('moteur') // voir moteur.sh
     packagingOptions { jniLibs { useLegacyPackaging true; excludes += '**/libsherpa-onnx-c*-api.so' } }
-    lint { abortOnError true; checkReleaseBuilds true; disable 'ExpiredTargetSdkVersion', 'OldTargetApi' }
+    lint { textReport true; abortOnError true; checkReleaseBuilds true; disable 'ExpiredTargetSdkVersion', 'OldTargetApi' }
 }
 tasks.named('preBuild') { dependsOn interfaceWeb, moteur }
 

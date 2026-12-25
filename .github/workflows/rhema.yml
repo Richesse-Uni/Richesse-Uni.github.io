@@ -30,7 +30,7 @@ jobs:
         run: |
           # Chaque publication porte un numéro plus grand que la précédente : les téléphones la reconnaissent.
           code=$((1000 + GITHUB_RUN_NUMBER)); nom=3.$GITHUB_RUN_NUMBER
-          gradle lintSiteRelease lintPlayRelease assembleSiteRelease assembleSiteDebug assemblePlayDebug bundlePlayRelease -Pcode=$code -Pnom=$nom
+          gradle --continue lintSiteRelease lintPlayRelease assembleSiteRelease assembleSiteDebug assemblePlayDebug bundlePlayRelease -Pcode=$code -Pnom=$nom
           S=app/build/outputs/apk/site
           mv $S/release/app-site-release.apk rhema.apk
           mv $S/debug/app-site-debug.apk rhema-debug.apk
@@ -44,6 +44,9 @@ jobs:
           fiche() { printf '{"fichier":"%s","taille":%s,"sha256":"%s"}' "$1" "$(stat -c %s "$1")" "$(sha256sum "$1" | cut -c1-64)"; }
           printf '{"code":%s,"nom":"%s","moteur":"%s","complete":%s,"legere":%s}' "$code" "$nom" "$moteur" "$(fiche rhema.apk)" "$(fiche rhema-maj.apk)" > version.json
           python3 -m json.tool version.json; ls -la rhema*.apk
+      - name: Remarques de lint
+        if: failure()
+        run: grep -h -A3 'Error:' rhema-android/app/build/reports/lint-results-*.txt || true
       - name: Taille du téléchargement sur Google Play
         working-directory: rhema-android
         run: |
