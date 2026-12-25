@@ -204,7 +204,7 @@ async function ouvrirMot(s) {
 }
 
 /* ---------- Image d'un verset ---------- */
-const FONDS = [['#0d2a33', '#14505a', '#ffe9bd'], ['#f4ead7', '#e6d2ac', '#3a2a14'], ['#5b2333', '#b8653f', '#fff3e4'], ['#e9efee', '#bcd6d3', '#14262c']];
+const FONDS = [['#0b0b0d', '#3a2a10', '#ffdc8a'], ['#f4ead7', '#e6d2ac', '#3a2a14'], ['#5b2333', '#b8653f', '#fff3e4'], ['#f6f4ef', '#e6d3a8', '#17150f']];
 async function imageVerset(t, o) {
   await document.fonts.load('500 60px Literata');
   const c = document.createElement('canvas'); c.width = 1080; c.height = 1350; const x = c.getContext('2d');
@@ -266,7 +266,7 @@ const parole = {
   },
   montrer() {
     const el = $('#lecteur'), s = this.suite; el.hidden = !s; if (!s) return;
-    el.innerHTML = `<button data-e="joue" class="principal">${this.joue ? 'Pause' : 'Reprendre'}</button><span class="grandir petit">${titreChap(`${s.l}.${s.c}`)}</span><button data-e="vite" aria-label="Vitesse">${String(S.vue.vitesse).replace('.', ',')} ×</button><button class="nu" data-e="fin" aria-label="Arrêter l’écoute">✕</button>`;
+    el.innerHTML = `${pochette(s.l)}<span class="grandir petit"><strong>${titreChap(`${s.l}.${s.c}`)}</strong><span class="doux">${VERSIONS[S.vue.version][1].split(',')[0]}</span></span><button data-e="joue" class="principal rond" aria-label="${this.joue ? 'Pause' : 'Reprendre l’écoute'}">${icone(this.joue ? 'pause' : 'jouer')}</button><button data-e="vite" aria-label="Vitesse">${String(S.vue.vitesse).replace('.', ',')} ×</button><button class="nu" data-e="fin" aria-label="Arrêter l’écoute">✕</button>`;
     $('[data-e=joue]', el).onclick = () => { if (this.joue) { this.joue = false; this.taire(); this.montrer(); } else this.lancer(s.l, s.c, this.i); };
     $('[data-e=vite]', el).onclick = () => { const v = [.75, 1, 1.25, 1.5]; S.vue.vitesse = v[(v.indexOf(S.vue.vitesse) + 1) % v.length]; sauver(); if (this.joue) { this.taire(); this.lancer(s.l, s.c, this.i); } else this.montrer(); };
     $('[data-e=fin]', el).onclick = () => this.arreter();
@@ -324,13 +324,14 @@ Object.assign(VUES, {
   async bible(l, c, cible) {
     const p0 = passage;
     if (!l) {
-      const bloc = (t, a, b) => `<section class="pile"><h2>${t}</h2><div class="livres">${suite(a, b).map(i => `<a href="#/bible/${i}">${nomLivre(i)}</a>`).join('')}</div></section>`;
+      const lus = chapitresLus(), part = i => suite(1, nbChap(i)).filter(c => lus.has(`${i}.${c}`)).length / nbChap(i);
+      const bloc = ([t, a, b]) => `<section class="pile"><h2>${t}</h2><div class="etagere">${suite(a, b).map(i => couverture(i, 0, part(i))).join('')}</div></section>`;
       return poser(`<div class="pile-l"><h1>Bible</h1><a class="bouton large champ" href="#/chercher">Chercher un mot ou « Jean 3.16 »</a>
-        ${S.histo.length ? `<section class="pile"><h2>Ouverts récemment</h2><div class="puces">${S.histo.slice(0, 6).map(r => `<a class="bouton" href="#/bible/${r.replace('.', '/')}">${titreChap(r)}</a>`).join('')}</div></section>` : ''}
-        ${bloc('Nouveau Testament', 40, 66)}${bloc('Ancien Testament', 1, 39)}</div>`, { actif: 'bible' });
+        ${S.histo.length ? `<section class="pile"><h2>Ouverts récemment</h2><div class="rayon">${S.histo.slice(0, 8).map(r => couverture(...r.split('.').map(Number))).join('')}</div></section>` : ''}
+        ${[...FAMILLES.slice(4), ...FAMILLES.slice(0, 4)].map(bloc).join('')}</div>`, { actif: 'bible' });
     }
     l = +l;
-    if (!c) return poser(`<div class="pile-l"><h1>${nomLivre(l)}</h1><div class="grille">${suite(1, nbChap(l)).map(i => `<a class="bouton" href="#/bible/${l}/${i}">${i}</a>`).join('')}</div><a class="bouton nu" href="#/bible">Tous les livres</a></div>`, { actif: 'bible' });
+    if (!c) return poser(`<div class="pile-l"><div class="titre-livre">${pochette(l)}<div><h1>${nomLivre(l)}</h1><p class="doux">${pluriel(nbChap(l), 'chapitre')}</p></div></div><div class="grille">${suite(1, nbChap(l)).map(i => `<a class="bouton ${chapitresLus().has(`${l}.${i}`) ? 'lu' : ''}" href="#/bible/${l}/${i}">${i}</a>`).join('')}</div><a class="bouton nu" href="#/bible">Tous les livres</a></div>`, { actif: 'bible' });
     c = +c;
     const r = `${l}.${c}`, choix = S.encours?.verrou, ver = choix ? 'lsg' : S.vue.version, vs = await chapVersion(ver, l, c);
     if (p0 !== passage) return;
@@ -358,6 +359,7 @@ Object.assign(VUES, {
       feuille.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { S.vue.version = b.dataset.v; sauver(); feuille.close(); parole.arreter(); revoir(); });
     };
     $('[data-b=mots]').onclick = () => { S.vue.mots = !S.vue.mots; if (S.vue.mots) { S.vue.version = 'lsg'; dire('Touche un mot souligné pour voir son origine'); } sauver(); revoir(); };
+    if (parole.voulu === r) parole.lancer(l, c); parole.voulu = null;
     $('[data-b=ecouter]').onclick = () => parole.suite ? parole.arreter() : parole.lancer(l, c);
     $('[data-b=aa]').onclick = () => { ouvrirFeuille('<div class="pile"><h2>Affichage</h2><div id="aff" class="pile"></div></div>'); blocAffichage($('#aff'), () => $('.texte').classList.toggle('continu', S.vue.continu)); };
     // Glisser à gauche ou à droite change de chapitre.

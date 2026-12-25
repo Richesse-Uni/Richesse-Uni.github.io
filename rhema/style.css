@@ -1,38 +1,33 @@
 /* « Ta parole est une lampe à mes pieds » : pendant la lecture, l'écran est de nuit
    et chaque mot entendu s'allume. */
 @font-face { font-family: Literata; src: url(fonts/literata.woff2) format("woff2"); font-weight: 200 900; font-display: swap; }
+@font-face { font-family: Cinzel; src: url(fonts/cinzel.woff2) format("woff2"); font-weight: 600; font-display: swap; }
 @font-face { font-family: "Instrument Sans"; src: url(fonts/instrument-sans.woff2) format("woff2"); font-weight: 400 700; font-display: swap; }
 
+/* Les couleurs du logo : l'or des lettres, le noir du fond, le blanc du double cercle. */
 :root {
   color-scheme: light;
-  --fond: #e9efee; --carte: #fbfdfc; --encre: #14262c; --doux: #51666d; --trait: #cbd8d7;
-  --action: #0d5560; --sur-action: #ffffff; --lampe: #b86e00; --lampe-fond: #ffe3ad; --alerte: #a5301f;
+  --fond: #f6f4ef; --carte: #ffffff; --encre: #17150f; --doux: #645f55; --trait: #dfdacf;
+  --action: #825200; --sur-action: #ffffff; --lampe: #b57600; --lampe-fond: #ffe9b8; --alerte: #a5301f;
+  --or: linear-gradient(170deg, #ffdc8a, #f4b23a 45%, #dd9218); --sur-or: #201400;
   --m1: #ffe08a; --m2: #b9e6c3; --m3: #bfdcff; --m4: #f7c6d4;
   --haut: env(safe-area-inset-top, 0px); --bas: env(safe-area-inset-bottom, 0px);
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]), :root[data-theme=auto] {
-    color-scheme: dark;
-    --fond: #0f1c22; --carte: #182a31; --encre: #e6eeec; --doux: #9db2b8; --trait: #2c434b;
-    --action: #8fd3d4; --sur-action: #0b2026; --lampe: #ffc15e; --lampe-fond: #47361a; --alerte: #ff9f8c;
-    --m1: #6b5518; --m2: #1f5a3a; --m3: #234b78; --m4: #6e2f45;
-  }
-}
-:root[data-theme=nuit], :root[data-theme=noir] {
+@media (prefers-color-scheme: dark) { :root:not([data-theme]), :root[data-theme=auto] {
   color-scheme: dark;
-  --fond: #0f1c22; --carte: #182a31; --encre: #e6eeec; --doux: #9db2b8; --trait: #2c434b;
-  --action: #8fd3d4; --sur-action: #0b2026; --lampe: #ffc15e; --lampe-fond: #47361a; --alerte: #ff9f8c;
+  --fond: #0b0b0d; --carte: #17171b; --encre: #f4f1ea; --doux: #aeaaa3; --trait: #303036;
+  --action: #f7bd4b; --sur-action: #201400; --lampe: #ffc95c; --lampe-fond: #3b2c0e; --alerte: #ff9f8c;
+  --m1: #6b5518; --m2: #1f5a3a; --m3: #234b78; --m4: #6e2f45;
+} }
+:root[data-theme=nuit], :root[data-theme=noir], body.nuit, .phare {
+  color-scheme: dark;
+  --fond: #0b0b0d; --carte: #17171b; --encre: #f4f1ea; --doux: #aeaaa3; --trait: #303036;
+  --action: #f7bd4b; --sur-action: #201400; --lampe: #ffc95c; --lampe-fond: #3b2c0e; --alerte: #ff9f8c;
   --m1: #6b5518; --m2: #1f5a3a; --m3: #234b78; --m4: #6e2f45;
 }
-:root[data-theme=noir] { --fond: #000; --carte: #12181b; --trait: #2a3337; }
+:root[data-theme=noir] { --fond: #000; --carte: #121215; --trait: #29292e; }
 :root[data-theme=sepia] {
-  --fond: #f3e9d6; --carte: #fbf5e8; --encre: #35281a; --doux: #6f5d47; --trait: #dccdb2; --action: #7a3f1d; --lampe: #a85f00; --lampe-fond: #f6dba5;
-}
-body.nuit {
-  color-scheme: dark;
-  --fond: #0f1c22; --carte: #182a31; --encre: #e6eeec; --doux: #9db2b8; --trait: #2c434b;
-  --action: #ffc15e; --sur-action: #251802; --lampe: #ffc15e; --lampe-fond: #47361a; --alerte: #ff9f8c;
-  --m1: #6b5518; --m2: #1f5a3a; --m3: #234b78; --m4: #6e2f45;
+  --fond: #f3e9d6; --carte: #fbf5e8; --encre: #35281a; --doux: #6f5d47; --trait: #dccdb2; --action: #7f4a00; --lampe: #a85f00; --lampe-fond: #f6dba5;
 }
 
 * { box-sizing: border-box; margin: 0; }
@@ -60,7 +55,7 @@ button, .bouton {
   background: var(--carte); cursor: pointer; font-weight: 600; text-decoration: none; text-align: center;
   display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
 }
-.principal { background: var(--action); border-color: var(--action); color: var(--sur-action); }
+.principal { background: var(--or); border: 0; color: var(--sur-or); }
 .large { width: 100%; }
 button.petit, .bouton.petit { font-size: .875rem; }
 .nu { background: none; border-color: transparent; color: var(--action); padding-inline: .5rem; }
@@ -94,17 +89,17 @@ label .aide { display: block; font-weight: 400; color: var(--doux); font-size: .
 #nav svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Accueil */
-.heure { font: 600 3.25rem/1 Literata, Georgia, serif; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.heure { font: 600 2.75rem/1.1 Cinzel, Georgia, serif; white-space: nowrap; background: linear-gradient(170deg, #fff3cf, #ffc95c 45%, #d98f1a); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .tours { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
 .tour { height: .75rem; border-radius: .375rem; background: var(--trait); overflow: hidden; }
-.tour i { display: block; height: 100%; background: var(--action); }
+.tour i { display: block; height: 100%; background: var(--or); }
 .trois li { display: flex; gap: .75rem; align-items: baseline; }
 .trois .vide { color: var(--doux); }
-.creneaux { list-style: none; padding: 0 0 .25rem; display: grid; gap: .5rem; }
+.creneaux { list-style: none; padding: 0; display: flex; gap: .5rem; overflow-x: auto; scrollbar-width: none; margin-inline: -1.25rem; padding-inline: 1.25rem; }
 .creneaux:empty { display: none; }
-.creneaux li { display: grid; grid-template-columns: 5.5rem 1fr auto; align-items: baseline; gap: .75rem; padding-top: .5rem; border-top: 1px solid var(--trait); font-variant-numeric: tabular-nums; }
-.creneaux .petit { color: var(--doux); }
-.creneaux .fait > span:last-child { color: var(--accent); font-weight: 600; }
+.creneaux li { flex: 1 0 5.75rem; display: grid; gap: .125rem; padding: .625rem .25rem; border-radius: .75rem; background: #212126; font-weight: 600; font-variant-numeric: tabular-nums; }
+.creneaux .petit { color: var(--doux); font-weight: 400; }
+.creneaux .fait > span:last-child, .creneaux .fait > span:first-child { color: var(--action); }
 .puce { flex: none; width: .75rem; height: .75rem; border-radius: 50%; border: 2px solid var(--lampe); }
 .puce.plein { background: var(--lampe); }
 
@@ -116,8 +111,6 @@ label .aide { display: block; font-weight: 400; color: var(--doux); font-size: .
 .m1 { background: var(--m1); } .m2 { background: var(--m2); } .m3 { background: var(--m3); } .m4 { background: var(--m4); }
 .grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(3.25rem, 1fr)); gap: .5rem; }
 .grille a { min-height: 3.25rem; padding: 0; font-variant-numeric: tabular-nums; }
-.livres { columns: 2; column-gap: 1.25rem; }
-.livres a { display: block; padding: .625rem 0; color: inherit; text-decoration: none; border-bottom: 1px solid var(--trait); break-inside: avoid; overflow-wrap: anywhere; }
 
 /* Lecture à voix haute */
 .nuit .verset { color: var(--doux); transition: color .3s; }
@@ -128,7 +121,7 @@ label .aide { display: block; font-weight: 400; color: var(--doux); font-size: .
 .entete-lecture { position: sticky; top: 0; background: var(--fond); padding: calc(.75rem + var(--haut)) 0 .75rem; z-index: 3; }
 .lecture main, main.lecture { padding-top: 0; padding-bottom: 15rem; }
 .jauge { height: .375rem; border-radius: .25rem; background: var(--trait); overflow: hidden; margin-top: .625rem; }
-.jauge i { display: block; height: 100%; background: var(--lampe); transition: width .3s; }
+.jauge i { display: block; height: 100%; background: var(--or); transition: width .3s; }
 .micro {
   position: fixed; left: 0; right: 0; bottom: 0; background: var(--carte); border-top: 1px solid var(--trait); z-index: 4;
   padding: .875rem 1.25rem calc(1rem + var(--bas));
@@ -167,7 +160,7 @@ label.bascule { display: flex; gap: 1rem; align-items: center; justify-content: 
 .note { background: var(--lampe-fond); border-radius: .75rem; padding: .875rem 1rem; }
 
 dialog { border: 0; padding: 1.25rem 1.25rem calc(1.25rem + var(--bas)); width: 100%; max-width: 40rem; max-height: 86vh; max-height: 86dvh; margin: auto auto 0; border-radius: 1.25rem 1.25rem 0 0; background: var(--carte); color: var(--encre); }
-dialog::backdrop { background: rgb(5 14 18 / .55); }
+dialog::backdrop { background: rgb(6 6 8 / .55); }
 .couleurs { display: flex; gap: .5rem; }
 .couleurs button { width: 2.75rem; min-height: 2.75rem; padding: 0; border-radius: 50%; border: 2px solid var(--trait); }
 .couleurs button[aria-pressed=true] { border-color: var(--encre); }
@@ -196,7 +189,7 @@ mark { background: var(--lampe-fond); color: inherit; border-radius: .2em; paddi
 .ligne { display: block; width: 100%; color: inherit; text-decoration: none; text-align: left; font-weight: 400; background: none; border: 0; padding: 0; }
 a.bloc { display: block; color: inherit; text-decoration: none; }
 main a:not(.bouton):not(.ligne):not(.bloc) { color: var(--action); }
-main .livres a, main .carte-bible a { color: inherit !important; }
+main .couv, main .raccourcis a, main .carte-bible a { color: inherit !important; }
 .champ { justify-content: flex-start; color: var(--doux); font-weight: 400; }
 .puces, .themes { display: flex; flex-wrap: wrap; gap: .5rem; }
 .puces button, .puces .bouton { min-height: 2.75rem; padding: .375rem .875rem; }
@@ -204,8 +197,8 @@ main .livres a, main .carte-bible a { color: inherit !important; }
 .onglets button { flex: 1 0 auto; min-height: 2.75rem; padding: .375rem .5rem; font-size: .875rem; }
 .themes button { flex: 1 1 5.5rem; flex-direction: column; font-size: .8125rem; gap: .375rem; padding: .625rem .25rem; }
 .apercu { font: 600 1.125rem/2.25rem Literata, serif; width: 2.25rem; border-radius: 50%; border: 1px solid var(--trait); }
-.apercu.auto { background: linear-gradient(90deg, #e9efee 50%, #0f1c22 50%); color: #7d9197; } .apercu.clair { background: #e9efee; color: #14262c; } .apercu.sepia { background: #f3e9d6; color: #35281a; }
-.apercu.nuit { background: #0f1c22; color: #e6eeec; } .apercu.noir { background: #000; color: #e6eeec; }
+.apercu.auto { background: linear-gradient(90deg, #f6f4ef 50%, #0b0b0d 50%); color: #c08a2c; } .apercu.clair { background: #f6f4ef; color: #17150f; } .apercu.sepia { background: #f3e9d6; color: #35281a; }
+.apercu.nuit { background: #17171b; color: #f4f1ea; } .apercu.noir { background: #000; color: #f4f1ea; }
 .interligne { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
 .interligne button { flex-direction: column; gap: 0; padding: .5rem .75rem; font-weight: 400; }
 dl { display: grid; gap: .125rem; } dt { color: var(--doux); font-size: .875rem; } dd { margin: 0 0 .625rem; }
@@ -213,7 +206,7 @@ details { border-top: 1px solid var(--trait); padding: .25rem 0; } summary { min
 
 #outils, #lecteur { position: fixed; left: 0; right: 0; bottom: 0; z-index: 7; background: var(--carte); border-top: 1px solid var(--trait); padding: .75rem 1.25rem calc(.875rem + var(--bas)); }
 #outils > div { max-width: 40rem; margin: 0 auto; display: grid; gap: .625rem; }
-#outils { box-shadow: 0 -.5rem 2rem rgb(5 14 18 / .18); }
+#outils { box-shadow: 0 -.5rem 2rem rgb(6 6 8 / .18); }
 #outils .nu { min-height: 2.25rem; }
 .actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
 .actions button { min-height: 2.75rem; padding: .25rem; font-size: .9375rem; }
@@ -236,7 +229,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace,
 .semaine span { display: grid; justify-items: center; gap: .375rem; font-size: .8125rem; color: var(--doux); text-transform: uppercase; }
 .semaine i { width: 1.75rem; height: 1.75rem; border-radius: 50%; border: 2px solid var(--trait); }
 .semaine .auj { color: var(--encre); font-weight: 600; } .semaine .auj i { border-color: var(--lampe); }
-.semaine .lu i { background: var(--lampe); border-color: var(--lampe); }
+.semaine .lu i { background: var(--or); border: 0; }
 .carte-bible { display: grid; gap: .875rem; } .carte-bible a { text-decoration: none; }
 .cases { display: flex; flex-wrap: wrap; gap: 2px; margin-top: .25rem; }
 .cases i { width: .625rem; height: .625rem; border-radius: 2px; background: var(--trait); }
@@ -246,7 +239,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace,
 
 /* Tutoriel */
 .tuto { gap: 1.25rem; }
-.demo { background: #0f1c22; color: #9fb3b5; border-radius: 1rem; padding: 1.75rem 1.25rem; font: 400 1.5rem/1.7 Literata, Georgia, serif; }
+.demo { background: #0b0b0d; color: #a3a09a; border-radius: 1rem; padding: 1.75rem 1.25rem; font: 400 1.5rem/1.7 Literata, Georgia, serif; }
 .tuto .logo { width: 12.5rem; height: auto; align-self: center; margin: 0 auto; display: block; border-radius: 17%; }
 .demo .lu { color: #ffe9bd; }
 .demo .manque { color: #ffb4a0; text-decoration: underline dotted 2px; text-underline-offset: .3em; }
@@ -254,5 +247,46 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace,
 .tuto .points { margin: 1.25rem 0; }
 @media (prefers-reduced-motion: no-preference) {
   .demo.anime .lu { animation: allumer .4s both; animation-delay: calc(.6s + var(--k) * .3s); }
-  @keyframes allumer { from { color: #9fb3b5; } }
+  @keyframes allumer { from { color: #a3a09a; } }
 }
+
+/* Accueil : le double cercle du logo compte les créneaux du jour. */
+.salut { display: flex; align-items: center; gap: .75rem; }
+.salut h1 { font-size: 1.5rem; overflow-wrap: anywhere; }
+.salut .doux::first-letter { text-transform: uppercase; }
+.avatar { flex: none; display: grid; place-items: center; width: var(--t, 3rem); height: var(--t, 3rem); margin: .3rem; border-radius: 50%; overflow: visible; background: #17171b; color: #ffc95c; font: 600 calc(var(--t, 3rem) * .44)/1 Cinzel, Georgia, serif; text-decoration: none; box-shadow: 0 0 0 2px var(--fond), 0 0 0 3.5px var(--lampe); }
+.avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; }
+.phare { background: radial-gradient(120% 70% at 50% 28%, #2a2113, #131316 62%, #0f0f12); color: var(--encre); border-radius: 1.5rem; padding: 1.25rem; text-align: center; overflow: hidden; }
+.phare > * + * { margin-top: 1rem; }
+.phare .etat { font-size: .875rem; }
+.anneau { position: relative; width: min(100%, 17.5rem); margin-inline: auto; }
+.anneau svg { display: block; width: 100%; overflow: visible; fill: none; }
+.anneau .fil { stroke: #fff; stroke-width: 2.5; filter: drop-shadow(0 0 5px rgb(214 214 255 / .75)); }
+.anneau .part { stroke: rgb(255 255 255 / .26); stroke-width: 6; }
+.anneau .part.fait { stroke: #ffc24f; filter: drop-shadow(0 0 5px rgb(255 170 40 / .7)); }
+.anneau .etoile { fill: #fff; filter: drop-shadow(0 0 5px #fff); }
+.anneau > div { position: absolute; inset: 0; display: grid; place-content: center; gap: .25rem; }
+.raccourcis { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; }
+.raccourcis a { display: grid; justify-items: center; gap: .375rem; padding: .875rem .25rem; border-radius: 1rem; background: var(--carte); font-size: .8125rem; font-weight: 600; text-decoration: none; }
+.raccourcis svg, .rond svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: var(--lampe); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Les livres comme des pochettes */
+.rayon { display: flex; gap: .875rem; overflow-x: auto; scrollbar-width: none; margin-inline: -1.25rem; padding-inline: 1.25rem; }
+.rayon::-webkit-scrollbar, .creneaux::-webkit-scrollbar { display: none; }
+.rayon .couv { flex: none; width: 7.5rem; }
+.etagere { display: grid; grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr)); gap: 1.125rem .875rem; }
+.couv { display: block; min-width: 0; text-decoration: none; font-size: .875rem; line-height: 1.3; }
+.couv strong { display: block; margin-top: .5rem; font-weight: 600; overflow-wrap: anywhere; }
+.pochette { position: relative; display: grid; place-items: center; aspect-ratio: 1; border-radius: .875rem; overflow: hidden; background: radial-gradient(110% 90% at 30% 10%, var(--teinte), #0c0c0f 78%); container-type: inline-size; }
+.pochette::before { content: ""; position: absolute; inset: 11%; border-radius: 50%; border: max(1px, 1.2cqw) double rgb(255 255 255 / .5); border-width: max(3px, 3.4cqw); }
+.pochette b { font: 600 34cqw/1 Cinzel, Georgia, serif; background: linear-gradient(170deg, #fff0c4, #ffc24f 48%, #c67d10); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.pochette b.long { font-size: 25cqw; }
+.pochette::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1); }
+.avance { display: block; height: 3px; margin-top: .5rem; border-radius: 2px; background: var(--trait); overflow: hidden; } .avance i { display: block; height: 100%; background: var(--or); }
+.g0 { --teinte: #6b4a12; } .g1 { --teinte: #22406b; } .g2 { --teinte: #5c2350; } .g3 { --teinte: #74301c; } .g4 { --teinte: #1d5a4c; } .g5 { --teinte: #3b3478; } .g6 { --teinte: #4d4f58; }
+.titre-livre { display: flex; align-items: center; gap: 1rem; } .titre-livre .pochette { width: 6.5rem; flex: none; }
+.grille .lu { border-color: var(--lampe); color: var(--action); }
+#lecteur .pochette { width: 2.875rem; border-radius: .625rem; flex: none; }
+#lecteur strong { display: block; }
+.rond { width: 3rem; padding: 0; border-radius: 50%; flex: none; } .rond.principal svg { stroke: none; fill: currentColor; }
+.profil { display: flex; align-items: center; gap: 1rem; } .profil .avatar { --t: 5rem; }

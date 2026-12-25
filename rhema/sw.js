@@ -1,7 +1,7 @@
 // Lecture hors connexion : réseau d'abord pour l'application, cache d'abord pour la Bible et les polices.
 // Les outils d'étude (mots d'origine, références, autres versions) sont gardés à la première utilisation.
-const CACHE = 'rhema-6';
-const BASE = ['./', 'style.css', 'ecoute.js', 'compte.js', 'app.js', 'etude.js', 'manifest.webmanifest', 'icone-192.png', 'logo.webp', 'fonts/literata.woff2', 'fonts/instrument-sans.woff2',
+const CACHE = 'rhema-7';
+const BASE = ['./', 'style.css', 'ecoute.js', 'compte.js', 'app.js', 'etude.js', 'manifest.webmanifest', 'icone-192.png', 'logo.webp', 'fonts/literata.woff2', 'fonts/cinzel.woff2', 'fonts/instrument-sans.woff2',
   'bible/index.json', 'bible/noms.json', ...Array.from({ length: 66 }, (_, i) => `bible/${i + 1}.json`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE)).then(() => self.skipWaiting())));
 // On ne supprime que les anciens caches de Rhema : d'autres pages du site ont les leurs.

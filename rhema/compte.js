@@ -14,7 +14,7 @@ const Compte = (() => {
     retenus: [x => x.r, (a, b) => (a.d || '').localeCompare(b.d || '')],
   };
   const OBJETS = ['marques', 'tags', 'vue'];
-  const VALEURS = ['nom', 'pret', 'exiger3', 'secours', 'guide', 'rdvs', 'parcours', 'pos', 'histo', 'sorties']; // le reste dépend du téléphone (autorisations, lecture en cours)
+  const VALEURS = ['nom', 'photo', 'pret', 'exiger3', 'secours', 'guide', 'rdvs', 'parcours', 'pos', 'histo', 'sorties']; // le reste dépend du téléphone (autorisations, lecture en cours)
   const objet = x => x && typeof x === 'object' && !Array.isArray(x);
   const canon = x => Array.isArray(x) ? x.map(canon) : objet(x) ? Object.fromEntries(Object.keys(x).sort().filter(k => x[k] !== undefined).map(k => [k, canon(x[k])])) : x;
   const pareil = (a, b) => a === b || JSON.stringify(canon(a)) === JSON.stringify(canon(b));
@@ -91,12 +91,15 @@ const Compte = (() => {
   const garder = () => ranger(c ? JSON.stringify(c) : '');
   const lireJeton = j => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(j.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')), x => x.charCodeAt(0))));
 
+  // La photo et le prénom que Google joint à la connexion.
+  const identite = t => ({ google: /^https:\/\/[\w-]+\.googleusercontent\.com\//.test(t.picture || '') ? t.picture : '', prenom: (t.name || '').trim().split(/\s+/)[0] });
+
   async function entrer(r, par) {
     // Les notes d'une personne ne passent jamais dans le compte d'une autre.
     if (c && c.uid !== r.localId) throw Object.assign(new Error(`Ce téléphone garde les notes de ${c.email}. Reconnecte-toi avec ce compte, ou déconnecte-le d’abord.`), { code: 'AUTRE_COMPTE' });
     jeton = r.idToken; jusqua = Date.now() + 50 * 60000;
     const t = lireJeton(jeton);
-    c = { base: null, vu: 0, ...c, uid: r.localId, email: t.email || r.email, verifie: !!t.email_verified, par, renouveau: r.refreshToken, expire: false };
+    c = { base: null, vu: 0, ...c, uid: r.localId, email: t.email || r.email, verifie: !!t.email_verified, par, renouveau: r.refreshToken, expire: false, ...identite(t) };
     garder();
     return c;
   }
@@ -104,7 +107,7 @@ const Compte = (() => {
     if (!force && jeton && Date.now() < jusqua) return jeton;
     try {
       const r = await appeler(`${hote('auth', 'securetoken.googleapis.com')}/v1/token?key=${config.cle}`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(c.renouveau)}` });
-      jeton = r.id_token; jusqua = Date.now() + 50 * 60000; c.renouveau = r.refresh_token; c.verifie = !!lireJeton(jeton).email_verified; garder();
+      jeton = r.id_token; jusqua = Date.now() + 50 * 60000; c.renouveau = r.refresh_token; c.verifie = !!lireJeton(jeton).email_verified; Object.assign(c, identite(lireJeton(jeton))); garder();
       return jeton;
     } catch (e) { if (e.statut >= 400 && e.statut < 500 && e.statut !== 429) { c.expire = true; garder(); } throw e; }
   }
@@ -140,6 +143,7 @@ const Compte = (() => {
     config, extraire, fusion, pareil,
     ouvert: () => !!(config.cle && config.projet),
     lire: () => c,
+    noter(o) { if (c) { Object.assign(c, o); garder(); } },
     reprendre(t, r) { ranger = r; try { c = JSON.parse(t || 'null'); } catch (_) { c = null; } jeton = ''; jusqua = 0; },
     async creer(email, mdp) {
       if (mdp.length < 8) throw new Souci('WEAK_PASSWORD');
@@ -190,6 +194,7 @@ const compte = {
         appliquerTheme(); afficher();
       });
       this.etat = ''; if (!ok) this.bientot(30000);
+      photoGoogle();
       return ok;
     } catch (e) { console.info('Compte', e.code || e.message); this.etat = e.message; return false; }
     finally { this.montrer(); }
@@ -197,10 +202,43 @@ const compte = {
   montrer() { const el = $('#b-compte'); if (el) blocCompte(el); },
   /** Après une connexion : le premier échange ajoute au compte ce que ce téléphone contient déjà. */
   async entre() {
-    if (this.actif()) { await this.synchroniser(true); if (!this.etat) dire('Compte connecté'); }
+    if (this.actif()) { await this.synchroniser(true); if (!S.nom && Compte.lire().prenom) { S.nom = Compte.lire().prenom; sauver(); } if (!this.etat) dire('Compte connecté'); }
     aller(S.pret ? '#/compte' : '#/bienvenue');
   },
 };
+/* ---------- Photo de profil : la photo choisie, sinon celle de Google, sinon l'initiale ---------- */
+// S.photo : '' = automatique, 'non' = aucune, sinon une petite image gardée avec les notes.
+const estImage = t => /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(t || '');
+const photoProfil = () => S.photo === 'non' ? '' : estImage(S.photo) ? S.photo : estImage(Compte.lire()?.image) ? Compte.lire().image : '';
+function avatar() {
+  const p = photoProfil(), nom = S.nom || Compte.lire()?.email || '';
+  return `<span class="avatar">${p ? `<img src="${p}" alt="">` : nom ? esc([...nom][0].toUpperCase()) : '<svg viewBox="0 0 24 24" width="55%" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8.500" r="3.500"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>'}</span>`;
+}
+/** Carrée et petite : elle reste lisible hors connexion et ne pèse presque rien dans le compte. */
+async function enPhoto(blob) {
+  const im = await createImageBitmap(blob, { imageOrientation: 'from-image' }), t = Math.min(im.width, im.height), c = document.createElement('canvas');
+  c.width = c.height = 256;
+  c.getContext('2d').drawImage(im, (im.width - t) / 2, (im.height - t) / 2, t, t, 0, 0, 256, 256); im.close();
+  return c.toDataURL('image/jpeg', .85);
+}
+async function photoGoogle() {
+  const c = Compte.lire(); if (!c || (c.google || '') === (c.imageDe || '')) return;
+  const url = c.google; let image = '';
+  if (url) try { const r = await fetch(url.replace(/=s\d+(-c)?$/, '=s256-c'), { referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error(r.status); image = await enPhoto(await r.blob()); } catch (e) { return console.info('Photo', e.message); } // au prochain échange
+  if (Compte.lire()?.uid !== c.uid) return;
+  Compte.noter({ image, imageDe: url }); montrerPhoto();
+}
+function montrerPhoto() { vue.querySelectorAll('.avatar').forEach(a => { a.outerHTML = avatar(); }); const b = $('#b-photo'); if (b) blocPhoto(b); }
+function blocPhoto(el) {
+  const g = estImage(Compte.lire()?.image), mienne = estImage(S.photo);
+  el.innerHTML = `<div class="profil">${avatar()}<div class="grandir"><button class="petit" data-p="choisir">${photoProfil() ? 'Changer de photo' : 'Ajouter une photo'}</button>
+    ${g && (mienne || S.photo === 'non') ? '<button class="nu petit" data-p="google">Reprendre ma photo Google</button>' : ''}${photoProfil() ? '<button class="nu petit" data-p="retirer">Retirer</button>' : ''}</div><input type="file" accept="image/*" aria-label="Choisir une photo" hidden></div>`;
+  const poser = p => { S.photo = p; sauver(); montrerPhoto(); }, f = $('input', el), b = k => $(`[data-p=${k}]`, el);
+  b('choisir').onclick = () => f.click();
+  f.onchange = async () => { if (f.files[0]) try { poser(await enPhoto(f.files[0])); dire('Photo enregistrée'); } catch (_) { dire('Ce fichier n’est pas une photo lisible'); } };
+  if (b('google')) b('google').onclick = () => poser('');
+  if (b('retirer')) b('retirer').onclick = () => poser(g ? 'non' : '');
+}
 function blocCompte(el) {
   const c = Compte.lire();
   el.innerHTML = c ? `<p><strong>${esc(c.email)}</strong><br><span class="${c.expire || compte.etat ? 'note' : 'doux'}">${esc(etatCompte(c))}</span></p><a class="bouton large" href="#/compte">Gérer mon compte</a>`
@@ -226,7 +264,7 @@ function vueCompte(mode = 'entrer') {
     return;
   }
   if (c && !c.expire && mode !== 'reconnecter') {
-    cadre(`<div class="pile"><h1>Mon compte</h1><p><strong>${esc(c.email)}</strong><br><span class="${compte.etat ? 'note' : 'doux'}">${esc(etatCompte(c))}</span></p></div>
+    cadre(`<div class="pile"><h1>Mon compte</h1>${avatar()}<p><strong>${esc(c.email)}</strong><br><span class="${compte.etat ? 'note' : 'doux'}">${esc(etatCompte(c))}</span></p></div>
       <div class="pile"><button class="large" data-a="maintenant">Synchroniser maintenant</button><button class="large" data-a="quitter">Me déconnecter de ce téléphone</button></div>
       ${blocVie()}<div class="pile"><button class="nu" data-a="supprimer">Supprimer mon compte</button></div>`);
     sur('maintenant', async () => { if (await compte.synchroniser(true)) { dire('Compte à jour'); vueCompte(); } else throw new Error(compte.etat || 'Réessaie dans un instant.'); });
@@ -259,7 +297,7 @@ function vueCompte(mode = 'entrer') {
   sur('google', async () => avecGoogle(await jetonGoogle()));
   if ($('#c-google')) boutonGoogle($('#c-google'), j => faire(null, () => avecGoogle(j))).catch(() => { $('#c-google')?.replaceChildren('La connexion Google n’a pas pu se charger.'); });
 }
-const blocVie = () => '<details><summary>Où vont mes données ?</summary><p class="doux petit">Elles sont gardées en ligne par Google Firebase, en Europe. Les autres utilisateurs n’y ont pas accès. La personne qui gère Rhema pourrait techniquement les voir : n’y écris pas ce que tu ne confierais à personne. L’enregistrement de ta voix ne quitte jamais ton téléphone. Tu peux tout supprimer quand tu veux.</p></details>';
+const blocVie = () => '<details><summary>Où vont mes données ?</summary><p class="doux petit">Tes notes, ta progression et la photo que tu choisis sont gardées en ligne par Google Firebase, en Europe. Les autres utilisateurs n’y ont pas accès. La personne qui gère Rhema pourrait techniquement les voir : n’y écris pas ce que tu ne confierais à personne. L’enregistrement de ta voix ne quitte jamais ton téléphone. Tu peux tout supprimer quand tu veux.</p></details>';
 function effacerIci() {
   Compte.quitter(); compte.etat = ''; suivi = null;
   S = { ...JSON.parse(JSON.stringify(DEFAUT)), tuto: true, version: S.version };
