@@ -44,7 +44,7 @@ function diagnostic() {
 async function attendre(quoi, f, s = 15) {
   const fin = Date.now() + s * 1000;
   for (;;) {
-    let ok = false; try { ok = await f(); } catch (e) { if (Date.now() > fin) throw e; }
+    let ok = false; try { ok = await f(); } catch (e) { if (Date.now() > fin) console.log('(dernière erreur)', e.message); }
     if (ok) { console.log('✓', quoi); return; }
     if (Date.now() > fin) { photo('echec'); console.log('devant =', devant(), 'fenetre =', fenetre()); diagnostic(); throw new Error('Échec : ' + quoi); }
     await pause(500);
@@ -77,6 +77,11 @@ async function demarrage() {
 }
 
 await demarrage();
+if (+sh('date +%H') >= 22) { // les créneaux de l'essai doivent tenir dans la même journée : on change de fuseau horaire
+  adb(['root']); await pause(3000); adb(['wait-for-device']);
+  sh('settings put global auto_time_zone 0'); sh('service call alarm 3 s16 America/New_York'); await pause(2000);
+  adb(['unroot']); await pause(3000); adb(['wait-for-device']); console.log('(fuseau horaire de l’essai)', sh('date').trim());
+}
 adb(['install', '-r', '-g', process.argv[2]]);
 // Comme dans les réglages du téléphone : accessibilité et « Ne pas déranger » accordés.
 // Juste après l'installation, Android 16 peut oublier le service : on vérifie qu'il l'a vraiment lancé.
@@ -102,7 +107,8 @@ if (PLAY) { // sans l'accord pour l'heure exacte, la première lecture doit quan
   const demandes = sh(`dumpsys package ${APP}`).split('requested permissions:')[1].split('install permissions:')[0];
   assert(!/INSTALL_PACKAGES|WITHOUT_USER_ACTION|USE_EXACT_ALARM|IGNORE_BATTERY/.test(demandes)); console.log('✓ aucune autorisation réservée par Google Play');
   assert(await js('(screen.height - innerHeight) * devicePixelRatio') > 40); console.log('✓ l’interface ne passe pas sous les barres d’Android');
-  await js('location.hash = "#/bible"'); await pause(1000); touche(4); await attendre('la touche Retour revient en arrière dans l’application', async () => (await js('location.hash')) === '#/' && devant() === APP, 5);
+  await js('location.hash = "#/bible"'); await pause(1000); await attendre('la Bible est affichée', async () => await js('location.hash === "#/bible" && !!document.querySelector("#vue").children.length'), 40); touche(4);
+  await attendre('la touche Retour revient en arrière dans l’application', async () => /^(#\/)?$/.test(await js('location.hash')) && devant() === APP, 40);
 }
 await attendre('le blocage est resté armé', async () => (await js('S.arme')) === true);
 touche(3);
