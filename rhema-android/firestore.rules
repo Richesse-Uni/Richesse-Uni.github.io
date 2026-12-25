@@ -1,0 +1,14 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{base}/documents {
+    // Un document par personne : elle seule le lit, l'écrit et le supprime. Tout le reste est fermé.
+    match /comptes/{uid} {
+      function moi() { return request.auth != null && request.auth.uid == uid && request.auth.token.email_verified == true; }
+      allow get, delete: if moi();
+      allow create, update: if moi()
+        && request.resource.data.keys().hasOnly(['d', 'v']) && request.resource.data.keys().hasAll(['d', 'v'])
+        && request.resource.data.d is bytes && request.resource.data.d.size() < 1000000
+        && request.resource.data.v is int;
+    }
+  }
+}

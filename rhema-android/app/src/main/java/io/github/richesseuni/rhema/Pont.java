@@ -50,6 +50,22 @@ final class Pont {
 
     @JavascriptInterface public void programmer(String json) { h.post(() -> Etat.programmer(c, json, System.currentTimeMillis())); }
 
+    /** Le compte ouvert sur ce téléphone, hors des sauvegardes : il contient de quoi se reconnecter. */
+    @JavascriptInterface public String compte() { return Etat.lireCompte(c); }
+
+    @JavascriptInterface public void garderCompte(String json) { Etat.garderCompte(c, json); }
+
+    @JavascriptInterface
+    public void google(String client) {
+        activite(a -> CompteGoogle.demander(a, client, (cle, valeur) -> {
+            try {
+                ecran.envoyer("google", new JSONObject().put(cle, valeur));
+            } catch (JSONException e) {
+                Log.e(Etat.TAG, "google", e);
+            }
+        }));
+    }
+
     @JavascriptInterface public String journal() { return Etat.journal(c); }
 
     @JavascriptInterface public String maj() throws JSONException { return MiseAJour.lire(c).toString(); }
@@ -84,8 +100,13 @@ final class Pont {
     }
 
     @JavascriptInterface
-    public void debloquer(String rdv) {
-        Etat.debloquer(c, rdv, System.currentTimeMillis());
+    public void debloquer(String rdv) { liberer(rdv, true); }
+
+    /** Sortie de secours : elle vaut aussi pour un rendez-vous qui aurait sonné entre-temps. */
+    @JavascriptInterface public void sortir(String rdv) { liberer(rdv, Etat.ESSAI.equals(rdv)); }
+
+    private void liberer(String rdv, boolean suite) {
+        Etat.debloquer(c, rdv, System.currentTimeMillis(), suite);
         h.post(() -> ecran.envoyer("etat", null));
     }
 

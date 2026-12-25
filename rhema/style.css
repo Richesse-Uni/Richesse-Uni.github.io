@@ -68,7 +68,7 @@ button:active { transform: translateY(1px); }
 button:disabled { opacity: .45; cursor: default; transform: none; }
 :focus-visible { outline: 3px solid var(--lampe); outline-offset: 2px; }
 
-input[type=text], input[type=search], input[type=time], textarea, select {
+input:is([type=text], [type=email], [type=password]), input[type=search], input[type=time], textarea, select {
   width: 100%; min-height: 3rem; padding: .625rem .875rem; border-radius: .75rem;
   border: 1px solid var(--trait); background: var(--carte);
 }
@@ -100,6 +100,11 @@ label .aide { display: block; font-weight: 400; color: var(--doux); font-size: .
 .tour i { display: block; height: 100%; background: var(--action); }
 .trois li { display: flex; gap: .75rem; align-items: baseline; }
 .trois .vide { color: var(--doux); }
+.creneaux { list-style: none; padding: 0 0 .25rem; display: grid; gap: .5rem; }
+.creneaux:empty { display: none; }
+.creneaux li { display: grid; grid-template-columns: 5.5rem 1fr auto; align-items: baseline; gap: .75rem; padding-top: .5rem; border-top: 1px solid var(--trait); font-variant-numeric: tabular-nums; }
+.creneaux .petit { color: var(--doux); }
+.creneaux .fait > span:last-child { color: var(--accent); font-weight: 600; }
 .puce { flex: none; width: .75rem; height: .75rem; border-radius: 50%; border: 2px solid var(--lampe); }
 .puce.plein { background: var(--lampe); }
 

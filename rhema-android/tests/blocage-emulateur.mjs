@@ -183,10 +183,40 @@ await regler(plus(30)); assert(!fenetre());
 while (+sh('date +%S') > 40) await pause(1000);
 await regler(plus(0)); await attendre('heure réglée sur la minute en cours : blocage immédiat', () => fenetre() && !couvert(), 10);
 await js('Natif.debloquer(S.encours.rdv)'); await attendre('libéré', () => !fenetre());
+
+// Plusieurs créneaux dans la journée. Le deuxième sonne pendant la lecture du premier ; le troisième, plus tard, sur un téléphone libre.
+while (+sh('date +%S') > 30) await pause(1000);
+const [ca, cb, cc] = [1, 2, 4].map(plus);
+sh(`am start -n ${APP}/.MainActivity`); await pause(1500);
+await js(`S.rdvs = ${JSON.stringify([ca, cb, cc].map((h, i) => ({ id: 'c' + i, h, n: 1, j: [0, 1, 2, 3, 4, 5, 6] })))}; programmer()`);
+touche(3); await pause(1500); assert(!fenetre());
+await attendre(`premier créneau, ${ca}`, () => fenetre() && !couvert(), 100);
+const rdvActif = async () => JSON.parse(await js('Natif.etat()')).rdv;
+assert.equal(await rdvActif(), 'c0');
+while (sh('date +%H:%M').trim() < cb) await pause(1000);
+await pause(4000); assert.equal(await rdvActif(), 'c0'); console.log('✓ le deuxième créneau n’interrompt pas la lecture en cours');
+await attendre('page prête', async () => await js('!!S.encours && S.encours.rdv === "c0"'), 20);
+await js('S.encours.i = S.encours.ch.length; terminer()');
+for (let i = 0; i < 12; i++) { const vu = couvert(); assert(!vu, 'entre deux créneaux : ' + vu); await pause(120); }
+assert.equal(await rdvActif(), 'c1'); assert(await verrouille() && fenetre());
+await attendre(`créneau de ${cb} : il commence juste après, sans libérer le téléphone`, async () => await js('!!S.encours && S.encours.rdv === "c1" && S.encours.verrou && location.hash === "#/lecture"')); photo('creneau-suivant');
+await js('S.encours.i = S.encours.ch.length; terminer()'); await attendre('puis le téléphone se débloque', () => !fenetre());
+await js('location.hash = "#/"'); await pause(1500); photo('creneaux-du-jour'); assert.equal(await js('document.querySelectorAll(".creneaux .fait").length'), 2);
+touche(3); await attendre(`troisième créneau, ${cc}`, () => fenetre() && !couvert(), 200); assert.equal(await rdvActif(), 'c2');
+await js('Natif.sortir("c2")'); await attendre('la sortie de secours libère le téléphone', () => !fenetre());
+await js(`S.rdvs = [{ id: 'r1', h: '${plus(-5)}', n: 1, j: [0, 1, 2, 3, 4, 5, 6] }]; programmer()`);
 console.log('Journal du téléphone :\n' + await js('Natif.journal()'));
 
 // Mise à jour par l'application elle-même, depuis un serveur local.
-const MAJ = readFileSync(process.argv[3]), code = () => +sh(`dumpsys package ${APP}`).match(/versionCode=(\d+)/)[1], avant = code();
+// La même mise à jour, signée par une nouvelle clé qui prend la suite de l'ancienne, puis par la clé d'un imposteur.
+const signer = nom => {
+  const o = { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] };
+  execFileSync('keytool', ['-genkeypair', '-keystore', `${nom}.p12`, '-storetype', 'PKCS12', '-storepass', 'essai123', '-alias', 'rhema', '-keyalg', 'RSA', '-keysize', '3072', '-validity', '9000', '-dname', `CN=${nom}`], o);
+  execFileSync('sh', [new URL('../signer.sh', import.meta.url).pathname, process.argv[3], `${nom}.apk`], { ...o, env: { ...process.env, RHEMA_CLE: 'essai123:' + readFileSync(`${nom}.p12`, 'base64') } });
+  return `${nom}.apk`;
+};
+const nouvelleCle = signer('nouvelle'), imposteur = signer('imposteur');
+let MAJ = readFileSync(process.argv[3]); const code = () => +sh(`dumpsys package ${APP}`).match(/versionCode=(\d+)/)[1], avant = code();
 let empreinte = 'faux';
 const serveur = createServer((q, r) => {
   if (q.url === '/version.json') return r.end(JSON.stringify({ code: avant + 1, nom: 'essai-maj', moteur: 'canary-1', complete: { fichier: 'complete.apk', taille: 1, sha256: '' }, legere: { fichier: 'legere.apk', taille: MAJ.length, sha256: empreinte } }));
@@ -211,14 +241,20 @@ if (+sh('getprop ro.build.version.sdk') >= 31) {
   adb(['install', '-r', '-d', process.argv[2]]); await pause(4000); assert.equal(code(), avant);
   sh(`appops set ${APP} REQUEST_INSTALL_PACKAGES allow`); sh(`am start -n ${APP}/.MainActivity`);
   await attendre('la mise à jour est proposée', async () => { await js('location.hash = "#/reglages"'); return /installer/i.test(await bouton()); }, 40);
+  // Celle-ci change de clé : l'application la télécharge de nouveau.
+  MAJ = readFileSync(nouvelleCle); empreinte = createHash('sha256').update(MAJ).digest('hex'); sh(`run-as ${APP} rm no_backup/maj.apk`);
   await pause(45000); // Android ne laisse pas deux mises à jour silencieuses se suivre à moins de 30 secondes
   await js('setTimeout(() => document.querySelector("#maj-b").click()), 1'); // l'installation peut fermer l'application avant la réponse
-  await attendre('la mise à jour demandée s’installe', () => code() === avant + 1, 90);
+  await attendre('la mise à jour demandée s’installe, avec la nouvelle clé', () => code() === avant + 1, 90);
 } else {
   await js('document.querySelector("#maj-b").click()');
   await attendre('Android demande de confirmer la mise à jour', () => /packageinstaller/.test(devant()), 90); await pause(1000); photo('maj-confirmation');
   touche(4); await pause(1500); assert.equal(code(), avant); sh(`am start -n ${APP}/.MainActivity`); await pause(1500); console.log('✓ annulée, elle reste proposée :', await bouton());
-  adb(['install', '-r', process.argv[3]]);
+  adb(['install', '-r', nouvelleCle]); console.log('✓ la nouvelle clé prend la suite de l’ancienne');
+}
+for (const [quoi, apk] of [['l’ancienne clé publique', process.argv[3]], ['la clé d’un imposteur', imposteur]]) {
+  let refus = ''; try { adb(['install', '-r', apk]); } catch (e) { refus = e.message + e.stderr + e.stdout; }
+  assert.match(refus, /INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match/); console.log(`✓ une mise à jour signée par ${quoi} est refusée`);
 }
 serveur.close(); await pause(4000);
 assert.match(sh(`run-as ${APP} cat files/etat.json`), /"nom":"Test"/); assert(sh('dumpsys alarm').includes(APP)); console.log('✓ notes et rendez-vous gardés');

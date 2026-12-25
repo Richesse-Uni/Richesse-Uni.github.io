@@ -16,8 +16,9 @@ Sur Xiaomi, Tecno, Infinix, Oppo ou Huawei, activer aussi le **démarrage automa
 - La lecture s'affiche dans une fenêtre d'accessibilité, **au-dessus** de tout Android : barre d'accueil, volet des notifications, Réglages et autres applications restent dessous. Rhema ne lit pas le contenu de l'écran, seulement le nom de l'application au premier plan.
 - « Ne pas déranger » fait taire les autres notifications, puis revient à son état d'avant.
 - Passent toujours : les appels, un réveil qui sonne, les alertes d'urgence, le bouton d'appel d'urgence (112). La sortie de secours (une fois par semaine, 2 minutes d'attente) se désactive dans les réglages, mais reste possible si l'écoute est en panne.
+- Plusieurs créneaux par jour, chacun avec son heure, ses chapitres et ses jours. Si l'un sonne pendant la lecture d'un autre, il commence juste après, sans libérer le téléphone. Après une longue absence (téléphone éteint), seul le dernier créneau passé est à rattraper.
 - Si l'interface ne s'affiche pas au bout de 20 secondes, le blocage se retire de lui-même.
-- Limites : le mode sans échec, un ordinateur branché en débogage USB, ou retirer l'autorisation **avant** l'heure du rendez-vous.
+- Limites : le mode sans échec, un ordinateur branché en débogage USB, ou retirer l'autorisation **avant** l'heure du créneau.
 - Pour un **blocage total** (mode kiosque d'Android), sur un téléphone sans aucun compte configuré, brancher le téléphone à un ordinateur avec le débogage USB et lancer :
   `adb shell dpm set-device-owner io.github.richesseuni.rhema/.Proprietaire`
   (se désactive dans Réglages › Blocage du téléphone).
@@ -43,6 +44,18 @@ Si le téléphone ne s'est pas bloqué à l'heure : Réglages › Blocage du té
 
 Pour publier une mise à jour, il suffit de fusionner dans `main` : `.github/workflows/rhema.yml` numérote, teste, puis publie `rhema.apk` (complète), `rhema-maj.apk` (sans le moteur d'écoute, déjà rangé sur le téléphone) et `version.json`, que lisent les téléphones. Changer de modèle d'écoute demande de changer `Moteur.ID`.
 
+## Comptes
+
+Le compte est facultatif : sans lui, ou sans Internet, tout marche pareil. `rhema/compte.js` gère la connexion (Google, ou e-mail à vérifier), la synchronisation et la fusion : deux téléphones hors ligne gardent chacun leurs lectures et leurs notes. Ce qui dépend du téléphone (autorisations, blocage, lecture en cours) ne part jamais. Rien n'est échangé pendant une lecture.
+
+Les trois valeurs de `FIREBASE`, en haut de `rhema/compte.js`, sont publiques ; vides, elles masquent les comptes. Pour refaire le réglage :
+
+1. Créer un projet Firebase, y ajouter une application Web, puis recopier `apiKey` (`cle`) et `projectId` (`projet`).
+2. Authentication : activer **Google** et **E-mail/Mot de passe**. Recopier l'« ID client Web » (`google`).
+3. Firestore : créer la base en Europe, en mode production, et y coller `firestore.rules`.
+4. Ajouter une application Android `io.github.richesseuni.rhema` avec les empreintes SHA-1 des deux clés de signature.
+5. Pour le bouton Google du site : ajouter `https://richesse-uni.github.io` aux origines JavaScript autorisées de cet ID client.
+
 ## Développer
 
 | Dossier | Contenu |
@@ -59,4 +72,5 @@ Pour publier une mise à jour, il suffit de fusionner dans `main` : `.github/wor
 - Compiler : ouvrir `rhema-android/` dans Android Studio, ou `gradle assembleRelease`
 - `.github/workflows/rhema.yml` teste, compile, vérifie le blocage sur émulateur, puis publie l'APK depuis `main`.
 - `tests/psaume117*.wav` : voix de synthèse [Piper « siwis »](https://github.com/rhasspy/piper), l'une avec un mot sauté.
-- `test.keystore` est une clé **publique** : elle ne prouve pas qui a fait l'application, il ne faut installer que les fichiers de ce dépôt. Avant une publication sur le Play Store, créer une clé privée et ne pas la mettre dans le dépôt.
+- **Signature.** `test.keystore` est l'ancienne clé, **publique**. Les versions publiées sont signées par une clé privée, gardée hors du dépôt dans le secret GitHub `RHEMA_CLE` ; `signer.sh` prouve à Android qu'elle remplace l'ancienne (à partir d'Android 9, sans désinstaller). `cle.sha256` est son empreinte : la publication s'arrête si le secret manque ou n'est pas la bonne clé. Perdre cette clé, c'est ne plus pouvoir mettre l'application à jour.
+- Android 8 ne sait pas changer de clé : ces téléphones restent protégés par l'ancienne seulement.
