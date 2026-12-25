@@ -208,7 +208,10 @@ public class MiseAJour extends BroadcastReceiver {
 
     /** Jamais pendant une lecture, ni juste avant l'heure : l'application s'arrête un instant pour se remplacer. */
     static void installer(Context c) {
-        if (!prete(c)) return;
+        if (!prete(c)) { // fichier effacé entre-temps : on le reprend, puis on revient ici
+            chercher(c, true, null);
+            return;
+        }
         long t = System.currentTimeMillis();
         if (Etat.verrou(c) || Etat.prochain(c, t) - t < CALME) {
             dire("", "La mise à jour se fera après ta lecture.");
