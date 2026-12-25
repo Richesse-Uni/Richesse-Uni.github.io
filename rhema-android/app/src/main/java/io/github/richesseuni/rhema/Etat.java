@@ -35,20 +35,29 @@ final class Etat {
 
     // --- Données de l'interface (notes, versets, progression) ---
 
-    private static AtomicFile fichier(Context c) {
-        return new AtomicFile(new File(c.getFilesDir(), "etat.json"));
+    private static AtomicFile fichier(Context c) { return new AtomicFile(new File(c.getFilesDir(), "etat.json")); }
+
+    private static AtomicFile fichierCompte(Context c) { return new AtomicFile(new File(c.getNoBackupFilesDir(), "compte.json")); }
+
+    static String charger(Context c) { return lire(fichier(c)); }
+
+    static void sauver(Context c, String json) { ecrire(fichier(c), json); }
+
+    static String lireCompte(Context c) { return lire(fichierCompte(c)); }
+
+    static void garderCompte(Context c, String json) {
+        if (json.isEmpty()) fichierCompte(c).delete(); else ecrire(fichierCompte(c), json);
     }
 
-    static synchronized String charger(Context c) {
+    private static synchronized String lire(AtomicFile f) {
         try {
-            return new String(fichier(c).readFully(), StandardCharsets.UTF_8);
+            return new String(f.readFully(), StandardCharsets.UTF_8);
         } catch (IOException absent) {
             return "";
         }
     }
 
-    static synchronized void sauver(Context c, String json) {
-        AtomicFile f = fichier(c);
+    private static synchronized void ecrire(AtomicFile f, String json) {
         FileOutputStream s = null;
         try {
             s = f.startWrite();

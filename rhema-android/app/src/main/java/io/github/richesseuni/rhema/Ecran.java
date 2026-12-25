@@ -249,6 +249,7 @@ final class Ecran {
             if (f.endsWith(".json")) return "application/json";
             if (f.endsWith(".woff2")) return "font/woff2";
             if (f.endsWith(".png")) return "image/png";
+            if (f.endsWith(".webp")) return "image/webp";
             return "text/plain";
         }
 

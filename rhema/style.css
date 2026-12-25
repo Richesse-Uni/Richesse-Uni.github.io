@@ -68,7 +68,7 @@ button:active { transform: translateY(1px); }
 button:disabled { opacity: .45; cursor: default; transform: none; }
 :focus-visible { outline: 3px solid var(--lampe); outline-offset: 2px; }
 
-input[type=text], input[type=search], input[type=time], textarea, select {
+input:is([type=text], [type=email], [type=password]), input[type=search], input[type=time], textarea, select {
   width: 100%; min-height: 3rem; padding: .625rem .875rem; border-radius: .75rem;
   border: 1px solid var(--trait); background: var(--carte);
 }

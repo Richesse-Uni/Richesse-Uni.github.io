@@ -23,7 +23,8 @@ function lireEtat() {
   try { brut = JSON.parse((N ? N.charger() : localStorage.getItem('rhema')) || 'null'); } catch (e) { console.error(e); }
   return { ...JSON.parse(JSON.stringify(DEFAUT)), ...brut };
 }
-function sauver() {
+function sauver() { ecrireEtat(); compte.bientot(); }
+function ecrireEtat() {
   const t = JSON.stringify(S);
   if (N) N.sauver(t); else localStorage.setItem('rhema', t);
 }
@@ -382,7 +383,8 @@ const VUES = {
     const etapes = [
       () => `<h1>Lis la Bible à voix haute, avant tout le reste</h1>
         <p>À l’heure que tu choisis, ${N ? 'ton téléphone se bloque. Il se débloque' : 'Rhema t’attend. Ta lecture est validée'} quand tu as lu tes chapitres à voix haute : l’application écoute et suit chaque mot.</p>
-        <label><span>Ton prénom</span><input type="text" id="nom" autocomplete="given-name" value="${esc(S.nom)}"></label>`,
+        <label><span>Ton prénom</span><input type="text" id="nom" autocomplete="given-name" value="${esc(S.nom)}"></label>
+        ${Compte.ouvert() && !Compte.lire() ? '<a class="bouton large" href="#/compte">J’ai un compte, ou je veux en créer un</a>' : ''}`,
       () => `<h1>À quelle heure veux-tu rencontrer Dieu ?</h1><p>Tu peux choisir plusieurs créneaux dans la journée : le matin, à midi, le soir. ${N ? 'Ton téléphone se bloque à chacun.' : ''}</p><div id="b-rdv" class="pile"></div>`,
       () => `<h1>Par où commences-tu ?</h1><div id="b-parcours" class="pile"></div>`,
       ...(N ? [() => `<h1>Prépare le blocage</h1><div id="b-blocage" class="pile"></div>`] : []),
@@ -433,7 +435,7 @@ const VUES = {
         ${champ('compris', 'Ce que j’ai compris', 'Avec tes mots, en quelques phrases.')}
         ${champ('rhema', 'Le rhema de Dieu pour moi', 'La parole qu’il t’a adressée personnellement pendant cette lecture.')}
         ${champ('pas', 'Mon pas avec le Saint-Esprit', 'Ce que tu veux vivre ou faire avec lui aujourd’hui.')}
-        <p class="doux petit" id="garde">Tes notes s’enregistrent toutes seules, sur ce téléphone.</p>
+        <p class="doux petit" id="garde">Tes notes s’enregistrent toutes seules, sur ce téléphone${Compte.lire() ? ' et dans ton compte' : ''}.</p>
         <div class="rang entre"><a class="bouton" href="#/journal">Toutes mes notes</a><button class="nu" data-a="partager">Partager</button></div>
       </div>`, { actif: 'journal' });
       vue.querySelectorAll('textarea').forEach(t => { t.oninput = () => { e[t.dataset.k] = t.value; sauver(); }; dicter(t); });
@@ -443,8 +445,11 @@ const VUES = {
     return vueNotes();
   },
 
+  compte: () => vueCompte(),
+
   reglages() {
     poser(`<div class="pile-l"><h1>Réglages</h1>
+      ${Compte.ouvert() ? '<section class="pile"><h2>Mon compte</h2><div id="b-compte" class="pile"></div></section>' : ''}
       <section class="pile"><h2>Mes créneaux de lecture</h2><div id="b-rdv" class="pile"></div></section>
       <section class="pile"><h2>Mon parcours</h2><div id="b-parcours" class="pile"></div></section>
       <section class="pile"><h2>Blocage du téléphone</h2><div id="b-blocage" class="pile"></div></section>
@@ -454,11 +459,11 @@ const VUES = {
       ${N ? '<section class="pile"><h2>Mises à jour</h2><div id="b-maj" class="pile"></div></section>' : ''}
       <section class="pile"><h2>Mes données</h2>
         <label><span>Prénom</span><input type="text" id="nom" value="${esc(S.nom)}"></label>
-        <p class="doux">Notes, versets et progression restent sur ce téléphone${N ? ' et, si tu utilises la sauvegarde Google, dans ton compte à toi' : ''}. Fais une copie avant d’en changer.</p>
+        <p class="doux">Notes, versets et progression restent sur ce téléphone${Compte.lire() ? ' et dans ton compte' : N ? ' et, si tu utilises la sauvegarde Google, dans ton compte à toi' : ''}. ${Compte.lire() ? '' : 'Fais une copie avant d’en changer.'}</p>
         <div class="rang" style="flex-wrap:wrap"><button data-a="copie">Enregistrer une copie</button><button data-a="restaurer">Restaurer une copie</button><input type="file" id="fichier" accept="application/json,.json" hidden></div>
       </section>
       <section class="pile petit doux"><h2>Sources</h2><p>Textes : Louis Segond 1910, J. N. Darby, D. Martin (domaine public). Écoute sur Android : <a href="https://huggingface.co/nvidia/canary-180m-flash">Canary 180M Flash</a> de NVIDIA, CC BY 4.0. Mots hébreux et grecs : <a href="https://www.stepbible.org">STEPBible.org</a>, CC BY 4.0, reliés au français par calcul. Références : <a href="https://www.openbible.info">OpenBible.info</a>, CC BY.</p></section></div>`, { actif: 'reglages' });
-    blocRdv($('#b-rdv')); blocParcours($('#b-parcours')); blocBlocage($('#b-blocage')); blocAffichage($('#b-affichage')); blocGuide($('#b-guide')); if (N) blocMaj($('#b-maj'));
+    compte.montrer(); blocRdv($('#b-rdv')); blocParcours($('#b-parcours')); blocBlocage($('#b-blocage')); blocAffichage($('#b-affichage')); blocGuide($('#b-guide')); if (N) blocMaj($('#b-maj'));
     $('#nom').oninput = e => { S.nom = e.target.value.trim(); sauver(); };
     $('[data-a=copie]').onclick = () => {
       const t = JSON.stringify(S), nom = `rhema-${jour()}.json`;
@@ -819,7 +824,7 @@ function afficher() {
   let h = location.hash || '#/';
   if (!S.encours?.verrou) { // première ouverture : le tutoriel, puis les réglages
     if (!S.tuto && h !== '#/tutoriel' && (!S.pret || h === '#/')) return location.replace('#/tutoriel');
-    if (!S.pret && !/^#\/(bienvenue|tutoriel)$/.test(h)) return location.replace('#/bienvenue');
+    if (!S.pret && !/^#\/(bienvenue|tutoriel|compte)$/.test(h)) return location.replace('#/bienvenue');
   }
   if (!autorise(h)) return location.replace('#/lecture');
   const [, v, ...a] = h.split('/').map(decodeURIComponent);
@@ -834,6 +839,7 @@ window.Rhema = {
     else if (type === 'verrou') { S.encours && voix.arreter(); synchroniserVerrou(); afficher(); }
     else if (type === 'etat') { synchroniserVerrou(); blocage && blocage(); majour && majour(); }
     else if (type === 'maj') { majour && majour(); }
+    else if (type === 'google') { attenteGoogle && attenteGoogle(d); }
     else if (type === 'parole') parole.recu(d.e, d.t);
     else if (type === 'appel') { appelEnCours = d.en; montrerAppel(); }
     else if (type === 'pause') { if (voix.active) { voix.active = false; voix.parle = false; voix.sur?.message('En pause.'); voix.sur?.arret(); } }

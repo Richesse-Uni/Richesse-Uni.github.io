@@ -44,6 +44,18 @@ Si le téléphone ne s'est pas bloqué à l'heure : Réglages › Blocage du té
 
 Pour publier une mise à jour, il suffit de fusionner dans `main` : `.github/workflows/rhema.yml` numérote, teste, puis publie `rhema.apk` (complète), `rhema-maj.apk` (sans le moteur d'écoute, déjà rangé sur le téléphone) et `version.json`, que lisent les téléphones. Changer de modèle d'écoute demande de changer `Moteur.ID`.
 
+## Comptes
+
+Le compte est facultatif : sans lui, ou sans Internet, tout marche pareil. `rhema/compte.js` gère la connexion (Google, ou e-mail à vérifier), la synchronisation et la fusion : deux téléphones hors ligne gardent chacun leurs lectures et leurs notes. Ce qui dépend du téléphone (autorisations, blocage, lecture en cours) ne part jamais. Rien n'est échangé pendant une lecture.
+
+Tant que `FIREBASE`, en haut de `rhema/compte.js`, est vide, rien ne s'affiche. Pour l'activer :
+
+1. Créer un projet Firebase, y ajouter une application Web, puis recopier `apiKey` (`cle`) et `projectId` (`projet`).
+2. Authentication : activer **Google** et **E-mail/Mot de passe**. Recopier l'« ID client Web » (`google`).
+3. Firestore : créer la base en Europe, en mode production, et y coller `firestore.rules`.
+4. Ajouter une application Android `io.github.richesseuni.rhema` avec les empreintes SHA-1 des deux clés de signature.
+5. Pour le bouton Google du site : ajouter `https://richesse-uni.github.io` aux origines JavaScript autorisées de cet ID client.
+
 ## Développer
 
 | Dossier | Contenu |

@@ -47,5 +47,9 @@ tasks.named('preBuild') { dependsOn interfaceWeb, moteur }
 
 dependencies {
     implementation files('../moteur/libs/sherpa-onnx.aar')
+    // Fenêtre « Se connecter avec Google » (compte facultatif).
+    implementation 'androidx.credentials:credentials:1.3.0'
+    implementation 'androidx.credentials:credentials-play-services-auth:1.3.0'
+    implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
     implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.0.21'
 }
