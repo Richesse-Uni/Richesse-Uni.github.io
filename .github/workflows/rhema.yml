@@ -86,8 +86,34 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: rhema }
+      - name: Signature avec la clé privée
+        env:
+          RHEMA_CLE: ${{ secrets.RHEMA_CLE }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$RHEMA_CLE" ]; then
+            # Tant que la clé privée n'a jamais servi, l'ancienne suffit. Après, un téléphone refuserait la mise à jour.
+            if gh release view rhema >/dev/null; then gh release download rhema -p version.json -O avant.json; fi
+            if grep -q '"cle": *"privee"' avant.json; then echo "::error::Le secret RHEMA_CLE manque : rien n'est publié."; exit 1; fi
+            echo "::warning::Publié avec l'ancienne clé publique : ajoute le secret RHEMA_CLE."; exit 0
+          fi
+          for f in rhema.apk rhema-maj.apk; do
+            sh rhema-android/signer.sh $f signe.apk | tee empreinte.txt
+            grep -q "$(cat rhema-android/cle.sha256)" empreinte.txt || { echo "::error::Ce n'est pas la clé de Rhema : rien n'est publié."; exit 1; }
+            mv signe.apk $f
+          done
+          python3 - <<'FIN'
+          import hashlib, json, os
+          v = json.load(open('version.json')); v['cle'] = 'privee'
+          for f in (v['complete'], v['legere']):
+              f['taille'] = os.path.getsize(f['fichier']); f['sha256'] = hashlib.sha256(open(f['fichier'], 'rb').read()).hexdigest()
+          json.dump(v, open('version.json', 'w'), separators=(',', ':'))
+          FIN
+          cat version.json
       - name: Lien de téléchargement stable
         env:
           GH_TOKEN: ${{ github.token }}

@@ -60,4 +60,5 @@ Pour publier une mise à jour, il suffit de fusionner dans `main` : `.github/wor
 - Compiler : ouvrir `rhema-android/` dans Android Studio, ou `gradle assembleRelease`
 - `.github/workflows/rhema.yml` teste, compile, vérifie le blocage sur émulateur, puis publie l'APK depuis `main`.
 - `tests/psaume117*.wav` : voix de synthèse [Piper « siwis »](https://github.com/rhasspy/piper), l'une avec un mot sauté.
-- `test.keystore` est une clé **publique** : elle ne prouve pas qui a fait l'application, il ne faut installer que les fichiers de ce dépôt. Avant une publication sur le Play Store, créer une clé privée et ne pas la mettre dans le dépôt.
+- **Signature.** `test.keystore` est l'ancienne clé, **publique**. Les versions publiées sont signées par une clé privée, gardée hors du dépôt dans le secret GitHub `RHEMA_CLE` ; `signer.sh` prouve à Android qu'elle remplace l'ancienne (à partir d'Android 9, sans désinstaller). `cle.sha256` est son empreinte : la publication s'arrête si le secret manque ou n'est pas la bonne clé. Perdre cette clé, c'est ne plus pouvoir mettre l'application à jour.
+- Android 8 ne sait pas changer de clé : ces téléphones restent protégés par l'ancienne seulement.
