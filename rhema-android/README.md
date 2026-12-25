@@ -56,6 +56,12 @@ Les trois valeurs de `FIREBASE`, en haut de `rhema/compte.js`, sont publiques ; 
 4. Ajouter une application Android `io.github.richesseuni.rhema` avec les empreintes SHA-1 des deux clés de signature.
 5. Pour le bouton Google du site : ajouter `https://richesse-uni.github.io` aux origines JavaScript autorisées de cet ID client.
 
+## Rhema, la mascotte
+
+Rhema est une colombe. `rhema/mascotte.js` choisit ce qu'elle dit, sur le téléphone, d'après les réponses de la personne (`S.profil`), ses lectures et l'heure ; `rhema/compagne.js` l'affiche ; `Rappels.java` montre ses messages, préparés pour sept jours au plus et seulement si la personne les a demandés. Ses phrases sont écrites d'avance. Elle redit un verset avec ses mots pour encourager (`PAROLES`), sans guillemets, et la référence en dessous est un lien vers le vrai texte : une référence ajoutée à `THEMES` doit exister dans les trois versions, porter une note de contexte et avoir sa parole, fidèle au sens du verset. Règles : ni honte, ni peur, ni promesse au nom de Dieu ; ce que la personne lui confie par écrit n'apparaît jamais dans un rappel.
+
+Les images sont dans `rhema/mascotte/`, toujours posées sur un fond sombre. `logo-rhema.webp` ajoute la colombe derrière le H sans toucher aux lettres du logo.
+
 ## Développer
 
 | Dossier | Contenu |

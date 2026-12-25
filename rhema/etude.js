@@ -519,7 +519,7 @@ Object.assign(VUES, {
     const file = seul ? S.retenus.filter(x => x.r === seul) : aRevoir(); let faits = 0;
     const suivant = async () => {
       const x = file[faits];
-      if (!x) return poser(`<div class="seuil pile"><h1>${faits ? 'C’est fait pour aujourd’hui' : 'Rien à revoir aujourd’hui'}</h1><p>${faits ? 'Tes versets reviendront de plus en plus rarement, juste avant que tu les oublies.' : 'Retiens un verset pendant ta lecture, il apparaîtra ici.'}</p><a class="bouton principal large" href="#/versets">Mes versets</a></div>`, { classe: 'plein' });
+      if (!x) return poser(`<div class="seuil pile"><h1>${faits ? 'C’est fait pour aujourd’hui' : 'Rien à revoir aujourd’hui'}</h1>${bulle(faits ? Mascotte.message(S.profil, etatRhema(), 'memoire') : { pose: 'invite', texte: 'Quel verset aimerais-tu garder avec toi ? Retiens-en un pendant ta lecture, on le reverra ici ensemble.' })}<a class="bouton principal large" href="#/versets">Mes versets</a></div>`, { classe: 'plein' });
       const t = await texteVerset(x.r), s = new Ecoute.Suivi([t]), V = s.versets[0]; let aide = (x.b || 0) < 1 ? 1 : 0;
       if (p0 !== passage) return;
       poser(`<div class="seuil pile-l"><div class="pile"><p class="doux">${file.length > 1 ? `${faits + 1} sur ${file.length}` : 'De mémoire'}</p><h1>${titreVerset(x.r)}</h1>
@@ -531,7 +531,7 @@ Object.assign(VUES, {
         const lus = motsLus(V); let m = 0;
         $('#trous').innerHTML = V.morceaux.map((o, k) => { if (!o.j) return esc(o.t); const pair = m++ % 2; return lus.has(k) || s.fini || aide === 3 ? `<span class="${lus.has(k) || s.fini ? 'lu' : ''}">${esc(o.t)}</span>` : aide === 2 || aide === 1 && pair ? `<span class="doux">${aide === 2 ? esc(o.t[0]) + '<i class="trou">' + esc(o.t.slice(1)) + '</i>' : esc(o.t)}</span>` : `<i class="trou" aria-label="mot caché">${esc(o.t)}</i>`; }).join('');
       };
-      const finir = su => { voix.arreter(); noter(x, su); faits++; dire(su ? `Bien. À revoir ${x.b ? 'dans ' + pluriel(DELAIS[x.b], 'jour') : 'demain'}` : 'Tu le reverras demain'); suivant(); };
+      const finir = su => { voix.arreter(); noter(x, su); faits++; dire(x.su && su ? `Su par cœur, bravo ! À revoir dans ${pluriel(DELAIS[x.b], 'jour')}` : su ? `Bien. À revoir ${x.b ? 'dans ' + pluriel(DELAIS[x.b], 'jour') : 'demain'}` : 'Tu le reverras demain'); suivant(); };
       const b = $('[data-a=dire]'), ent = $('#ent');
       b.onclick = () => {
         if (voix.active) { voix.arreter(); b.textContent = 'Réciter à voix haute'; return; }
@@ -564,6 +564,6 @@ appliquerTheme();
   try { let noms; [LIVRES, noms] = await Promise.all([json('bible/index.json'), json('bible/noms.json')]); Ecoute.definirNoms(noms); }
   catch (e) { vue.innerHTML = '<div class="pile"><h1>Le texte de la Bible n’a pas pu se charger</h1><p>Vérifie ta connexion, puis rouvre l’application.</p></div>'; return; }
   if (N) programmer();
-  compte.demarrer(); synchroniserVerrou(); afficher();
+  compte.demarrer(); synchroniserVerrou(); afficher(); ouvrirVersetVoulu();
   if (N) N.pret(); else if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 })();

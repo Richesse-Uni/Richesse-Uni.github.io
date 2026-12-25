@@ -25,6 +25,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** Accueille l'interface en temps normal, et pose les questions d'Android (autorisations, fichiers). */
 public class MainActivity extends Activity {
@@ -36,6 +37,9 @@ public class MainActivity extends Activity {
     private static volatile long sansFocus, detronee;
     @SuppressLint("StaticFieldLeak") // remis à null dans onDestroy
     static MainActivity courante;
+
+    /** Le verset à ouvrir, demandé depuis un message de Rhema. */
+    static final AtomicReference<String> versetVoulu = new AtomicReference<>("");
 
     FrameLayout racine;
     private ValueCallback<Uri[]> choix;
@@ -69,6 +73,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         courante = this;
+        if (b == null) lireDemande(getIntent());
         racine = new FrameLayout(this);
         racine.setBackgroundColor(getColor(R.color.nuit));
         setContentView(racine);
@@ -79,9 +84,22 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        lireDemande(i);
+    }
+
+    /** Rouverte depuis les applis récentes, l'activité reçoit encore son ancienne demande : on l'ignore. */
+    private static void lireDemande(Intent i) {
+        String r = i == null || (i.getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0 ? null : i.getStringExtra(Rappels.VERSET);
+        versetVoulu.set(r != null && r.matches("\\d{1,2}\\.\\d{1,3}\\.\\d{1,3}") ? r : "");
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         devant = true;
+        Rappels.effacer(this);
         if (Etat.verrou(this) && BlocageService.arrete()) BlocageService.demarrer(this);
         BlocageService.reveiller();
         plein();
