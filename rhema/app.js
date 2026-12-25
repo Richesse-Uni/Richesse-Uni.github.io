@@ -320,9 +320,9 @@ function poser(html, { actif = null, classe = '' } = {}) {
 const signes = r => (S.retenus.some(x => x.r === r) ? '<span class="cle" aria-label="retenu">★</span>' : '')
   + (S.notes.some(x => x.v.includes(r)) ? '<span class="cle" aria-label="avec une note">✎</span>' : '');
 // La couleur suit les mots, ligne par ligne, et non tout le bloc.
-const htmlVerset = (r, i, contenu) => {
+const htmlVerset = (r, i, contenu, classe = 'dit') => {
   const id = `${r}.${i + 1}`;
-  return `<p class="verset" data-r="${id}" role="button" tabindex="0"><sup>${i + 1}</sup><span class="dit">${contenu}</span><span class="signes">${signes(id)}</span></p>`;
+  return `<p class="verset" data-r="${id}" role="button" tabindex="0"><sup>${i + 1}</sup><span class="${classe}">${contenu}</span><span class="signes">${signes(id)}</span></p>`;
 };
 
 /* ---------- Vues ---------- */
@@ -540,9 +540,9 @@ async function vueLire(c) {
   const p0 = passage, r = c.ch[c.i], [l, n] = r.split('.').map(Number), vs = await chapitre(l, n);
   if (p0 !== passage) return;
   if (N) N.preparerEcoute();
-  suivi = new Ecoute.Suivi(vs, c.lus);
+  suivi = new Ecoute.Suivi(vs, c.lus); feuillet = null;
   poser(`<div class="entete-lecture"><div class="rang entre"><h1 style="font-size:1.375rem">${titreChap(r)}</h1><span class="doux petit" id="ou"></span></div><div class="jauge"><i id="jauge"></i></div></div>
-    <div class="texte">${suivi.versets.map((V, i) => htmlVerset(r, i, V.morceaux.map((m, k) => `<span data-k="${k}">${esc(m.t)}</span>`).join(''))).join('')}</div>
+    <div class="texte">${suivi.versets.map((V, i) => htmlVerset(r, i, V.morceaux.map((m, k) => `<span data-k="${k}">${esc(m.t)}</span>`).join(''), classeDit(`${r}.${i + 1}`))).join('')}</div>
     <div style="margin-top:2rem">${pied(c)}</div>
     <div class="micro"><div><p class="entendu" id="entendu" aria-live="polite"></p><button class="large" id="oublis" hidden></button><button class="principal large" id="micro"></button>
       ${N || Reco ? '' : '<button class="large" id="manuel" style="margin-top:.5rem">J’ai lu ce chapitre à voix haute</button>'}</div></div>`, { classe: 'lecture' });

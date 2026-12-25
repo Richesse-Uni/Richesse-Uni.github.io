@@ -61,7 +61,7 @@ const texteSel = async rs => (await Promise.all([...rs].sort(triRef).map(texteVe
 const COULEURS = ['jaune', 'vert', 'bleu', 'rose', 'rouge', 'violet', 'orange'];
 const traitsDe = (r, ver) => S.traits[`${ver}|${r}`] || {};
 const traitsPresents = r => Object.keys(VERSIONS).filter(v => S.traits[`${v}|${r}`]);
-let feuillet = null; // le chapitre affiché : { r, ver, vs, mot }
+let feuillet = null; // le chapitre affiché : { r, ver, vs, mot } ; null pendant la lecture à voix haute, où les mots suivent la voix
 /** Le texte d'un verset avec ses couleurs ; g(indice, mot) peut habiller un mot (mots d'origine). */
 function colorer(r, t, ver, g) {
   const base = S.marques[r] || 0, traits = traitsDe(r, ver);
@@ -77,12 +77,15 @@ function colorer(r, t, ver, g) {
   bout += esc(t.slice(fin)); fermer();
   return h;
 }
+const classeDit = r => S.marques[r] ? `dit surl m${S.marques[r]}` : 'dit';
+const version = () => feuillet ? feuillet.ver : 'lsg';
 function repeindre(r) {
   const p = enVue(r), i = r.split('.')[2] - 1;
-  if (p && feuillet) $('.dit', p).innerHTML = colorer(r, feuillet.vs[i] || '—', feuillet.ver, feuillet.mot && feuillet.mot(i));
+  if (p && !feuillet) $('.dit', p).className = classeDit(r);
+  else if (p) $('.dit', p).innerHTML = colorer(r, feuillet.vs[i] || '—', feuillet.ver, feuillet.mot && feuillet.mot(i));
 }
 function marquerVersets(rs, c) {
-  for (const r of rs) { if (c) S.marques[r] = c; else delete S.marques[r]; delete S.traits[`${feuillet.ver}|${r}`]; repeindre(r); }
+  for (const r of rs) { if (c) S.marques[r] = c; else delete S.marques[r]; delete S.traits[`${version()}|${r}`]; repeindre(r); }
 }
 /** @param mots liste de [verset, n° du mot] */
 function marquerMots(mots, c) {
@@ -163,11 +166,11 @@ function choisir(p) {
 }
 function montrerOutils() {
   const rs = [...choisis].sort(triRef), tous = rs.every(r => S.retenus.some(x => x.r === r));
-  const commune = rs.every(r => S.marques[r] === S.marques[rs[0]] && !S.traits[`${feuillet.ver}|${r}`]) ? S.marques[rs[0]] || -1 : -1, verrou = S.encours?.verrou;
+  const commune = rs.every(r => S.marques[r] === S.marques[rs[0]] && !S.traits[`${version()}|${r}`]) ? S.marques[rs[0]] || -1 : -1, verrou = S.encours?.verrou;
   outils.hidden = false;
   outils.innerHTML = `<div><div class="rang entre"><strong>${titreSel(rs)}</strong><button class="nu" data-o="fermer" aria-label="Annuler le choix">✕</button></div>
     ${palette(commune, 'Surligner en')}
-    <div class="rang"><button class="grandir" data-o="mots">Choisir les mots</button><button class="grandir ${tous ? '' : 'principal'}" data-o="retenir">${tous ? '★ Retenu' : 'Retenir'}</button></div>
+    <div class="rang">${feuillet ? '<button class="grandir" data-o="mots">Choisir les mots</button>' : ''}<button class="grandir ${tous ? '' : 'principal'}" data-o="retenir">${tous ? '★ Retenu' : 'Retenir'}</button></div>
     ${verrou ? '' : `<div class="actions">${[['note', 'Note'], ['tags', 'Étiquettes'], ['etudier', 'Étudier'], ['copier', 'Copier'], ['image', 'Image'], ['partager', 'Partager']].map(([k, t]) => `<button data-o="${k}">${t}</button>`).join('')}</div>`}</div>`;
   outils.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const k = +b.dataset.m; marquerVersets(rs, commune === k ? 0 : k); sauver(); deselectionner(); });
   outils.querySelectorAll('[data-o]').forEach(b => b.onclick = () => ACTIONS[b.dataset.o](rs, tous));
