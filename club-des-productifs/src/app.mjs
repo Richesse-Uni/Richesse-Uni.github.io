@@ -19,14 +19,16 @@ const memoriser = (req, rep, i) => {
   const autres = (lireCookies(req)[COOKIE] ?? '').split('~').filter((x) => x && !x.startsWith(i.id)).slice(0, 9);
   return ajouterCookie(rep, req, COOKIE, [lien, ...autres].join('~'), 180 * 86400);
 };
-async function mienne(req, evenementId) {
+async function mesInscriptions(req) {
+  const l = [];
   for (const x of (lireCookies(req)[COOKIE] ?? '').split('~').slice(0, 10)) {
     const [id, jeton] = x.split('.');
     const i = jeton && await ins.parLienPrive(id, jeton);
-    if (i?.evenement_id === evenementId) return i;
+    if (i) l.push(i);
   }
-  return null;
+  return l;
 }
+const mienne = async (req, evenementId) => (await mesInscriptions(req)).find((i) => i.evenement_id === evenementId) ?? null;
 
 const introuvable = async () => pageHtml(vue.erreurPage({ titre: 'Page introuvable', texte: 'Cette adresse ne correspond à aucune page. L’événement a peut-être été retiré du programme.', r: await lireReglages() }), 404);
 const tropDeDemandes = async () => pageHtml(vue.erreurPage({ titre: 'Trop de demandes', texte: 'De nombreuses demandes viennent de votre connexion. Patientez quelques minutes, puis réessayez.', r: await lireReglages() }), 429);
@@ -195,6 +197,7 @@ async function router(req, ip) {
     case '/evenements': {
       const q = (k, ok) => (ok.includes(url.searchParams.get(k)) ? url.searchParams.get(k) : '');
       return pageHtml(vue.catalogue({ evenements: await ev.catalogue(), reglages: await lireReglages(),
+        inscrits: new Set((await mesInscriptions(req)).filter((i) => i.statut === 'confirmee').map((i) => i.evenement_id)),
         filtres: { type: q('type', Object.keys(ev.TYPES)), tarif: q('tarif', ['gratuit', 'payant']), format: q('format', ['en_ligne', 'presentiel']) } }));
     }
     case '/a-propos': return pageHtml(vue.aPropos({ reglages: await lireReglages() }));

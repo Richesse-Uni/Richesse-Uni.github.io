@@ -2,7 +2,7 @@ import { html, brut } from '../outils.mjs';
 import { config } from '../config.mjs';
 
 export const NOM = 'Le Club des Productifs';
-const V = '1'; // à augmenter quand les fichiers CSS ou JS changent
+const V = '2'; // à augmenter quand les fichiers CSS ou JS changent
 
 // L'arc doré du logo, seul motif décoratif du site.
 export const arc = (classe = '') => html`<svg class="arc ${classe}" viewBox="0 0 640 640" aria-hidden="true" focusable="false"><defs><linearGradient id="arc-or" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#8f5a1e"/><stop offset=".5" stop-color="#e2ad4c"/><stop offset="1" stop-color="#fbe9a6"/></linearGradient></defs><path d="M20 330A300 300 0 0 1 420 44A270 270 0 0 0 62 330Z" fill="url(#arc-or)"/><path d="M96 500A300 300 0 0 0 560 520A290 290 0 0 1 134 500Z" fill="url(#arc-or)"/></svg>`;

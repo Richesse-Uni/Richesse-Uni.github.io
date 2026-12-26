@@ -28,6 +28,7 @@
 | Sujet | Choix actuel |
 |---|---|
 | Identité | Couleurs et motif tirés du logo ; police de titre Kanit, police de texte Figtree |
+| Page Événements | Structure reprise de productivenergy.com/masterclass (bandeau, fiches horizontales, encart latéral), sans son identité visuelle |
 | Paiement | Stripe, carte bancaire (Apple Pay et Google Pay compris) |
 | Réservation pendant le paiement | 31 minutes pour payer, place tenue 36 minutes |
 | Champs facultatifs | Pays et difficulté principale, activables pour chaque événement |

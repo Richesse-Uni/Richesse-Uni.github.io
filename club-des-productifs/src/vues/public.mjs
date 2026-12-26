@@ -34,6 +34,23 @@ const carte = (ev, { titre = 'h3', vedette = false } = {}) => {
 <div class="carte-bas"><p><b class="prix">${prix(ev)}</b><span class="places">${places(ev)}</span></p><span class="bouton ${etat === 'ouvert' ? '' : 'bouton-discret'}" aria-hidden="true">${ACTION[etat]}</span></div></div></article>`;
 };
 
+// Fiche horizontale du programme : visuel, titre, description, date, horaires, format, places, tarif, inscription.
+const ICONES = {
+  date: 'M7 3v4M17 3v4M4 9.5h16M5.5 5h13A1.5 1.5 0 0 1 20 6.500v12a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 18.500v-12A1.500 1.500 0 0 1 5.500 5z',
+  heure: 'M12 7v5l3.500 2M12 20.500a8.500 8.500 0 1 0 0-17 8.500 8.500 0 0 0 0 17z',
+  en_ligne: 'M3.500 7.500A1.500 1.500 0 0 1 5 6h9a1.500 1.500 0 0 1 1.500 1.500v9A1.500 1.500 0 0 1 14 18H5a1.500 1.500 0 0 1-1.500-1.500zM15.500 11l5-3v8l-5-3',
+  lieu: 'M12 21s7-6.200 7-11.500a7 7 0 1 0-14 0C5 14.800 12 21 12 21zM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z',
+  places: 'M9 11.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 20c0-3.500 2.900-5.500 6.500-5.500s6.500 2 6.500 5.500M16 4.800a3.500 3.500 0 0 1 0 6.400M18 15c2.200.700 3.500 2.400 3.500 5',
+};
+const icone = (n) => html`<svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${ICONES[n]}"/></svg>`;
+function ligne(ev, inscrit) {
+  const q = quand(ev), etat = etatPublic(ev);
+  return html`<article class="ligne etat-${etat}"><img class="ligne-visuel" src="${visuel(ev)}" alt="" width="1200" height="675" loading="lazy">
+<div class="ligne-corps"><p class="carte-type">${TYPES[ev.type]}</p>${inscrit && html`<p class="badge">Vous êtes inscrit(e)</p>`}<h3><a href="/evenements/${ev.slug}">${ev.titre}</a></h3>${ev.accroche && html`<p class="ligne-accroche">${ev.accroche}</p>`}
+<ul class="infos"><li>${icone('date')}<span>${q.date}</span></li>${q.heures && html`<li>${icone('heure')}<span>${q.heures}</span></li>`}<li>${icone(ev.format === 'en_ligne' ? 'en_ligne' : 'lieu')}<span>${ou(ev)}</span></li><li class="places-restantes">${icone('places')}<span>${places(ev)}</span></li></ul>
+<div class="ligne-bas"><b class="prix">${prix(ev)}</b><span class="bouton ${etat === 'ouvert' && !inscrit ? '' : 'bouton-discret'}" aria-hidden="true">${inscrit ? 'Voir la fiche' : ACTION[etat]}</span></div></div></article>`;
+}
+
 export function accueil({ evenements, reglages: r }) {
   const aVenir = evenements.filter((e) => ['ouvert', 'complet', 'clos'].includes(etatPublic(e)));
   const vedette = aVenir.find((e) => etatPublic(e) === 'ouvert') ?? aVenir[0];
@@ -63,7 +80,7 @@ ${autres.length > 0 ? html`<section class="bande"><div class="cadre"><div class=
   });
 }
 
-export function catalogue({ evenements, filtres: f, reglages: r }) {
+export function catalogue({ evenements, filtres: f, inscrits = new Set(), reglages: r }) {
   const garde = (e) => (!f.type || e.type === f.type) && (!f.tarif || (f.tarif === 'gratuit') === (e.prix === 0)) && (!f.format || e.format === f.format || (e.format === 'hybride'));
   const tri = evenements.filter(garde);
   const aVenir = tri.filter((e) => etatPublic(e) !== 'termine'), passes = tri.filter((e) => etatPublic(e) === 'termine').reverse().slice(0, 9);
@@ -75,11 +92,14 @@ export function catalogue({ evenements, filtres: f, reglages: r }) {
   return page({
     reglages: r, chemin: '/evenements', actif: '/evenements', titre: 'Événements',
     description: 'Tous les événements du Club des Productifs : dates, horaires, formats, tarifs et places disponibles.',
-    contenu: html`<section class="titre-page"><div class="cadre"><h1>Événements</h1><p class="chapo">Gratuits ou payants, en ligne ou en présentiel : choisissez votre prochain rendez-vous.</p></div></section>
-<section class="bande"><div class="cadre"><div class="filtres" role="group" aria-label="Filtrer les événements">${choix('type', 'Type', typesPresents)}${choix('tarif', 'Tarif', [['gratuit', 'Gratuit'], ['payant', 'Payant']])}${choix('format', 'Format', [['en_ligne', 'En ligne'], ['presentiel', 'En présentiel']])}</div>
-<h2 class="visuellement-cache">À venir</h2>
-${aVenir.length ? html`<div class="cartes">${aVenir.map((e) => carte(e))}</div>` : html`<div class="vide"><p>Aucun événement à venir ne correspond à ces critères.</p>${(f.type || f.tarif || f.format) && html`<a class="bouton bouton-discret" href="/evenements">Effacer les filtres</a>`}</div>`}
-${passes.length > 0 && html`<h2 class="titre-passes">Déjà passés</h2><div class="cartes">${passes.map((e) => carte(e))}</div>`}</div></section>`,
+    contenu: html`<section class="titre-page titre-programme"><div class="cadre"><img src="/img/embleme.webp" alt="" width="150" height="106"><h1>Événements</h1><p class="chapo">Masterclass, ateliers, challenges et formations, gratuits ou payants, en ligne ou en présentiel.</p></div></section>
+<section class="bande bande-programme"><div class="cadre programme"><div><h2>Prochains événements</h2>
+<div class="filtres" role="group" aria-label="Filtrer les événements">${choix('type', 'Type', typesPresents)}${choix('tarif', 'Tarif', [['gratuit', 'Gratuit'], ['payant', 'Payant']])}${choix('format', 'Format', [['en_ligne', 'En ligne'], ['presentiel', 'En présentiel']])}</div>
+${aVenir.length ? html`<div class="lignes">${aVenir.map((e) => ligne(e, inscrits.has(e.id)))}</div>`
+      : html`<div class="vide vide-cadre"><p>${f.type || f.tarif || f.format ? 'Aucun événement à venir ne correspond à ces critères.' : 'Aucun événement n’est programmé pour le moment.'}</p>${(f.type || f.tarif || f.format) && html`<a class="bouton bouton-discret" href="/evenements">Effacer les filtres</a>`}</div>`}
+${passes.length > 0 && html`<h2 class="titre-passes">Déjà passés</h2><div class="lignes">${passes.map((e) => ligne(e))}</div>`}</div>
+<aside class="encart-dore"><h2>Bon à savoir</h2><ul class="objectifs"><li>Prénom, nom et numéro WhatsApp suffisent pour s’inscrire</li><li>Les événements payants se règlent sur une page sécurisée</li><li>Rappels, lien de connexion et ressources arrivent dans le groupe WhatsApp</li></ul>
+${r.chaine_whatsapp && html`<a class="bouton" href="${r.chaine_whatsapp}" rel="noopener">Suivre la chaîne WhatsApp</a>`}<a class="bouton ${r.chaine_whatsapp ? 'bouton-discret' : ''}" href="/mon-inscription">Retrouver mon inscription</a></aside></div></section>`,
   });
 }
 

@@ -53,6 +53,7 @@ test('R02 inscription valide : confirmée, référence et bouton WhatsApp', asyn
   const ev = await evenement(), v = new Visiteur(traiter), r = await inscrire(ev, v, personne({ telephone: '06 11 22 33 44' }));
   const page = await v.suivre(r);
   assert.match(page.texte, /C’est confirmé, Awa/); assert.match(page.texte, /CDP-[0-9A-Z]{4}-[0-9A-Z]{4}/); assert.ok(page.texte.includes(SECRET_LIEN));
+  assert.match((await v.aller('/evenements')).texte, /Vous êtes inscrit/); assert.ok(!(await new Visiteur(traiter).aller('/evenements')).texte.includes('Vous êtes inscrit'));
   const [i] = await inscriptions(ev);
   assert.equal(i.telephone, '+33611223344'); assert.equal(i.statut, 'confirmee');
 });

@@ -113,6 +113,32 @@ input[aria-invalid=true]{border:2px solid var(--rouge)}
 .filtres a:hover{background:var(--brume)}
 .filtres a[aria-current]{background:var(--marine);color:#fff;box-shadow:none}
 .bande .titre-passes{font-size:1.7rem;margin:3.2rem 0 1.4rem}
+/* Programme */
+.titre-programme{text-align:center;background:radial-gradient(60rem 30rem at 50% -20%,var(--marine-2),var(--marine) 50%,var(--nuit) 95%)}
+.titre-programme img{width:128px;margin:0 auto 1rem}.titre-programme h1{max-width:none}.titre-programme .chapo{margin:1rem auto 0}
+.bande-programme{background:var(--brume)}
+.programme{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:2.2rem;align-items:start}
+.bande .programme h2{font-size:clamp(1.7rem,3vw,2.2rem);margin-bottom:1.2rem}
+.programme .filtres{gap:.8rem 2rem;margin-bottom:1.6rem}.programme .filtres a:not([aria-current]){background:#fff}
+.lignes{display:grid;gap:1.25rem}
+.ligne{position:relative;display:grid;grid-template-columns:270px minmax(0,1fr);background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 0 0 1px var(--trait);transition:box-shadow .2s}
+.ligne:hover{box-shadow:0 0 0 2px var(--or)}
+.ligne-visuel{width:100%;height:100%;object-fit:cover;background:var(--marine)}
+.ligne-corps{padding:1.35rem 1.5rem 1.4rem}
+.ligne .carte-type{display:inline-block;margin-right:.9rem}
+.badge{display:inline-block;background:var(--vert-fond);color:var(--vert);font-weight:650;font-size:.92rem;border-radius:6px;padding:.05rem .6rem}
+.ligne h3{font-size:1.6rem;margin:.2rem 0 .4rem}.ligne h3 a{text-decoration:none}.ligne h3 a::after{content:"";position:absolute;inset:0}
+.ligne h3 a:focus-visible{outline:0}.ligne:has(a:focus-visible){outline:3px solid #2f6bff;outline-offset:3px}
+.ligne-accroche{color:var(--encre-2);line-height:1.5}
+.infos{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:.6rem 1.2rem;margin:1rem 0 1.1rem;font-size:.98rem;line-height:1.4}
+.infos li{display:flex;gap:.55rem}.infos span::first-letter{text-transform:uppercase}
+.icone{width:21px;height:21px;flex:none;fill:none;stroke:var(--or-fonce);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ligne-bas{display:flex;align-items:center;justify-content:space-between;gap:1rem;border-top:1px dashed var(--trait);padding-top:1rem}
+.ligne-bas .bouton{min-width:11rem}.ligne .prix{font-size:1.7rem}
+.ligne.etat-complet .places-restantes{color:var(--rouge);font-weight:650}.ligne.etat-termine .ligne-visuel{filter:grayscale(.85) opacity(.65)}
+.encart-dore{position:sticky;top:1.5rem;background:#fff;border-radius:14px;padding:1.6rem;box-shadow:inset 0 0 0 2px var(--or)}
+.bande .encart-dore h2{font-size:1.5rem;margin-bottom:1rem}.encart-dore .objectifs{line-height:1.45;margin-bottom:1.4rem}.encart-dore .bouton{width:100%}.encart-dore .bouton+.bouton{margin-top:.7rem}
+.vide-cadre{background:#fff;border-radius:14px;box-shadow:0 0 0 1px var(--trait);padding:3rem 1.5rem 2rem}
 /* Fiche */
 .fiche{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:clamp(2rem,4vw,3.5rem);align-items:start;padding-block:clamp(1.5rem,4vw,3rem) clamp(3rem,6vw,4.5rem)}
 .fiche-visuel{width:100%;border-radius:14px;margin-bottom:2rem}
@@ -167,6 +193,7 @@ mark{background:var(--ambre-fond);color:var(--ambre);padding:.1em .4em;border-ra
 .pied a{text-decoration:none;padding:.3rem 0}.pied a:hover{color:#fff;text-decoration:underline}
 @media (max-width:1180px){.hero .arc{display:none}}
 @media (max-width:960px){
+  .programme{grid-template-columns:minmax(0,1fr)}.encart-dore{position:static}
   .hero-grille,.hero-apropos .hero-grille,.etapes-grille,.deux,.fondatrice{grid-template-columns:minmax(0,1fr)}
   .hero-apropos img{justify-self:start;width:260px}
   .hero-prochain{max-width:560px}
@@ -176,6 +203,7 @@ mark{background:var(--ambre-fond);color:var(--ambre);padding:.1em .4em;border-ra
   .fondatrice>img{max-width:320px}
 }
 @media (max-width:700px){
+  .ligne{grid-template-columns:minmax(0,1fr)}.ligne-visuel{height:auto;aspect-ratio:16/9}.ligne-corps{padding:1.2rem 1.25rem 1.3rem}.infos{grid-template-columns:minmax(0,1fr)}.ligne-bas .bouton{min-width:0}
   .js .menu-bouton{display:inline-flex;align-items:center;gap:.6rem;min-height:44px;background:none;border:0;color:#fff;font-weight:650;cursor:pointer;padding:0 .2rem}
   .menu-bouton span{width:22px;height:12px;border:solid var(--or);border-width:2.5px 0}
   .menu{gap:1.2rem;font-size:.95rem}.entete .cadre{flex-wrap:wrap;padding-block:.7rem;min-height:0}
