@@ -163,22 +163,51 @@ const FINS = [
 ];
 const tour = l => l[S.lectures.length % l.length];
 const guide = {
-  essai: false,
-  dire(t) {
-    this.essai = false;
-    if (S.guide === false) return;
+  fin: null,
+  /** fin : appelé quand elle a terminé, ou qu'on la fait taire. */
+  dire(t, fin) {
+    this.finir();
+    if (S.guide === false && !fin) return;
+    this.fin = fin || null; t = Diction.dire(t);
     if (N) N.parler(t);
-    else if (window.speechSynthesis) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; speechSynthesis.speak(u); }
+    else if (window.speechSynthesis) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; u.onend = u.onerror = () => { if (this.fin === fin) this.finir(); }; speechSynthesis.speak(u); }
+    else { this.finir(); if (fin) dire('Ce navigateur ne sait pas lire à voix haute.'); }
   },
-  taire() { if (N) N.seTaire(); else if (window.speechSynthesis) speechSynthesis.cancel(); },
-  erreur(t) { if (this.essai) dire(t); this.essai = false; },
+  finir() { const f = this.fin; this.fin = null; if (f) f(); },
+  taire() { this.finir(); if (N) N.seTaire(); else if (window.speechSynthesis) speechSynthesis.cancel(); },
+  recu(e, t) { if (e === 'erreur' && this.fin) dire(t); if (e !== 'verset') this.finir(); },
   accueil: c => `${S.nom ? S.nom + ', c' : 'C'}’est ton temps de lecture. Aujourd’hui : ${resume(c.ch)}. ${tour(CONSEILS)}`,
+  /** Un bouton qui la fait parler, puis se taire. */
+  bouton(b, texte) {
+    if (!b) return; const nom = b.textContent; let joue = false;
+    b.onclick = async () => {
+      if (joue) return this.taire();
+      parole.arreter(); joue = true; b.textContent = 'Arrêter';
+      this.dire(await texte(), () => { joue = false; b.textContent = nom; });
+    };
+  },
 };
+let voixPrete = null; // redessine le bloc quand le téléchargement avance
 function blocGuide(el) {
-  el.innerHTML = `<label class="bascule"><span><strong>Rhema te parle</strong><span class="aide">Elle t’accueille à l’heure de lire, te donne un conseil et t’encourage à la fin. Le volume est celui de la musique.</span></span><input type="checkbox" role="switch" ${S.guide === false ? '' : 'checked'}></label><button class="large">Écouter un exemple</button>`;
-  const b = $('button', el); b.hidden = S.guide === false;
-  $('input', el).onchange = e => { S.guide = e.target.checked; sauver(); b.hidden = !S.guide; if (!S.guide) guide.taire(); };
-  b.onclick = () => { guide.dire(guide.accueil({ ch: prochains(3) })); guide.essai = true; };
+  const lire = () => N?.voixRhema ? JSON.parse(N.voixRhema()) : null;
+  el.innerHTML = `<label class="bascule"><span><strong>Rhema te parle</strong><span class="aide">Elle t’accueille à l’heure de lire, te donne un conseil et t’encourage à la fin. Le volume est celui de la musique.</span></span><input type="checkbox" role="switch" id="g-parle" ${S.guide === false ? '' : 'checked'}></label><div id="g-voix" class="pile"></div><button class="large" id="g-essai">Écouter un exemple</button>`;
+  $('#g-parle', el).onchange = e => { S.guide = e.target.checked; sauver(); if (!S.guide) guide.taire(); };
+  guide.bouton($('#g-essai', el), () => guide.accueil({ ch: prochains(3) }));
+  const dessiner = () => {
+    const v = lire(), z = $('#g-voix', el); if (!v) return;
+    if (!v.possible) { z.innerHTML = '<p class="doux petit">Ce téléphone a trop peu de mémoire pour la voix de colombe de Rhema : elle parle avec la voix du téléphone.</p>'; return; }
+    const charge = v.etat === 'telecharge';
+    z.innerHTML = `<label class="bascule"><span><strong>Sa voix de colombe</strong><span class="aide">Une voix de synthèse créée pour elle. Elle parle et lit la Bible dans ton téléphone, sans Internet. Sans elle, Rhema prend la voix du téléphone.</span></span><input type="checkbox" role="switch" id="g-colombe" ${v.voulue ? 'checked' : ''}></label>
+      ${v.message ? `<p class="note" aria-live="polite">${esc(v.message)}</p>` : ''}
+      ${!v.voulue ? '' : v.prete ? (v.lente ? '<p class="doux petit">Ce téléphone est un peu lent pour elle : Rhema te parle avec sa voix, et la Bible est lue par la voix du téléphone.</p>' : '')
+        : `<button class="large principal" id="g-charger" ${charge ? 'disabled' : ''}>${charge ? `Téléchargement, ${v.pourcent} %` : `Télécharger sa voix (${enMo(v.taille)})`}</button><p class="doux petit">Une seule fois. En Wi-Fi, elle se télécharge aussi toute seule.</p>`}`;
+    $('#g-colombe', z).onchange = async e => {
+      if (!e.target.checked && lire().prete && !await confirmer('Retirer sa voix', `Rhema parlera avec la voix du téléphone. Cela libère ${enMo(v.taille)}. Tu pourras la télécharger de nouveau.`, 'Retirer')) { e.target.checked = true; return; }
+      guide.taire(); N.voixVouloir(e.target.checked); setTimeout(dessiner, 300);
+    };
+    const b = $('#g-charger', z); if (b) b.onclick = () => N.voixChercher();
+  };
+  voixPrete = () => { if (el.isConnected) dessiner(); }; dessiner();
 }
 
 /* ---------- Voix ---------- */
@@ -510,7 +539,7 @@ const VUES = {
         <div class="rang" style="flex-wrap:wrap"><button data-a="copie">Enregistrer une copie</button><button data-a="restaurer">Restaurer une copie</button><input type="file" id="fichier" accept="application/json,.json" hidden></div>
         <a class="bouton large" href="#/confidentialite">Confidentialité</a>
       </section>
-      <section class="pile petit doux"><h2>Sources</h2><p>Textes : Louis Segond 1910, J. N. Darby, D. Martin (domaine public). Écoute sur Android : <a href="https://huggingface.co/nvidia/canary-180m-flash">Canary 180M Flash</a> de NVIDIA, CC BY 4.0. Mots hébreux et grecs : <a href="https://www.stepbible.org">STEPBible.org</a>, CC BY 4.0, reliés au français par calcul. Références : <a href="https://www.openbible.info">OpenBible.info</a>, CC BY.</p></section></div>`, { actif: 'reglages' });
+      <section class="pile petit doux"><h2>Sources</h2><p>Textes : Louis Segond 1910, J. N. Darby, D. Martin (domaine public). Écoute sur Android : <a href="https://huggingface.co/nvidia/canary-180m-flash">Canary 180M Flash</a> de NVIDIA, CC BY 4.0. Voix de Rhema sur Android : voix de synthèse faite avec <a href="https://github.com/supertone-inc/supertonic">Supertonic 3</a> de Supertone, <a href="https://richesse-uni.github.io/rhema/licence-voix.txt">licence OpenRAIL-M</a>. Mots hébreux et grecs : <a href="https://www.stepbible.org">STEPBible.org</a>, CC BY 4.0, reliés au français par calcul. Références : <a href="https://www.openbible.info">OpenBible.info</a>, CC BY.</p></section></div>`, { actif: 'reglages' });
     blocPhoto($('#b-photo')); compte.montrer(); blocRdv($('#b-rdv')); blocParcours($('#b-parcours')); blocBlocage($('#b-blocage')); blocAffichage($('#b-affichage')); blocGuide($('#b-guide')); if (N) blocMaj($('#b-maj'));
     $('#nom').oninput = e => { S.nom = e.target.value.trim(); sauver(); };
     $('[data-a=copie]').onclick = () => {
@@ -881,7 +910,7 @@ function partager(t) {
 function afficher() {
   const p0 = ++passage;
   voix.arreter(); if (feuille.open) feuille.close();
-  deselectionner(); parole.arreter();
+  deselectionner(); parole.arreter(); if (guide.fin) guide.taire();
   document.body.classList.toggle('nuit', !!S.encours?.verrou); montrerAppel();
   let h = location.hash || '#/';
   if (!S.encours?.verrou) { // première ouverture : le tutoriel, puis les réglages
@@ -901,6 +930,7 @@ window.Rhema = {
     else if (type === 'verrou') { S.encours && voix.arreter(); synchroniserVerrou(); afficher(); }
     else if (type === 'etat') { synchroniserVerrou(); blocage && blocage(); majour && majour(); if (LIVRES.length) ouvrirVersetVoulu(); }
     else if (type === 'maj') { majour && majour(); }
+    else if (type === 'voixrhema') { voixPrete && voixPrete(); }
     else if (type === 'google') { attenteGoogle && attenteGoogle(d); }
     else if (type === 'parole') parole.recu(d.e, d.t);
     else if (type === 'appel') { appelEnCours = d.en; montrerAppel(); }

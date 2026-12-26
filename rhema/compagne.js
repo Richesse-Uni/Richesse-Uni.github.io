@@ -44,14 +44,18 @@ const insecable = t => t.replace(/ ([?!:;»])/g, '\u00a0$1').replace(/« /g, '«
 const motRhema = async m => m.ref ? `<figure class="redit"><p>${esc(insecable(m.parole))}</p><blockquote class="bible">«\u00a0${esc(await texteVerset(m.ref))}\u00a0»</blockquote><figcaption><a href="${lienVerset(m.ref)}">Lire ${titreVerset(m.ref)} dans la Bible</a><span>${m.contexte}</span></figcaption></figure>` : '';
 const bulle = (m, suite = '') => `<div class="phare rhema"><div class="rang"><img src="mascotte/${m.pose}.webp" width="104" height="104" alt="Rhema, la colombe"><p class="bulle">${esc(insecable(m.texte))}</p></div>${suite}</div>`;
 
+/** Ce qu'elle dit à voix haute : ses mots, puis la référence et le verset. */
+const aVoix = async m => [m.texte, m.parole, m.ref && `${titreVerset(m.ref)}. ${await texteVerset(m.ref)}`].filter(Boolean).join(' ');
+
 const enDetresse = () => Coeur.detresse(`${S.profil.autre || ''} . ${S.profil.mots || ''}`);
+let carte = null; // le message affiché, pour l'écouter
 async function carteDuJour() {
-  const m = parler();
+  const m = carte = parler();
   if (m.quoi === 'connaissance') return bulle(m, '<div class="rang"><button class="grandir" data-r="tard">Plus tard</button><a class="bouton principal grandir" href="#/rhema/questions">Répondre</a></div>');
   const lire = ['jour', 'premiere', 'retour'].includes(m.quoi) ? `<button class="principal large" data-a="lire">${S.encours ? 'Reprendre la lecture' : 'Lire à voix haute'}</button>` : '';
-  return bulle(m, await motRhema(m) + (enDetresse() ? '<p><a class="bouton principal large" href="#/rhema">Parler à quelqu’un maintenant</a></p>' : '') + lire + `<p class="petit"><a href="#/rhema">${m.quoi === 'parcours' ? 'Choisir une nouvelle étape' : 'Rhema et moi'}</a></p>`);
+  return bulle(m, await motRhema(m) + (enDetresse() ? '<p><a class="bouton principal large" href="#/rhema">Parler à quelqu’un maintenant</a></p>' : '') + lire + `<button class="large" data-r="ecouter">Écouter Rhema</button><p class="petit"><a href="#/rhema">${m.quoi === 'parcours' ? 'Choisir une nouvelle étape' : 'Rhema et moi'}</a></p>`);
 }
-function brancherCarte() { const b = $('[data-r=tard]'); if (b) b.onclick = () => { S.profil.vu = jour(); sauver(); VUES.accueil(); }; }
+function brancherCarte() { const b = $('[data-r=tard]'); if (b) b.onclick = () => { S.profil.vu = jour(); sauver(); VUES.accueil(); }; guide.bouton($('[data-r=ecouter]'), () => aVoix(carte)); }
 
 /* ---------- Après la lecture : une question, et une petite conversation ---------- */
 const questionDe = e => Mascotte.question(+e.ch[e.ch.length - 1].split('.')[0], etatRhema().jour);
@@ -176,8 +180,9 @@ Object.assign(VUES, {
       const m = { ...Coeur.pour(theme, k), pose: { soir: 'repos', joie: 'joie', tristesse: 'tendre', solitude: 'tendre', fatigue: 'tendre', peur: 'tendre' }[theme] || 'priere', texte: 'J’ai cherché dans la Bible, et j’ai trouvé ceci pour toi.' }, mot = await motRhema(m), z = $('#r-verset');
       if (!z || $('[data-theme-r][aria-pressed=true]')?.dataset.themeR !== theme) return;
       const garde = S.retenus.some(x => x.r === m.ref), [l, ch] = m.ref.split('.');
-      z.innerHTML = bulle(m, `${mot}<div class="puces"><a class="bouton" href="#/bible/${l}/${ch}">Lire le chapitre</a><button data-r="autre">Un autre verset</button><button data-r="retenir" ${garde ? 'disabled' : ''}>${garde ? 'Retenu' : 'Retenir'}</button></div>`);
-      $('[data-r=autre]', z).onclick = () => { k++; montrer(theme); };
+      z.innerHTML = bulle(m, `${mot}<div class="puces"><button data-r="dire">Écouter</button><a class="bouton" href="#/bible/${l}/${ch}">Lire le chapitre</a><button data-r="autre">Un autre verset</button><button data-r="retenir" ${garde ? 'disabled' : ''}>${garde ? 'Retenu' : 'Retenir'}</button></div>`);
+      guide.bouton($('[data-r=dire]', z), () => aVoix({ ...m, texte: '' }));
+      $('[data-r=autre]', z).onclick = () => { if (guide.fin) guide.taire(); k++; montrer(theme); };
       $('[data-r=retenir]', z).onclick = ev => { S.retenus.push({ r: m.ref, d: jour(), b: 0, p: jour() }); sauver(); ev.target.disabled = true; ev.target.textContent = 'Retenu'; dire('Verset retenu. Tu peux le réciter dans Versets'); };
     };
     vue.querySelectorAll('[data-theme-r]').forEach(b => b.onclick = () => { vue.querySelectorAll('[data-theme-r]').forEach(x => x.setAttribute('aria-pressed', x === b)); S.coeur.aide = { ...S.coeur.aide, [b.dataset.themeR]: c0.jour }; ecrireEtat(); montrer(b.dataset.themeR); });

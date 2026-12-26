@@ -73,6 +73,17 @@ Règles : ni honte, ni peur, ni promesse au nom de Dieu ; ce que la personne lui
 
 Les images sont dans `rhema/mascotte/`, toujours posées sur un fond sombre. `logo-rhema.webp` ajoute la colombe derrière le H sans toucher aux lettres du logo.
 
+## La voix de Rhema
+
+Rhema parle avec sa propre voix, composée **dans le téléphone** au moment où elle parle : elle peut lire n'importe quel texte, sans Internet. Rien n'est enregistré d'avance, sauf son petit roucoulement.
+
+- **Modèle** : [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) de Supertone (OpenRAIL-M, voir `rhema/licence-voix.txt`), avec le même sherpa-onnx que l'écoute. `voix.sh` le prépare ; la publication dépose ses six fichiers (145 Mo) à côté de l'application, et `VoixRhema.java` les télécharge une fois, en Wi-Fi ou à la demande.
+- **Timbre** : `app/src/main/assets/voix/rhema.bin`, un mélange fait par `donnees/voix.py`. `Colombe.java` le joue trois demi-tons plus haut, ce qui la rend légère. Pour l'entendre sur un ordinateur : `voix.py dire`.
+- **Diction** : `rhema/diction.js` écrit les nombres et les références comme on les dit. Sans cela, les chiffres sont incompréhensibles.
+- Il faut environ 500 Mo de mémoire, donc un téléphone de 4 Go ou plus. Sinon, ou si la voix échoue, celle d'Android la remplace. Sur un téléphone lent, elle simplifie son calcul, puis laisse la lecture de la Bible à la voix d'Android.
+- La licence demande de dire que c'est une voix de synthèse : garder cette mention dans les réglages.
+- Changer de modèle ou de fichiers demande de changer `ID` dans `VoixRhema.java` et dans `voix.sh`. Le site garde la voix du navigateur.
+
 ## Développer
 
 | Dossier | Contenu |
@@ -86,6 +97,7 @@ Les images sont dans `rhema/mascotte/`, toujours posées sur un fond sombre. `lo
 
 - Tests de l'écoute et des données : `node --test rhema-android/tests/*.test.js`
 - Avant de compiler, télécharger le moteur d'écoute : `rhema-android/moteur.sh` (il n'est pas dans le dépôt, trop lourd)
+- L'interface doit marcher sur le moteur web d'Android 11 (Chrome 83) : pas de `||=`, `.at()` ni `replaceAll` (`tests/anciens.test.js`)
 - Compiler : ouvrir `rhema-android/` dans Android Studio, ou `gradle assembleSiteRelease` (fichier du site) et `gradle bundlePlayRelease` (Play Store)
 - `.github/workflows/rhema.yml` teste, compile, vérifie le blocage sur émulateur, puis publie l'APK depuis `main`.
 - `tests/psaume117*.wav` : voix de synthèse [Piper « siwis »](https://github.com/rhasspy/piper), l'une avec un mot sauté.

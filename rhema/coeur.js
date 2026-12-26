@@ -337,7 +337,7 @@ const Coeur = (() => {
       `Tu as déjà lu ${deja}. Il reste ${reste}, quand tu veux.`, `${deja}, c’est fait. Il reste ${reste} : on termine ?`, `${deja}, c’est lu ! ${reste} se demande si tu reviens.`); }
 
     // un livre presque terminé
-    const parLivre = {}; for (const x of lect) for (const r of x.ch) { const [l, ch] = r.split('.').map(Number); (parLivre[l] ||= new Set()).add(ch); }
+    const parLivre = {}; for (const x of lect) for (const r of x.ch) { const [l, ch] = r.split('.').map(Number); (parLivre[l] = parLivre[l] || new Set()).add(ch); }
     const recents = [...new Set(lect.filter(x => x.j >= j - 14).sort((a, b) => b.j - a.j).flatMap(x => x.ch.map(r => +r.split('.')[0])))];
     const l = recents.find(l => { const n = o.nbChap(l), lu = parLivre[l].size; return n >= 4 && lu < n && n - lu <= 3; });
     if (l) { const k = o.nbChap(l) - parLivre[l].size, n = o.nom(l), ch = pl(k, 'chapitre'); dit('presque', { perseverance: 2, joie: 1 }, `Il te reste ${ch} pour finir ${n}.`,

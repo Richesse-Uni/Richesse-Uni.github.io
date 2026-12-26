@@ -1,0 +1,290 @@
+package io.github.richesseuni.rhema;
+
+import android.content.Context;
+import android.media.AudioAttributes;
+import android.media.AudioFormat;
+import android.media.AudioTrack;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Process;
+import android.os.SystemClock;
+import android.util.Log;
+
+import com.k2fsa.sherpa.onnx.GeneratedAudio;
+import com.k2fsa.sherpa.onnx.GenerationConfig;
+import com.k2fsa.sherpa.onnx.OfflineTts;
+import com.k2fsa.sherpa.onnx.OfflineTtsConfig;
+import com.k2fsa.sherpa.onnx.OfflineTtsSupertonicModelConfig;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * La voix de Rhema : elle dit n'importe quel texte, dans le téléphone, sans Internet.
+ * Un fil compose les phrases d'avance pendant qu'un autre les fait entendre.
+ */
+final class Colombe {
+    /** Ce qui la rend légère : dite plus lentement, puis jouée plus vite, trois demi-tons plus haut. Comme dans donnees/voix.py. */
+    private static final double LEGER = Math.pow(2, 3 / 12.0);
+    private static final float DEBIT = (float) (.97 / LEGER);
+    private static final int PAS = 8, PAS_VITE = 5;
+    private static final float SEUIL = .012f;
+
+    /** Prévenue si la voix ne marche pas sur ce téléphone : la voix d'Android dit alors le texte à sa place. */
+    interface Panne { void remplacer(); }
+
+    private static final class Son {
+        final float[] x;
+        final int texte;
+        final boolean debut, fin;
+        Son(float[] x, int texte, boolean debut, boolean fin) { this.x = x; this.texte = texte; this.debut = debut; this.fin = fin; }
+    }
+
+    private static final Son BOUT = new Son(new float[0], -1, false, false);
+
+    private final Context c;
+    private final Parole.Sortie sortie;
+    private final ExecutorService tete = Executors.newSingleThreadExecutor(), bec = Executors.newSingleThreadExecutor();
+    private final Handler h = new Handler(Looper.getMainLooper());
+    private final Runnable repos = () -> tete.execute(this::liberer);
+    private volatile int tour; // une prise de parole ; la suivante fait taire la précédente
+    private OfflineTts voix;   // seulement depuis « tete »
+    private int hz;
+
+    Colombe(Context c, Parole.Sortie s) {
+        this.c = c;
+        this.sortie = s;
+    }
+
+    /** @param roucoule un petit roucoulement avant de parler. */
+    void lire(List<String> textes, float vitesse, boolean roucoule, Panne panne) {
+        int n = ++tour;
+        h.removeCallbacks(repos);
+        BlockingQueue<Son> file = new ArrayBlockingQueue<>(4);
+        tete.execute(() -> composer(n, textes, vitesse, file, panne));
+        bec.execute(() -> chanter(n, file, roucoule));
+    }
+
+    void arreter() {
+        tour++;
+        bientotRepos();
+    }
+
+    /** Une minute sans parler : la mémoire est rendue. */
+    private void bientotRepos() {
+        h.removeCallbacks(repos);
+        h.postDelayed(repos, 60_000);
+    }
+
+    /** Rend la mémoire : le moteur d'écoute en a besoin. */
+    void reposer() {
+        tour++;
+        h.removeCallbacks(repos);
+        tete.execute(this::liberer);
+    }
+
+    private void liberer() {
+        if (voix == null) return;
+        voix.release();
+        voix = null;
+        if (VoixRhema.prefs(c).getInt("chutes", 0) < 2) VoixRhema.prefs(c).edit().putInt("chutes", 0).apply(); // chargée puis libérée sans incident
+    }
+
+    // --- Composer ---
+
+    private void charger() {
+        if (voix != null) return;
+        VoixRhema.prefs(c).edit().putInt("chutes", VoixRhema.prefs(c).getInt("chutes", 0) + 1).commit(); // effacé dès qu'elle a parlé
+        OfflineTtsSupertonicModelConfig m = new OfflineTtsSupertonicModelConfig();
+        m.setTtsJson(VoixRhema.chemin(c, "reglages.json"));
+        m.setUnicodeIndexer(VoixRhema.chemin(c, "caracteres.bin"));
+        m.setDurationPredictor(VoixRhema.chemin(c, "duree.onnx"));
+        m.setTextEncoder(VoixRhema.chemin(c, "texte.onnx"));
+        m.setVectorEstimator(VoixRhema.chemin(c, "estimateur.onnx"));
+        m.setVocoder(VoixRhema.chemin(c, "vocodeur.onnx"));
+        m.setVoiceStyle(VoixRhema.chemin(c, VoixRhema.TIMBRE));
+        OfflineTtsConfig cfg = new OfflineTtsConfig();
+        cfg.getModel().setSupertonic(m);
+        cfg.getModel().setNumThreads(Math.max(2, Math.min(4, Runtime.getRuntime().availableProcessors() / 2)));
+        voix = new OfflineTts(null, cfg);
+        hz = voix.sampleRate();
+    }
+
+    private void composer(int n, List<String> textes, float vitesse, BlockingQueue<Son> file, Panne panne) {
+        if (n != tour) return;
+        boolean dit = false;
+        try {
+            long t0 = SystemClock.elapsedRealtime();
+            boolean neuve = voix == null;
+            charger();
+            long charge = SystemClock.elapsedRealtime() - t0;
+            GenerationConfig g = new GenerationConfig();
+            g.setSpeed(DEBIT * vitesse);
+            g.setExtra(new HashMap<>(Collections.singletonMap("lang", "fr")));
+            for (int i = 0; i < textes.size(); i++) {
+                List<String> l = phrases(textes.get(i));
+                if (l.isEmpty() && !deposer(n, file, new Son(new float[0], i, true, true))) return; // verset absent de cette version
+                for (int k = 0; k < l.size(); k++) {
+                    if (n != tour) return;
+                    boolean presse = VoixRhema.prefs(c).getBoolean("presse", false);
+                    g.setNumSteps(presse ? PAS_VITE : PAS);
+                    long t = SystemClock.elapsedRealtime();
+                    GeneratedAudio a = voix.generateWithConfig(l.get(k), g);
+                    long mis = SystemClock.elapsedRealtime() - t;
+                    boolean fin = k == l.size() - 1;
+                    float[] x = finir(a.getSamples(), hz, fin ? .45f : .3f);
+                    if (!dit) {
+                        dit = true;
+                        mesurer(neuve, charge, mis, x.length / (hz * LEGER), presse);
+                    }
+                    if (!deposer(n, file, new Son(x, i, k == 0, fin))) return;
+                }
+            }
+            deposer(n, file, BOUT);
+            if (n == tour) bientotRepos();
+        } catch (RuntimeException | UnsatisfiedLinkError e) {
+            Log.e(Etat.TAG, "Voix de Rhema", e);
+            Etat.noter(c, "Voix de Rhema impossible : " + e);
+            VoixRhema.prefs(c).edit().putInt("chutes", 2).commit();
+            Ecran.signaler("voixrhema");
+            if (n == tour) { // un autre texte a pu être demandé entre-temps
+                tour++;
+                panne.remplacer();
+            }
+        }
+    }
+
+    /** Sur un téléphone lent, elle compose plus vite, avec un peu moins de finesse. S'il reste trop lent, la Bible est lue par la voix d'Android. */
+    private void mesurer(boolean neuve, long charge, long mis, double duree, boolean presse) {
+        double r = mis / 1000.0 / duree;
+        VoixRhema.prefs(c).edit().putInt("chutes", 0).putBoolean("presse", presse || r > .7).putBoolean("lente", presse && r > .95).apply();
+        if (neuve) Etat.noter(c, String.format(Locale.FRANCE, "Voix de Rhema : prête en %.1f s, %.1f s de parole composées en %.1f s", charge / 1000f, duree, mis / 1000f));
+    }
+
+    private boolean deposer(int n, BlockingQueue<Son> file, Son s) {
+        try {
+            while (n == tour) if (file.offer(s, 100, TimeUnit.MILLISECONDS)) return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return false;
+    }
+
+    /** Coupe aux fins de phrase, pour commencer à parler vite. Une phrase très courte serait mal dite : elle reste avec sa voisine. */
+    static List<String> phrases(String t) {
+        List<String> l = new ArrayList<>();
+        StringBuilder s = new StringBuilder();
+        for (String p : t.trim().split("(?<=[.!?;:])\\s+")) {
+            if (s.length() > 0) s.append(' ');
+            s.append(p);
+            if (s.length() >= 45) {
+                l.add(s.toString());
+                s.setLength(0);
+            }
+        }
+        if (s.length() > 0) {
+            if (s.length() < 25 && !l.isEmpty()) l.set(l.size() - 1, l.get(l.size() - 1) + " " + s);
+            else l.add(s.toString());
+        }
+        return l;
+    }
+
+    /** Enlève les blancs du début et de la fin, égalise le volume, puis ajoute une vraie pause. */
+    static float[] finir(float[] x, int hz, float pause) {
+        float max = 0;
+        for (float v : x) max = Math.max(max, Math.abs(v));
+        if (max == 0) return new float[(int) (hz * pause)];
+        float k = .8f / max;
+        int a = 0, b = x.length - 1;
+        while (a < b && Math.abs(x[a]) * k < SEUIL) a++;
+        while (b > a && Math.abs(x[b]) * k < SEUIL) b--;
+        a = Math.max(0, a - hz / 55);
+        b = Math.min(x.length, b + hz / 12);
+        int fondu = Math.min(b - a, hz / 30);
+        float[] y = new float[b - a + (int) (hz * pause)];
+        for (int i = a; i < b; i++) y[i - a] = x[i] * k * (b - i < fondu ? (b - i) / (float) fondu : 1);
+        return y;
+    }
+
+    // --- Faire entendre ---
+
+    private void chanter(int n, BlockingQueue<Son> file, boolean roucoule) {
+        if (n != tour) return;
+        Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
+        AudioTrack p = null;
+        try {
+            int f = (int) Math.round(44100 * LEGER), min = AudioTrack.getMinBufferSize(f, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT), tampon = Math.max(min, f); // un quart de seconde
+            p = new AudioTrack.Builder()
+                    .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                    .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setSampleRate(f).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                    .setBufferSizeInBytes(tampon).setTransferMode(AudioTrack.MODE_STREAM).build();
+            Son s = null;
+            while (n == tour && s == null) s = file.poll(100, TimeUnit.MILLISECONDS); // elle roucoule quand elle est prête à parler
+            p.play();
+            if (roucoule && s != BOUT) jouer(n, p, roucoulement());
+            int dernier = -1;
+            while (n == tour) {
+                if (s == null) {
+                    s = file.poll(100, TimeUnit.MILLISECONDS);
+                    continue;
+                }
+                if (s == BOUT) break;
+                if (dernier >= 0) sortie.dire("fini", String.valueOf(dernier));
+                dernier = -1;
+                if (s.debut) sortie.dire("verset", String.valueOf(s.texte));
+                jouer(n, p, s.x);
+                if (s.fin) dernier = s.texte;
+                s = null;
+            }
+            if (n != tour) return;
+            jouer(n, p, new float[tampon / 4 + 1024]); // pousse les derniers mots hors du tampon
+            p.stop();
+            if (n == tour && dernier >= 0) sortie.dire("fini", String.valueOf(dernier));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (IOException | RuntimeException e) {
+            Log.e(Etat.TAG, "Son", e);
+            if (n == tour) {
+                tour++;
+                sortie.dire("erreur", "Le son n’a pas pu être joué. Réessaie.");
+            }
+        } finally {
+            if (p != null) {
+                if (n != tour && p.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) {
+                    p.pause();
+                    p.flush();
+                }
+                p.release();
+            }
+        }
+    }
+
+    /** Par petits morceaux, pour se taire dès qu'on le lui demande. */
+    private void jouer(int n, AudioTrack p, float[] x) throws IOException {
+        for (int i = 0; i < x.length && n == tour; ) {
+            int k = p.write(x, i, Math.min(2400, x.length - i), AudioTrack.WRITE_BLOCKING);
+            if (k < 0) throw new IOException("son " + k);
+            i += k;
+        }
+    }
+
+    private float[] roucoulement() throws IOException {
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        try (InputStream i = c.getAssets().open("voix/roucoule.pcm")) { Moteur.copier(i, o, new byte[1 << 14]); }
+        byte[] b = o.toByteArray();
+        float[] x = new float[b.length / 2];
+        for (int i = 0; i < x.length; i++) x[i] = (short) (b[2 * i] & 255 | b[2 * i + 1] << 8) / 32768f;
+        return x;
+    }
+}

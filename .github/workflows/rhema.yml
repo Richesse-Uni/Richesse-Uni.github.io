@@ -25,6 +25,12 @@ jobs:
         with: { path: rhema-android/moteur, key: "moteur-${{ hashFiles('rhema-android/moteur.sh') }}" }
       - name: Moteur d’écoute
         run: rhema-android/moteur.sh
+      - uses: actions/cache@v4
+        with: { path: rhema-android/voix, key: "voix-${{ hashFiles('rhema-android/voix.sh') }}" }
+      - name: Voix de Rhema
+        run: rhema-android/voix.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: voix, path: rhema-android/voix, if-no-files-found: error }
       - name: Compilation
         working-directory: rhema-android
         run: |
@@ -72,6 +78,8 @@ jobs:
         with: { node-version: 22 }
       - uses: actions/download-artifact@v4
         with: { name: rhema }
+      - uses: actions/download-artifact@v4
+        with: { name: voix, path: rhema-android/voix }
       - name: Accès à KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -106,6 +114,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: rhema }
+      - uses: actions/download-artifact@v4
+        with: { name: voix, path: voix }
       - name: Signature avec la clé privée
         env:
           RHEMA_CLE: ${{ secrets.RHEMA_CLE }}
@@ -143,5 +153,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release view rhema >/dev/null 2>&1 || gh release create rhema --target "$GITHUB_SHA" --title "Rhema Bible pour Android" --notes "Télécharge rhema.apk depuis ton téléphone, puis ouvre-le pour l’installer."
+          # La voix de Rhema ne change pas d'une version à l'autre : on n'envoie que ce qui manque, avant l'application qui la demande.
+          cp rhema/licence-voix.txt voix/voix1-licence.txt
+          gh release view rhema --json assets --jq '.assets[] | select(.state == "uploaded") | .name' > presents.txt
+          for f in voix/*; do grep -qx "$(basename "$f")" presents.txt || gh release upload rhema "$f" --clobber; done
           gh release upload rhema rhema.apk rhema-maj.apk rhema-play.aab --clobber
           gh release upload rhema version.json --clobber # en dernier : c'est lui que lisent les téléphones

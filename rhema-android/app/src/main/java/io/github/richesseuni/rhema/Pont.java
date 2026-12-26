@@ -127,7 +127,7 @@ final class Pont {
     public void ecouter() {
         h.post(() -> {
             if (MainActivity.micro(c)) {
-                ecran.parole.arreter();
+                ecran.parole.reposer();
                 ecran.web.setKeepScreenOn(true);
                 ecran.ecouter();
             } else if (MainActivity.courante != null) {
@@ -152,7 +152,7 @@ final class Pont {
         h.post(() -> {
             if (Etat.verrou(c)) return; // pendant le blocage, c'est à l'utilisateur de lire
             try {
-                ecran.parole.lire(new JSONArray(versets), (float) vitesse);
+                if (ecran.parole.lire(new JSONArray(versets), (float) vitesse, false)) ecran.web.setKeepScreenOn(true); // écran éteint, Android pourrait couper sa voix
             } catch (JSONException e) {
                 Log.e(Etat.TAG, "lire", e);
             }
@@ -163,12 +163,28 @@ final class Pont {
     @JavascriptInterface
     public void parler(String texte) {
         h.post(() -> {
-            if (ecran.enEcoute() || c.getSystemService(AudioManager.class).getMode() != AudioManager.MODE_NORMAL) return; // ni dans le micro, ni pendant un appel
-            ecran.parole.lire(new JSONArray().put(texte.substring(0, Math.min(400, texte.length()))), 0.95f);
+            if (ecran.enEcoute() || c.getSystemService(AudioManager.class).getMode() != AudioManager.MODE_NORMAL) { // ni dans le micro, ni pendant un appel
+                ecran.dire("parole", "fini", "0");
+                return;
+            }
+            ecran.parole.lire(new JSONArray().put(texte.substring(0, Math.min(Etat.verrou(c) ? 500 : 1500, texte.length()))), 1, true);
         });
     }
 
-    @JavascriptInterface public void seTaire() { h.post(ecran.parole::arreter); }
+    @JavascriptInterface
+    public void seTaire() {
+        h.post(() -> {
+            ecran.parole.arreter();
+            if (!ecran.enEcoute()) ecran.web.setKeepScreenOn(false);
+        });
+    }
+
+    /** La voix de Rhema sur ce téléphone : téléchargée ou non, et où en est le téléchargement. */
+    @JavascriptInterface public String voixRhema() throws JSONException { return VoixRhema.lire(c).toString(); }
+
+    @JavascriptInterface public void voixChercher() { VoixRhema.chercher(c, true); }
+
+    @JavascriptInterface public void voixVouloir(boolean oui) { h.post(ecran.parole::reposer); VoixRhema.vouloir(c, oui); }
 
     @JavascriptInterface public void demander(String quoi) { activite(a -> a.demander(quoi)); }
 
