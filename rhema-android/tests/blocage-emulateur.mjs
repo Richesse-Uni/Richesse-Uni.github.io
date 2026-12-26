@@ -32,6 +32,7 @@ function couvert() {
   const ratees = bords.filter(([x, y]) => !nuit(x, y));
   return ratees.length <= 2 ? '' : 'autre chose que l’écran de nuit : ' + ratees.map(([x, y]) => `${x},${y}=${[...b.subarray(o + (y * l + x) * 4, o + (y * l + x) * 4 + 3)].join('/')}`).join(' '); // l'encoche de l'appareil peut masquer un point ou deux
 }
+process.on('uncaughtException', e => { console.log(e.stack); diagnostic(); process.exit(1); }); // toujours un relevé, quel que soit l'échec
 let n = 0;
 const photo = nom => writeFileSync(`${DOSSIER}/${String(++n).padStart(2, '0')}-${nom}.png`, adb(['exec-out', 'screencap', '-p'], { encoding: null }));
 // Le journal d'Android, recopié au fur et à mesure : il reste lisible même si le téléphone disparaît.
