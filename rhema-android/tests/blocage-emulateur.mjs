@@ -42,7 +42,8 @@ function diagnostic() {
   const voir = c => { try { return adb(['shell', c], { timeout: 20000 }).trim(); } catch (e) { return `(${c.slice(0, 40)} : ${e.code || e.status} ${e.stderr || ''})`; } };
   console.log(voir('uptime; top -b -n 1 -m 12 -o PID,%CPU,%MEM,S,ARGS'));
   console.log(voir('logcat -d -v time -s Rhema:* ActivityTaskManager:* | tail -40'));
-  console.log(voir('logcat -d -v time "*:W" | grep -iE "anr|chromium|WebView|InputDispatcher|lowmemory|lmkd|FATAL|died|Watchdog|SurfaceFlinger|rhema" | tail -60'));
+  console.log(voir('logcat -d -v time "*:W" | grep -a -iE "anr|chromium|WebView|InputDispatcher|lowmemory|lmkd|FATAL|died|Watchdog|SurfaceFlinger|rhema" | tail -60'));
+  console.log(voir(`logcat -d -b events -v time | grep -a ${APP} | tail -25; dumpsys activity services ${APP} | head -60; dumpsys activity processes | grep -a -iE "bad process|${APP}" | head -20; dumpsys accessibility | grep -a -iE "bound|binding|crashed|enabled services" | head -12`));
   console.log(voir('dumpsys telephony.registry | grep mCallState; dumpsys audio | grep -m3 -i "mode"'));
   console.log(voir('dumpsys window | grep -E "mCurrentFocus|mFocusedApp"'));
   console.log(voir('dumpsys activity activities | grep -E "ResumedActivity|state=|\\* Task"'));

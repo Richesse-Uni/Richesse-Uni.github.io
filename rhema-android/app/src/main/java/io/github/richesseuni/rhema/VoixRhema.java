@@ -117,8 +117,12 @@ final class VoixRhema {
         File[] anciens = c.getNoBackupFilesDir().listFiles((x, n) -> n.startsWith("voix-") && !n.equals(d.getName()));
         if (anciens != null) for (File a : anciens) Moteur.effacer(a);
         if (!d.isDirectory() && !d.mkdirs()) throw new IOException(d.getPath());
-        long total = taille();
-        if (d.getUsableSpace() < total + 100_000_000L) throw new IOException("place");
+        long total = taille(), reste = total;
+        for (Object[] f : FICHIERS) { // ce qui est déjà téléchargé occupe déjà sa place
+            File fini = new File(d, (String) f[0]);
+            reste -= Math.min((Long) f[1], fini.length() == (Long) f[1] ? fini.length() : new File(d, f[0] + ".partiel").length());
+        }
+        if (d.getUsableSpace() < reste + 100_000_000L) throw new IOException("place");
         long[] recu = {0};
         for (Object[] f : FICHIERS) {
             String nom = (String) f[0];
