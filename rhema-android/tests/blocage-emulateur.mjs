@@ -80,6 +80,7 @@ async function demarrage() {
   adb(['wait-for-device']);
   for (let i = 0; i < 120; i++) { try { if (sh('getprop sys.boot_completed').trim() === '1') break; } catch (_) {} await pause(1000); }
   await pause(4000); touche(82); sh('wm dismiss-keyguard');
+  sh('settings put global hide_error_dialogs 1'); // sur un émulateur lent, « le lanceur ne répond pas » se poserait par-dessus Rhema
 }
 
 await demarrage();
@@ -117,6 +118,10 @@ if (PLAY) { // sans l'accord pour l'heure exacte, la première lecture doit quan
 }
 await js('location.hash = "#/bible"');
 await attendre('la Bible est affichée', async () => await js('location.hash === "#/bible" && !!document.querySelector("#vue").children.length'), 40); await pause(1000);
+await attendre('Rhema reçoit les touches', () => {
+  const f = sh('dumpsys window | grep mCurrentFocus'); if (f.includes(`${APP}/`)) return true;
+  if (f.includes('Not Responding') && !f.includes(`Not Responding: ${APP}`)) { console.log('(message d’une autre appli fermé)', f.trim().slice(0, 200)); sh('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS'); }
+}, 60);
 try { touche(4); } catch (e) { console.log('(la touche Retour n’a pas abouti)', e.code || e.status, e.stderr); }
 await attendre('la touche Retour revient en arrière dans l’application', async () => /^(#\/)?$/.test(await js('location.hash')) && devant() === APP, 30);
 await attendre('le blocage est resté armé', async () => (await js('S.arme')) === true);
