@@ -81,6 +81,8 @@ Rhema parle avec sa propre voix, composée **dans le téléphone** au moment où
 - **Timbre** : `app/src/main/assets/voix/rhema.bin`, un mélange fait par `donnees/voix.py`. `Colombe.java` le joue trois demi-tons plus haut, ce qui la rend légère. Pour l'entendre sur un ordinateur : `voix.py dire`.
 - **Souffle** : un verset est composé d'un seul tenant (`phrases` dans `Colombe.java`). Coupé en petits morceaux ou dit trop lentement, il perd des mots.
 - **Pauses** : quand Rhema parle en son nom, `ponctuer` (`Colombe.java`) donne à chaque silence la durée du signe : .5 s au point, .35 s aux deux-points, .22 s à la virgule.
+- **Sans attendre** : elle roucoule aussitôt, pendant qu'elle compose sa première phrase, courte. `preparer` charge la voix à l'ouverture, et compose d'avance le premier verset d'un chapitre pour qui a déjà écouté. Ce qu'elle vient de dire reste en mémoire : « Répéter » repart tout de suite.
+- **D'elle-même** : `guide.libre` décide si elle peut parler sans qu'on le demande (réglage « Rhema te parle », application à l'écran, téléphone pas en silencieux, aucune musique). À l'accueil, une fois par ouverture ou quand le message change.
 - **Diction** : `rhema/diction.js` écrit les nombres et les références comme on les dit, et les verbes en « -ent » comme on les prononce. Sans cela, les chiffres sont incompréhensibles et « ils rassurent » devient « rassurant ».
 - Il faut environ 500 Mo de mémoire, donc un téléphone de 4 Go ou plus. Sinon, ou si la voix échoue, celle d'Android la remplace. Sur un téléphone lent, elle simplifie son calcul, puis laisse la lecture de la Bible à la voix d'Android.
 - La licence demande de dire que c'est une voix de synthèse : garder cette mention dans les réglages.

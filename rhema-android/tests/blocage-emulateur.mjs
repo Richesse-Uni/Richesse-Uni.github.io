@@ -280,6 +280,8 @@ await js('window.__v = []; parole.recu = (r => function (e, t) { __v.push([Date.
 await attendre('Rhema parle avec sa voix', async () => await js('__v.some(x => x[1] === "fini") && !guide.fin'), 120);
 const duree = await js('__v.find(x => x[1] === "fini")[0] - __v.find(x => x[1] === "verset")[0]'); assert(duree > 1500 && duree < 60000, `durée ${duree}`);
 assert.match(await js('Natif.journal()'), /Voix de Rhema : prête en/); assert.doesNotMatch(await js('Natif.journal()'), /Voix de Rhema impossible/); console.log('✓ elle a parlé', duree / 1000, 's :', JSON.stringify(await voixRhema()));
+await js('__v = []; window.__t = Date.now(); guide.dire("Coucou ! Moi, c’est Rhema. On lit ensemble ?", () => {})'); await attendre('elle répète', async () => await js('__v.some(x => x[1] === "verset")'), 30);
+const attente = await js('__v[0][0] - __t'); assert(attente < 4000, `elle répète après ${attente} ms`); console.log('✓ elle répète sans recalculer, après', attente, 'ms, roucoulement compris'); await js('guide.taire()');
 await js('__v = []; Natif.lire(JSON.stringify(["Louez l’Éternel, vous toutes les nations.", "", "Louez l’Éternel !"]), 1.25)');
 if (!(await voixRhema()).lente) await attendre('elle lit les versets l’un après l’autre', async () => (await js('__v.map(x => x[1] + x[2]).join(" ")')) === 'verset0 fini0 verset1 fini1 verset2 fini2', 120);
 await js('__v = []; Natif.lire(JSON.stringify(Array(8).fill("Ta parole est une lampe à mes pieds, et une lumière sur mon sentier.")), 1)'); await attendre('(elle commence)', async () => await js('__v.length > 0'), 60);

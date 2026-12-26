@@ -156,37 +156,43 @@ const CONSEILS = [
   'Articule et lis à ton rythme. T’entendre lire t’aide à retenir.',
   'Demande-toi en lisant : qu’est-ce que je peux vivre dès aujourd’hui ?',
 ];
-const FINS = [
-  'C’est lu. Prends un instant pour écrire ce que tu as compris.',
-  'Tu as terminé ta lecture. Garde un verset avec toi aujourd’hui.',
-  'Bien. Remercie Dieu pour ce que tu viens de lire, et note ce qu’il t’a dit.',
-];
 const tour = l => l[S.lectures.length % l.length];
 const guide = {
-  fin: null,
+  fin: null, page: null, ou: null, // d'où elle parle : la page, et le bouton
   /** fin : appelé quand elle a terminé, ou qu'on la fait taire. */
   dire(t, fin) {
     this.finir();
     if (S.guide === false && !fin) return;
     this.fin = fin || null; t = Diction.dire(t);
     if (N) N.parler(t);
-    else if (window.speechSynthesis) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; u.onend = u.onerror = () => { if (this.fin === fin) this.finir(); }; speechSynthesis.speak(u); }
+    else if (window.speechSynthesis) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; this.u = u; u.onend = u.onerror = () => { if (this.u === u) this.finir(); }; speechSynthesis.speak(u); }
     else { this.finir(); if (fin) dire('Ce navigateur ne sait pas lire à voix haute.'); }
   },
-  finir() { const f = this.fin; this.fin = null; if (f) f(); },
+  finir() { const f = this.fin; this.fin = this.u = null; if (f) f(); },
   taire() { this.finir(); if (N) N.seTaire(); else if (window.speechSynthesis) speechSynthesis.cancel(); },
   recu(e, t) { if (e === 'erreur' && this.fin) dire(t); if (e !== 'verset') this.finir(); },
   accueil: c => `${S.nom ? S.nom + ', c' : 'C'}’est ton temps de lecture. Aujourd’hui : ${resume(c.ch)}. ${tour(CONSEILS)}`,
-  /** Un bouton qui la fait parler, puis se taire. */
-  bouton(b, texte) {
-    if (!b) return; const nom = b.textContent; let joue = false;
-    b.onclick = async () => {
-      if (joue) return this.taire();
-      parole.arreter(); joue = true; b.textContent = 'Arrêter';
-      this.dire(await texte(), () => { joue = false; b.textContent = nom; });
+  /** Peut-elle parler sans qu'on le lui demande ? Un navigateur l'interdit tant qu'on n'a pas touché la page. */
+  libre: () => S.guide !== false && (N ? !!N.peutParler() : touche),
+  /** Un bouton qui la fait parler, se taire, puis répéter. seule : elle commence d'elle-même. */
+  bouton(b, texte, seule) {
+    if (!b) return; const nom = b.textContent, ou = location.hash + b.dataset.r; let joue = false;
+    const debut = () => { joue = true; b.textContent = 'Arrêter'; }, fin = () => { joue = false; b.textContent = 'Répéter'; };
+    const parler = async () => {
+      const p0 = passage; parole.arreter(); debut();
+      const t = await texte(); if (!joue || p0 !== passage) return;
+      this.dire(t, fin); if (this.fin) { this.ou = ou; this.page = location.hash; }
     };
+    b.onclick = () => { if (!joue) return parler(); if (this.fin) return this.taire(); joue = false; b.textContent = nom; };
+    if (!seule && this.fin && this.ou === ou) { debut(); this.fin = fin; } // la page a été redessinée pendant qu'elle parle
+    if (seule) parler();
   },
 };
+let touche = false;
+if (!N) document.addEventListener('click', () => {
+  touche = true; if (window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance('')); // Safari n'accepte la suite qu'après une première parole pendant le toucher
+  setTimeout(() => saluer(), 300);
+}, { capture: true, once: true });
 let voixPrete = null; // redessine le bloc quand le téléchargement avance
 function blocGuide(el) {
   const lire = () => N?.voixRhema ? JSON.parse(N.voixRhema()) : null;
@@ -282,6 +288,7 @@ function synchroniserVerrou() {
 }
 const autorise = h => !S.encours?.verrou || /^#\/(lecture|sortie)$/.test(h) || (S.encours.etape === 'choisir' && /^#\/bible\/\d+\/\d+$/.test(h));
 
+let feliciter = false;
 function terminer() {
   const c = S.encours, essai = c.rdv === 'essai';
   voix.arreter();
@@ -299,7 +306,7 @@ function terminer() {
     return aller('#/lecture');
   }
   dire(c.verrou ? 'Téléphone débloqué' : 'Lecture terminée');
-  if (!essai) guide.dire(id && Mascotte.connu(S.profil) ? motDeFin(S.journal[0]).texte : tour(FINS));
+  feliciter = !essai;
   aller(essai ? '#/reglages' : '#/journal/' + id);
 }
 const retenusDuJour = () => S.retenus.filter(x => x.d === jour());
@@ -506,7 +513,7 @@ const VUES = {
         <div class="rang entre"><a class="bouton" href="#/journal">Toutes mes notes</a><button class="nu" data-a="partager">Partager</button></div>
       </div>`, { actif: 'journal' });
       vue.querySelectorAll('textarea').forEach(t => { t.oninput = () => { e[t.dataset.k] = t.value; sauver(); }; dicter(t); });
-      brancherFin(e);
+      brancherFin(e); guide.bouton($('[data-r=redire]'), () => $('.bulle').textContent, feliciter && S.guide !== false); feliciter = false;
       $('[data-a=partager]').onclick = () => partager([resume(e.ch) + ', ' + dateLongue(e.d), ...ret.map((x, i) => `${titreVerset(x.r)} : ${textes[i]}`), e.compris && 'Ce que j’ai compris : ' + e.compris, e.rhema && 'Rhema : ' + e.rhema, e.pas && 'Mon pas avec le Saint-Esprit : ' + e.pas].filter(Boolean).join('\n\n'));
       return;
     }
@@ -571,10 +578,10 @@ async function vueSeuil(c) {
   if (p0 !== passage) return;
   poser(`<div class="seuil pile-l">
     <div class="pile"><h1>${c.rdv === 'essai' ? 'Essai du blocage' : c.verrou ? `C’est l’heure${S.nom ? ', ' + esc(S.nom) : ''}` : 'Avant de lire'}</h1>
-      <p>${c.verrou ? 'Ton téléphone se débloquera quand tu auras lu à voix haute' : 'À lire à voix haute'} : <strong>${esc(resume(c.ch))}</strong>.</p>${bulle({ pose: 'lecture', texte: (Mascotte.connu(S.profil) ? Mascotte.phrase('commence', S.profil, etatRhema()) + ' ' : '') + tour(CONSEILS) })}</div>
+      <p>${c.verrou ? 'Ton téléphone se débloquera quand tu auras lu à voix haute' : 'À lire à voix haute'} : <strong>${esc(resume(c.ch))}</strong>.</p>${bulle({ pose: 'lecture', texte: (Mascotte.connu(S.profil) ? Mascotte.phrase('commence', S.profil, etatRhema()) + ' ' : '') + tour(CONSEILS) }, '<button class="large" data-r="redire">Écouter Rhema</button>')}</div>
     <div class="pile"><p class="parole">${esc(t)}</p><p class="doux">${titreVerset(r)}. ${invitation}</p></div>
     <div class="pile"><button class="principal large" data-a="go">Commencer à lire</button>${pied(c)}</div></div>`, { classe: 'plein' });
-  if (!c.salue) { c.salue = true; sauver(); guide.dire(guide.accueil(c)); }
+  guide.bouton($('[data-r=redire]'), () => guide.accueil(c), !c.salue && S.guide !== false); if (!c.salue) { c.salue = true; sauver(); }
   $('[data-a=go]').onclick = () => { guide.taire(); c.etape = 'lire'; c.auto = true; sauver(); VUES.lecture(); };
   brancherPied();
 }
@@ -910,7 +917,7 @@ function partager(t) {
 function afficher() {
   const p0 = ++passage;
   voix.arreter(); if (feuille.open) feuille.close();
-  deselectionner(); parole.arreter(); if (guide.fin) guide.taire();
+  deselectionner(); parole.arreter(); if (guide.fin && guide.page !== location.hash) guide.taire();
   document.body.classList.toggle('nuit', !!S.encours?.verrou); montrerAppel();
   let h = location.hash || '#/';
   if (!S.encours?.verrou) { // première ouverture : le tutoriel, puis les réglages
@@ -928,13 +935,13 @@ window.Rhema = {
   natif(type, d) {
     if (type === 'voix') voix.recu(d.e, d.t);
     else if (type === 'verrou') { S.encours && voix.arreter(); synchroniserVerrou(); afficher(); }
-    else if (type === 'etat') { synchroniserVerrou(); blocage && blocage(); majour && majour(); if (LIVRES.length) ouvrirVersetVoulu(); }
+    else if (type === 'etat') { synchroniserVerrou(); blocage && blocage(); majour && majour(); if (LIVRES.length) { ouvrirVersetVoulu(); saluer(); } }
     else if (type === 'maj') { majour && majour(); }
     else if (type === 'voixrhema') { voixPrete && voixPrete(); }
     else if (type === 'google') { attenteGoogle && attenteGoogle(d); }
     else if (type === 'parole') parole.recu(d.e, d.t);
     else if (type === 'appel') { appelEnCours = d.en; montrerAppel(); }
-    else if (type === 'pause') { if (voix.active) { voix.active = false; voix.parle = false; voix.sur?.message('En pause.'); voix.sur?.arret(); } }
+    else if (type === 'pause') { annonce.parti = Date.now(); if (guide.fin) guide.taire(); if (voix.active) { voix.active = false; voix.parle = false; voix.sur?.message('En pause.'); voix.sur?.arret(); } }
   },
   // true si le retour a été traité ici
   retour() {

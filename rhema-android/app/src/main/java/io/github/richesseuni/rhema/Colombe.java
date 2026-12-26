@@ -23,6 +23,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -62,6 +64,10 @@ final class Colombe {
     private volatile int tour; // une prise de parole ; la suivante fait taire la précédente
     private OfflineTts voix;   // seulement depuis « tete »
     private int hz;
+    private volatile int prevu; // le dernier texte à préparer ; les précédents ne servent plus
+    /** Ce qu'elle vient de composer, pour le redire aussitôt. Seulement depuis « tete ». */
+    private final LinkedHashMap<String, short[]> memoire = new LinkedHashMap<>(16, .75f, true);
+    private static final int MEMOIRE = 5_000_000; // une minute et demie de son, 10 Mo
 
     Colombe(Context c, Parole.Sortie s) {
         this.c = c;
@@ -75,6 +81,24 @@ final class Colombe {
         BlockingQueue<Son> file = new ArrayBlockingQueue<>(4);
         tete.execute(() -> composer(n, textes, vitesse, roucoule, file, panne));
         bec.execute(() -> chanter(n, file, roucoule));
+    }
+
+    /** Se tient prête : charge la voix et compose d'avance le début du texte, s'il y en a un. */
+    void preparer(String texte, float vitesse) {
+        int n = ++prevu;
+        h.removeCallbacks(repos);
+        tete.execute(() -> {
+            if (n != prevu) return;
+            try {
+                List<String> l = phrases(texte);
+                if (!l.isEmpty()) composer(l.get(0), vitesse, false, l.size() == 1);
+                charger();
+                VoixRhema.innocenter(c);
+            } catch (RuntimeException | UnsatisfiedLinkError e) {
+                echouer(e);
+            }
+            bientotRepos();
+        });
     }
 
     void arreter() {
@@ -91,15 +115,19 @@ final class Colombe {
     /** Rend la mémoire : le moteur d'écoute en a besoin. */
     void reposer() {
         tour++;
+        prevu++;
         h.removeCallbacks(repos);
-        tete.execute(this::liberer);
+        tete.execute(() -> {
+            memoire.clear();
+            liberer();
+        });
     }
 
     private void liberer() {
         if (voix == null) return;
         voix.release();
         voix = null;
-        if (VoixRhema.prefs(c).getInt("chutes", 0) < 2) VoixRhema.prefs(c).edit().putInt("chutes", 0).apply(); // chargée puis libérée sans incident
+        VoixRhema.innocenter(c); // chargée puis libérée sans incident
     }
 
     // --- Composer ---
@@ -127,27 +155,17 @@ final class Colombe {
         boolean dit = false;
         try {
             long t0 = SystemClock.elapsedRealtime();
-            boolean neuve = voix == null;
-            charger();
-            long charge = SystemClock.elapsedRealtime() - t0;
-            GenerationConfig g = new GenerationConfig();
-            g.setSpeed(DEBIT * vitesse);
-            g.setExtra(new HashMap<>(Collections.singletonMap("lang", "fr")));
             for (int i = 0; i < textes.size(); i++) {
                 List<String> l = ponctue ? groupes(textes.get(i)) : phrases(textes.get(i));
                 if (l.isEmpty() && !deposer(n, file, new Son(new float[0], i, true, true))) return; // verset absent de cette version
                 for (int k = 0; k < l.size(); k++) {
                     if (n != tour) return;
-                    boolean presse = VoixRhema.prefs(c).getBoolean("presse", false);
-                    g.setNumSteps(presse ? PAS_VITE : PAS);
-                    long t = SystemClock.elapsedRealtime();
-                    GeneratedAudio a = voix.generateWithConfig(l.get(k), g);
-                    long mis = SystemClock.elapsedRealtime() - t;
                     boolean fin = k == l.size() - 1;
-                    float[] x = ponctue ? ponctuer(finir(a.getSamples(), hz, 0), l.get(k), hz * LEGER) : finir(a.getSamples(), hz, fin ? .45f : .3f);
+                    float[] x = composer(l.get(k), vitesse, ponctue, fin);
                     if (!dit) {
                         dit = true;
-                        mesurer(neuve, charge, mis, x.length / (hz * LEGER), presse);
+                        VoixRhema.innocenter(c);
+                        Etat.noter(c, String.format(Locale.FRANCE, "Rhema parle après %.1f s", (SystemClock.elapsedRealtime() - t0) / 1000f));
                     }
                     if (!deposer(n, file, new Son(x, i, k == 0, fin))) return;
                 }
@@ -155,10 +173,7 @@ final class Colombe {
             deposer(n, file, BOUT);
             if (n == tour) bientotRepos();
         } catch (RuntimeException | UnsatisfiedLinkError e) {
-            Log.e(Etat.TAG, "Voix de Rhema", e);
-            Etat.noter(c, "Voix de Rhema impossible : " + e);
-            VoixRhema.prefs(c).edit().putInt("chutes", 2).commit();
-            Ecran.signaler("voixrhema");
+            echouer(e);
             if (n == tour) { // un autre texte a pu être demandé entre-temps
                 tour++;
                 panne.remplacer();
@@ -166,11 +181,48 @@ final class Colombe {
         }
     }
 
+    private void echouer(Throwable e) {
+        Log.e(Etat.TAG, "Voix de Rhema", e);
+        Etat.noter(c, "Voix de Rhema impossible : " + e);
+        VoixRhema.prefs(c).edit().putInt("chutes", 2).commit();
+        Ecran.signaler("voixrhema");
+    }
+
+    /** Un morceau de texte, prêt à être entendu ; repris de sa mémoire si elle vient de le composer. */
+    private float[] composer(String t, float vitesse, boolean ponctue, boolean fin) {
+        String cle = vitesse + (ponctue ? "p" : "") + (fin ? "f" : "") + t;
+        short[] su = memoire.get(cle);
+        if (su != null) {
+            float[] x = new float[su.length];
+            for (int i = 0; i < x.length; i++) x[i] = su[i] / 32767f;
+            return x;
+        }
+        boolean neuve = voix == null, presse = VoixRhema.prefs(c).getBoolean("presse", false);
+        long t0 = SystemClock.elapsedRealtime();
+        charger();
+        long t1 = SystemClock.elapsedRealtime();
+        GenerationConfig g = new GenerationConfig();
+        g.setSpeed(DEBIT * vitesse);
+        g.setExtra(new HashMap<>(Collections.singletonMap("lang", "fr")));
+        g.setNumSteps(presse ? PAS_VITE : PAS);
+        GeneratedAudio a = voix.generateWithConfig(t, g);
+        long mis = SystemClock.elapsedRealtime() - t1;
+        float[] x = ponctue ? ponctuer(finir(a.getSamples(), hz, 0), t, hz * LEGER) : finir(a.getSamples(), hz, fin ? .45f : .3f);
+        double duree = x.length / (hz * LEGER);
+        if (neuve) Etat.noter(c, String.format(Locale.FRANCE, "Voix de Rhema : prête en %.1f s, %.1f s de parole composées en %.1f s", (t1 - t0) / 1000f, duree, mis / 1000f));
+        else mesurer(mis / 1000.0 / duree, presse); // la première fois ne compte pas : l'application est encore en train de s'ouvrir
+        su = new short[x.length];
+        for (int i = 0; i < x.length; i++) su[i] = (short) (Math.max(-1, Math.min(1, x[i])) * 32767);
+        memoire.put(cle, su);
+        int total = 0;
+        for (short[] y : memoire.values()) total += y.length;
+        for (Iterator<short[]> i = memoire.values().iterator(); total > MEMOIRE && i.hasNext(); i.remove()) total -= i.next().length; // les plus anciens d'abord
+        return x;
+    }
+
     /** Sur un téléphone lent, elle compose plus vite, avec un peu moins de finesse. S'il reste trop lent, la Bible est lue par la voix d'Android. */
-    private void mesurer(boolean neuve, long charge, long mis, double duree, boolean presse) {
-        double r = mis / 1000.0 / duree;
-        VoixRhema.prefs(c).edit().putInt("chutes", 0).putBoolean("presse", presse || r > .7).putBoolean("lente", presse && r > .95).apply();
-        if (neuve) Etat.noter(c, String.format(Locale.FRANCE, "Voix de Rhema : prête en %.1f s, %.1f s de parole composées en %.1f s", charge / 1000f, duree, mis / 1000f));
+    private void mesurer(double r, boolean presse) {
+        VoixRhema.prefs(c).edit().putBoolean("presse", presse || r > .7).putBoolean("lente", presse && r > .95).apply();
     }
 
     private boolean deposer(int n, BlockingQueue<Son> file, Son s) {
@@ -211,7 +263,7 @@ final class Colombe {
         List<String> l = new ArrayList<>();
         String g = "";
         for (String p : t.trim().split("(?<=[.!?])\\s+")) {
-            if (g.length() >= 45 && g.length() + p.length() > GROUPE) {
+            if (g.length() >= 45 && (l.isEmpty() || g.length() + p.length() > GROUPE)) { // le premier est court, pour parler plus tôt
                 l.add(g);
                 g = "";
             }
@@ -305,9 +357,8 @@ final class Colombe {
                     .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setSampleRate(f).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                     .setBufferSizeInBytes(tampon).setTransferMode(AudioTrack.MODE_STREAM).build();
             Son s = null;
-            while (n == tour && s == null) s = file.poll(100, TimeUnit.MILLISECONDS); // elle roucoule quand elle est prête à parler
             p.play();
-            if (roucoule && s != BOUT) jouer(n, p, roucoulement());
+            if (roucoule) jouer(n, p, roucoulement()); // aussitôt, pendant qu'elle compose sa première phrase
             int dernier = -1;
             while (n == tour) {
                 if (s == null) {

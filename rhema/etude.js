@@ -338,7 +338,7 @@ async function imageVerset(t, o) {
 const parole = {
   suite: null, i: 0, joue: false,
   async lancer(l, c, de = 0) {
-    guide.finir(); this.suite = { l, c, de }; this.joue = true; this.montrer();
+    guide.finir(); this.suite = { l, c, de }; this.joue = true; this.montrer(); if (!S.vue.ecoute) { S.vue.ecoute = true; sauver(); }
     const vs = (await chapVersion(S.vue.version, l, c)).slice(de).map(Diction.dire);
     if (!this.suite) return;
     if (N) return N.lire(JSON.stringify(vs), S.vue.vitesse);
@@ -462,7 +462,9 @@ Object.assign(VUES, {
       feuille.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { S.vue.version = b.dataset.v; sauver(); feuille.close(); parole.arreter(); revoir(); });
     };
     $('[data-b=mots]').onclick = () => { S.vue.mots = !S.vue.mots; if (S.vue.mots) { S.vue.version = 'lsg'; dire('Touche un mot souligné pour voir son origine'); } sauver(); revoir(); };
-    if (parole.voulu === r) parole.lancer(l, c); parole.voulu = null;
+    if (parole.voulu === r) parole.lancer(l, c);
+    else if (N && S.vue.ecoute && !choix) setTimeout(() => { if (p0 === passage && !parole.suite) N.preparer(Diction.dire(vs[0] || ''), S.vue.vitesse); }, 600); // qui écoute souvent n'attend pas
+    parole.voulu = null;
     $('[data-b=ecouter]').onclick = () => parole.suite ? parole.arreter() : parole.lancer(l, c);
     $('[data-b=aa]').onclick = () => { ouvrirFeuille('<div class="pile"><h2>Affichage</h2><div id="aff" class="pile"></div></div>'); blocAffichage($('#aff'), () => $('.texte').classList.toggle('continu', S.vue.continu)); };
     // Glisser à gauche ou à droite change de chapitre.
@@ -563,6 +565,7 @@ appliquerTheme();
 (async () => {
   try { let noms; [LIVRES, noms] = await Promise.all([json('bible/index.json'), json('bible/noms.json')]); Ecoute.definirNoms(noms); }
   catch (e) { vue.innerHTML = '<div class="pile"><h1>Le texte de la Bible n’a pas pu se charger</h1><p>Vérifie ta connexion, puis rouvre l’application.</p></div>'; return; }
+  if (N && S.guide !== false && S.pret && !S.encours) N.preparer('', 1); // sa voix se charge pendant que la page s'affiche
   await chargerCles();
   if (N) programmer();
   compte.demarrer(); synchroniserVerrou(); afficher(); ouvrirVersetVoulu();
