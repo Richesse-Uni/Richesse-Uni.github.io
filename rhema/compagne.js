@@ -1,4 +1,4 @@
-/* Rhema à l'écran : sa bulle, le questionnaire, sa page, les rappels. Ce qu'elle dit est choisi par mascotte.js.
+/* Rhema à l'écran : sa bulle, le questionnaire, sa page, les rappels. Ce qu'elle dit est choisi par coeur.js, avec les phrases de mascotte.js.
    S.profil = { but, frein, ton, autre, mots, maj, vu, debut: { d, but }, rappel: '' | 'jour' | 'creneaux', soir, soirH } */
 'use strict';
 
@@ -6,9 +6,9 @@
 function etatRhema(k = 0) {
   const lus = [...joursLus()].sort(), dernier = lus[lus.length - 1], h = new Date(), p = S.profil;
   const crens = duJour(), reste = crens.filter(x => !fait(x.id, jour())), hm = `${String(h.getHours()).padStart(2, '0')}:${String(h.getMinutes()).padStart(2, '0')}`;
-  const e = S.journal[0];
+  const e = S.journal[0], j = Coeur.numJour(jour()) + k, chs = S.encours ? S.encours.ch.slice(S.encours.i || 0) : prochains(prochainRdv()?.n || 3);
   return {
-    jour: Math.floor(Date.parse(jour()) / 864e5) + k, nom: S.nom, ch: resume(S.encours?.ch || prochains(prochainRdv()?.n || 3)),
+    jour: j, nom: S.nom, chs, ch: resume(S.encours?.ch || chs), faits: Coeur.observer(S, j, { nbChap, nom: nomLivre, resume }),
     sans: dernier ? Math.max(0, Math.round((Date.parse(jour()) - Date.parse(dernier)) / 864e5)) + k : null,
     lu: !k && lus.includes(jour()) && !reste.length,
     soir: !!p.soir && hm >= (p.soirH || '21:00') && !reste.some(x => x.h > hm),
@@ -23,17 +23,33 @@ function etapes(e) {
 }
 const motDeFin = e => { const c = etatRhema(), x = etapes(e); return Mascotte.message(S.profil, { ...c, ...x }, x.parcours ? 'parcours' : x.livre ? 'livre' : Mascotte.ETAPES.includes(c.serie) ? 'serie' : 'fini'); };
 
+/* ---------- Le choix du jour ---------- */
+let CLES = {}; // une phrase choisie d'avance dans chaque chapitre : { livre: [numéro du verset, ou 0] }
+const chargerCles = async () => { try { CLES = await json('bible/cles.json'); } catch (e) { console.error(e); } };
+const joursNum = () => new Set([...joursLus()].map(Coeur.numJour));
+const outilsRhema = () => ({ coeur: S.coeur, lus: joursNum(), cles: CLES, titre: titreChap });
+/** Ce que Rhema dit maintenant. Le même verset toute la journée pour une même situation, puis il repose. */
+function parler(c = etatRhema(), quoi = Mascotte.situation(S.profil, c)) {
+  Coeur.passer(S.coeur, Date.now());
+  const co = S.coeur; if (co.carte?.j !== c.jour) co.carte = { j: c.jour };
+  const g = co.carte[quoi], m = Coeur.message(S.profil, c, quoi, { ...outilsRhema(), garde: g && { ref: g[0], theme: g[1] } });
+  if (m.ref && (g?.[0] !== m.ref || m.fait && co.dit?.[m.fait] !== c.jour)) { co.carte[quoi] = [m.ref, m.theme]; Coeur.retenir(co, c.jour, Coeur.DEPART.includes(quoi) && !joursNum().has(c.jour) ? m : { ...m, levier: '' }); // on n'apprend que des paroles dites avant de lire
+    ecrireEtat(); }
+  return m;
+}
+
 /* ---------- Sa bulle ---------- */
-// Rhema redit le verset avec ses mots, sans guillemets. La référence, en dessous, ouvre le vrai texte dans la Bible.
+// D'abord ce que Rhema en dit, avec ses mots. Puis le vrai texte de la Bible, entre guillemets, avec sa référence et son contexte.
 const insecable = t => t.replace(/ ([?!:;»])/g, '\u00a0$1').replace(/« /g, '«\u00a0');
-const motRhema = m => m.ref ? `<figure class="redit"><p>${esc(insecable(m.parole))}</p><figcaption><a href="${lienVerset(m.ref)}">Lire ${titreVerset(m.ref)} dans la Bible</a><span>${m.contexte}</span></figcaption></figure>` : '';
+const motRhema = async m => m.ref ? `<figure class="redit"><p>${esc(insecable(m.parole))}</p><blockquote class="bible">«\u00a0${esc(await texteVerset(m.ref))}\u00a0»</blockquote><figcaption><a href="${lienVerset(m.ref)}">Lire ${titreVerset(m.ref)} dans la Bible</a><span>${m.contexte}</span></figcaption></figure>` : '';
 const bulle = (m, suite = '') => `<div class="phare rhema"><div class="rang"><img src="mascotte/${m.pose}.webp" width="104" height="104" alt="Rhema, la colombe"><p class="bulle">${esc(insecable(m.texte))}</p></div>${suite}</div>`;
 
+const enDetresse = () => Coeur.detresse(`${S.profil.autre || ''} . ${S.profil.mots || ''}`);
 async function carteDuJour() {
-  const m = Mascotte.message(S.profil, etatRhema());
+  const m = parler();
   if (m.quoi === 'connaissance') return bulle(m, '<div class="rang"><button class="grandir" data-r="tard">Plus tard</button><a class="bouton principal grandir" href="#/rhema/questions">Répondre</a></div>');
   const lire = ['jour', 'premiere', 'retour'].includes(m.quoi) ? `<button class="principal large" data-a="lire">${S.encours ? 'Reprendre la lecture' : 'Lire à voix haute'}</button>` : '';
-  return bulle(m, motRhema(m) + lire + `<p class="petit"><a href="#/rhema">${m.quoi === 'parcours' ? 'Choisir une nouvelle étape' : 'Rhema et moi'}</a></p>`);
+  return bulle(m, await motRhema(m) + (enDetresse() ? '<p><a class="bouton principal large" href="#/rhema">Parler à quelqu’un maintenant</a></p>' : '') + lire + `<p class="petit"><a href="#/rhema">${m.quoi === 'parcours' ? 'Choisir une nouvelle étape' : 'Rhema et moi'}</a></p>`);
 }
 function brancherCarte() { const b = $('[data-r=tard]'); if (b) b.onclick = () => { S.profil.vu = jour(); sauver(); VUES.accueil(); }; }
 
@@ -44,8 +60,9 @@ function brancherFin(e) {
   const z = $('#echange'); if (!z) return;
   z.onclick = ev => {
     const b = ev.target.closest('[data-rep]'); if (!b) return;
-    const [dit, pose, t, suite] = Mascotte.REPONSES[b.dataset.rep], carte = z.parentElement;
+    const n = +b.dataset.rep, [dit, pose, t, suite] = Mascotte.REPONSES[n], carte = z.parentElement;
     if (suite === 'ecrire') { const c = $('[data-k=compris]'); c.scrollIntoView({ block: 'center' }); return c.focus({ preventScroll: true }); }
+    S.coeur.apres = [etatRhema().jour, ['verset', 'compris', 'concentration', 'reflechir', 'merci'][n]]; ecrireEtat(); prevoirRappels(); // elle en tiendra compte la prochaine fois
     carte.querySelector('img').src = `mascotte/${pose}.webp`; carte.querySelector('.bulle').textContent = insecable(t);
     z.innerHTML = `<p class="petit doux">Tu as répondu : ${dit}.</p>${suite === 'chapitres' ? `<div class="puces">${e.ch.map(c => `<a class="bouton" href="#/bible/${c.replace('.', '/')}">${titreChap(c)}</a>`).join('')}</div>` : ''}`;
   };
@@ -58,10 +75,10 @@ const QUESTIONNAIRE = [
   { html: () => `${bulle({ pose: 'question', texte: `J’aimerais apprendre à te connaître${S.nom ? ', ' + S.nom : ''}. Tu peux choisir plusieurs réponses, ou passer.` })}<h1>Qu’est-ce qui te donne envie de lire la Bible ?</h1>${choix('checkbox', 'but', Object.entries(Mascotte.MOTIFS).map(([k, x]) => [k, x[0]]), S.profil.but || [])}`,
     lire() { S.profil.but = coches('but'); } },
   { html: () => `<h1>Qu’est-ce qui te freine parfois ?</h1><p class="doux">Il n’y a pas de mauvaise réponse. Rhema s’en sert pour t’aider, jamais pour te juger.</p>${choix('checkbox', 'frein', Object.entries(Mascotte.FREINS).map(([k, x]) => [k, x[0]]), S.profil.frein || [])}
-      <label><span>Autre chose</span><input type="text" id="p-autre" maxlength="200" value="${esc(S.profil.autre)}"></label>`,
+      <label><span>Autre chose</span><span class="aide">Dis-le avec tes mots : Rhema s’en sert, sur ce téléphone, pour choisir ses versets.</span><input type="text" id="p-autre" maxlength="200" value="${esc(S.profil.autre)}"></label>`,
     lire() { S.profil.frein = coches('frein'); S.profil.autre = $('#p-autre').value.trim(); } },
   { html: () => `<h1>Comment veux-tu que Rhema te parle ?</h1>${choix('radio', 'ton', Object.entries(Mascotte.TONS), [S.profil.ton || 'melange'])}
-      <label><span>Y a-t-il un objectif ou une difficulté que tu aimerais confier à Rhema ?</span><span class="aide">Facultatif. Tu le retrouveras dans ton bilan. Rhema ne le lit jamais à voix haute et ne l’affiche pas dans ses rappels.</span><textarea id="p-mots" maxlength="600">${esc(S.profil.mots)}</textarea></label>
+      <label><span>Y a-t-il un objectif ou une difficulté que tu aimerais confier à Rhema ?</span><span class="aide">Facultatif. Rhema s’en sert, sur ce téléphone, pour choisir ses versets dans l’application. Elle n’en parle jamais dans ses rappels.</span><textarea id="p-mots" maxlength="600">${esc(S.profil.mots)}</textarea></label>
       ${N?.rappels ? `<label class="bascule"><span><strong>Un petit rappel de Rhema</strong><span class="aide">Un message par jour, juste avant ta lecture. Tu peux changer d’avis quand tu veux.</span></span><input type="checkbox" role="switch" id="p-rappel" ${S.profil.rappel ? 'checked' : ''}></label>` : ''}`,
     lire() {
       const p = S.profil, r = $('#p-rappel');
@@ -77,13 +94,19 @@ function garderProfil() {
 
 /* ---------- Les rappels ---------- */
 /** Prépare au plus sept jours de messages. Refait à chaque ouverture, lecture ou réglage : ils disent toujours vrai. */
+let tourRappels = 0;
 function prevoirRappels() {
   if (!N?.rappels || !LIVRES.length) return;
+  const deja = new Set(), tus = new Set(), o = outilsRhema(), tour = ++tourRappels; Coeur.passer(S.coeur, Date.now());
   const l = Mascotte.rappels(S.profil, {
     maintenant: Date.now(), rdvs: S.rdvs, arme: S.arme, fait: id => fait(id, jour()),
-    contexte: k => ({ ...etatRhema(k), titres: x => resume(prochains(x.n)) }),
+    contexte: k => ({ ...etatRhema(k), titres: x => resume(prochains(x.n)), suivants: x => prochains(x.n) }),
+    message(p, c, quoi) { const m = Coeur.message(p, c, quoi, { ...o, rappel: true, pris: deja, tus }); deja.add(m.ref); if (m.fait) tus.add(m.fait); return m; },
   });
-  N.rappels(JSON.stringify(l.map(m => ({ t: m.t, titre: m.titre, texte: m.texte + (m.ref ? `\n\n${m.parole}\nD’après ${titreVerset(m.ref)}` : ''), ...(m.ref && { ref: m.ref, lire: `Lire ${titreVerset(m.ref)}` }) }))));
+  S.coeur.prevus = l.filter(m => m.ref).map(m => [m.t, m.jour, m.ref, m.levier, m.fait]); ecrireEtat();
+  const envoyer = textes => N.rappels(JSON.stringify(l.map((m, i) => ({ t: m.t, titre: m.titre, texte: m.texte + (m.ref ? `\n\n${m.parole}\n\n${textes[i] ? `«\u00a0${textes[i]}\u00a0»\n` : ''}${titreVerset(m.ref)}` : ''), ...(m.ref && { ref: m.ref, lire: `Lire ${titreVerset(m.ref)}` }) }))));
+  envoyer([]); // tout de suite, au cas où l'application se ferme ; puis avec le texte des versets assez courts pour tenir en entier
+  Promise.all(l.map(async m => { const t = m.ref ? await texteVerset(m.ref) : ''; return t && t.length <= 200 ? t : ''; })).then(ts => { if (tour === tourRappels) envoyer(ts); }).catch(console.error);
 }
 function blocRappels(el) {
   if (!N?.rappels) { el.innerHTML = '<p class="doux">Les rappels de Rhema fonctionnent dans l’application Android.</p>'; return; }
@@ -134,29 +157,33 @@ Object.assign(VUES, {
       };
       return montrer();
     }
+    const c0 = etatRhema(), vu = Coeur.remarques(c0.faits, S.coeur, joursNum(), c0.jour), m0 = parler(c0), grave = enDetresse();
+    if (m0.pourquoi) vu.push(`Pourquoi ${titreVerset(m0.ref)} aujourd’hui ? ${m0.pourquoi}`);
     const connu = Mascotte.connu(p), recap = [['Ce qui me motive', (p.but || []).filter(k => Mascotte.MOTIFS[k]).map(k => Mascotte.MOTIFS[k][0])], ['Ce qui me freine', [...(p.frein || []).filter(k => Mascotte.FREINS[k]).map(k => Mascotte.FREINS[k][0]), ...(p.autre ? [p.autre] : [])]], ['Sa façon de me parler', p.ton ? [Mascotte.TONS[p.ton]] : []]].filter(x => x[1].length);
     poser(`<div class="pile-l"><h1>Rhema et moi</h1>
+      ${grave ? `<section class="note pile" role="note"><p><strong>Ce que tu m’as confié compte beaucoup.</strong> Je suis une petite colombe dans une application : tu mérites une vraie voix. Parle dès maintenant à quelqu’un en qui tu as confiance.</p><p>En France, le <a href="tel:3114">3114</a> répond jour et nuit, gratuitement. Si tu es en danger, ou ailleurs dans le monde, appelle les secours de ton pays.</p></section>` : ''}
       <section class="pile">${bilan()}</section>
-      <section class="pile"><h2>Qu’est-ce qui t’aiderait aujourd’hui ?</h2><div class="puces">${Mascotte.PROPOSES.map(k => `<button data-theme-r="${k}" aria-pressed="false">${Mascotte.THEMES[k][0]}</button>`).join('')}</div><div id="r-verset" aria-live="polite"></div></section>
+      ${vu.length ? `<section class="pile"><h2>Ce que je remarque</h2><ul class="liste">${vu.map(t => `<li>${esc(insecable(t))}</li>`).join('')}</ul><p class="doux petit">Rhema regarde tes lectures, directement sur ce téléphone, pour choisir ses versets.</p></section>` : ''}
+      <section class="pile"><h2>Qu’est-ce qui t’aiderait aujourd’hui ?</h2><div class="puces">${Coeur.PROPOSES.map(k => `<button data-theme-r="${k}" aria-pressed="false">${Coeur.THEMES[k][0]}</button>`).join('')}</div><div id="r-verset" aria-live="polite"></div></section>
       <section class="pile"><h2>Ses rappels</h2><div id="r-rappels" class="pile"></div></section>
       <section class="pile"><h2>Ce que Rhema sait de moi</h2>${connu ? recap.map(([t, l]) => `<div><h3>${t}</h3><p>${esc(l.join(', '))}</p></div>`).join('') : '<p class="doux">Rien pour l’instant. Réponds à trois questions pour qu’elle t’encourage selon tes motivations.</p>'}
         <a class="bouton large ${connu ? '' : 'principal'}" href="#/rhema/questions">${connu ? 'Changer mes réponses' : 'Répondre aux questions'}</a>${connu ? '<button class="nu" data-r="effacer">Effacer mes réponses</button>' : ''}
-        <p class="doux petit">Tes réponses restent sur ce téléphone${Compte.lire() ? ' et dans ton compte' : ''}. Les messages sont choisis dans l’application, sans rien envoyer ailleurs.</p></section>
-      <p class="doux petit">Rhema est une aide de lecture. Elle ne remplace ni Dieu, ni la prière, ni ton église, ni les personnes qui t’accompagnent. Quand elle redit un verset avec ses mots, touche la référence en dessous pour lire le vrai texte dans ta Bible.</p></div>`, { actif: 'reglages' });
+        <p class="doux petit">Tes réponses restent sur ce téléphone${Compte.lire() ? ' et dans ton compte' : ''}. Ce que Rhema remarque n’est jamais envoyé, même dans un compte. Elle choisit ses versets dans l’application, sans rien envoyer ailleurs.</p></section>
+      <p class="doux petit">Rhema est une aide de lecture. Elle ne remplace ni Dieu, ni la prière, ni ton église, ni les personnes qui t’accompagnent. Ses mots sont les siens. Le texte de la Bible est toujours entre guillemets, avec sa référence.</p></div>`, { actif: 'reglages' });
     blocRappels($('#r-rappels')); blocage = () => $('#r-rappels') && blocRappels($('#r-rappels'));
-    let k = etatRhema().jour;
-    const montrer = theme => {
-      const m = { ...Mascotte.verset(theme, k), pose: theme === 'soir' ? 'repos' : theme === 'joie' ? 'joie' : 'priere', texte: 'Voici un verset pour toi, avec mes mots. Touche la référence pour le lire dans la Bible.' }, z = $('#r-verset');
-      if (!z) return;
+    let k = c0.jour;
+    const montrer = async theme => {
+      const m = { ...Coeur.pour(theme, k), pose: { soir: 'repos', joie: 'joie', tristesse: 'tendre', solitude: 'tendre', fatigue: 'tendre', peur: 'tendre' }[theme] || 'priere', texte: 'J’ai cherché dans la Bible, et j’ai trouvé ceci pour toi.' }, mot = await motRhema(m), z = $('#r-verset');
+      if (!z || $('[data-theme-r][aria-pressed=true]')?.dataset.themeR !== theme) return;
       const garde = S.retenus.some(x => x.r === m.ref), [l, ch] = m.ref.split('.');
-      z.innerHTML = bulle(m, `${motRhema(m)}<div class="puces"><a class="bouton" href="#/bible/${l}/${ch}">Lire le chapitre</a><button data-r="autre">Un autre verset</button><button data-r="retenir" ${garde ? 'disabled' : ''}>${garde ? 'Retenu' : 'Retenir'}</button></div>`);
+      z.innerHTML = bulle(m, `${mot}<div class="puces"><a class="bouton" href="#/bible/${l}/${ch}">Lire le chapitre</a><button data-r="autre">Un autre verset</button><button data-r="retenir" ${garde ? 'disabled' : ''}>${garde ? 'Retenu' : 'Retenir'}</button></div>`);
       $('[data-r=autre]', z).onclick = () => { k++; montrer(theme); };
       $('[data-r=retenir]', z).onclick = ev => { S.retenus.push({ r: m.ref, d: jour(), b: 0, p: jour() }); sauver(); ev.target.disabled = true; ev.target.textContent = 'Retenu'; dire('Verset retenu. Tu peux le réciter dans Versets'); };
     };
-    vue.querySelectorAll('[data-theme-r]').forEach(b => b.onclick = () => { vue.querySelectorAll('[data-theme-r]').forEach(x => x.setAttribute('aria-pressed', x === b)); montrer(b.dataset.themeR); });
+    vue.querySelectorAll('[data-theme-r]').forEach(b => b.onclick = () => { vue.querySelectorAll('[data-theme-r]').forEach(x => x.setAttribute('aria-pressed', x === b)); S.coeur.aide = { ...S.coeur.aide, [b.dataset.themeR]: c0.jour }; ecrireEtat(); montrer(b.dataset.themeR); });
     if ($('[data-r=effacer]')) $('[data-r=effacer]').onclick = async () => {
-      if (!await confirmer('Effacer mes réponses', 'Rhema oublie tes motivations, tes difficultés et ce que tu lui as confié. Tes lectures et tes notes restent. Ses rappels gardent leurs réglages.', 'Effacer')) return;
-      const { rappel, soir, soirH } = S.profil; S.profil = { vu: jour(), ...(rappel && { rappel }), ...(soir && { soir, soirH: soirH || '21:00' }) };
+      if (!await confirmer('Effacer mes réponses', 'Rhema oublie tes motivations, tes difficultés, ce que tu lui as confié et ce qu’elle a remarqué. Tes lectures et tes notes restent. Ses rappels gardent leurs réglages.', 'Effacer')) return;
+      const { rappel, soir, soirH } = S.profil; S.profil = { vu: jour(), ...(rappel && { rappel }), ...(soir && { soir, soirH: soirH || '21:00' }) }; S.coeur = {};
       sauver(); prevoirRappels(); dire('Réponses effacées'); VUES.rhema();
     };
   },

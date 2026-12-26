@@ -16,6 +16,7 @@ const DEFAUT = {
   parcours: 'bible', pos: [1, 1], encours: null,
   lectures: [], journal: [], marques: {}, traits: {}, retenus: [], notes: [], tags: {}, histo: [],
   profil: {}, // ce que la personne a confié à Rhema : voir compagne.js
+  coeur: {}, // ce que Rhema remarque et retient : voir coeur.js. Jamais synchronisé
   vue: { theme: 'auto', taille: 19, continu: false, mots: false, version: 'lsg', vitesse: 1 },
 };
 let S = lireEtat();
@@ -669,7 +670,7 @@ function vueSortie() {
   maj();
   b.onclick = () => {
     clearInterval(h);
-    c.verrou = false; if (essai) S.encours = null; else c.etape = 'seuil';
+    c.verrou = false; if (essai) S.encours = null; else { c.etape = 'seuil'; S.coeur.sortie = Coeur.numJour(jour()); }
     sauver(); N.sortir(c.rdv || ''); if (etatNatif().verrou) synchroniserVerrou(); aller('#/');
   };
 }

@@ -563,6 +563,7 @@ appliquerTheme();
 (async () => {
   try { let noms; [LIVRES, noms] = await Promise.all([json('bible/index.json'), json('bible/noms.json')]); Ecoute.definirNoms(noms); }
   catch (e) { vue.innerHTML = '<div class="pile"><h1>Le texte de la Bible n’a pas pu se charger</h1><p>Vérifie ta connexion, puis rouvre l’application.</p></div>'; return; }
+  await chargerCles();
   if (N) programmer();
   compte.demarrer(); synchroniserVerrou(); afficher(); ouvrirVersetVoulu();
   if (N) N.pret(); else if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');

@@ -58,7 +58,18 @@ Les trois valeurs de `FIREBASE`, en haut de `rhema/compte.js`, sont publiques ; 
 
 ## Rhema, la mascotte
 
-Rhema est une colombe. `rhema/mascotte.js` choisit ce qu'elle dit, sur le téléphone, d'après les réponses de la personne (`S.profil`), ses lectures et l'heure ; `rhema/compagne.js` l'affiche ; `Rappels.java` montre ses messages, préparés pour sept jours au plus et seulement si la personne les a demandés. Ses phrases sont écrites d'avance. Elle redit un verset avec ses mots pour encourager (`PAROLES`), sans guillemets, et la référence en dessous est un lien vers le vrai texte : une référence ajoutée à `THEMES` doit exister dans les trois versions, porter une note de contexte et avoir sa parole, fidèle au sens du verset. Règles : ni honte, ni peur, ni promesse au nom de Dieu ; ce que la personne lui confie par écrit n'apparaît jamais dans un rappel.
+Rhema est une colombe. Elle parle à la personne, sans conversation. `rhema/mascotte.js` contient ses questions, ses phrases et l'heure de ses rappels ; `rhema/coeur.js` choisit le verset et l'argument ; `rhema/compagne.js` l'affiche ; `Rappels.java` montre ses messages, préparés pour sept jours au plus et seulement si la personne les a demandés. Ses phrases et ses arguments sont écrits d'avance, sans guillemets ; le texte exact de la Bible suit, entre guillemets, avec sa référence : une référence ajoutée à `THEMES` doit exister dans les trois versions, porter une note de contexte et avoir sa parole, fidèle au sens du verset. 
+
+Le cœur (`coeur.js`), sans serveur ni modèle de langage :
+
+1. `observer` tire des lectures enregistrées des faits vrais : reprise, élan, rythme, jour difficile, livre presque fini, lecture commencée, « Je ne peux pas lire », réponse d'après lecture.
+2. `besoins` les réunit avec les motivations, les freins et les mots confiés, en thèmes plus ou moins forts.
+3. `choisir` prend un verset parmi plus de 300, ou une phrase des chapitres du jour (`bible/cles.json`). Le choix tient toute la journée, et un verset donné se repose 45 jours.
+4. `apprendre` regarde quelles façons d'argumenter (promesse, exemple, petit pas, sens, présence de Dieu, phrase du jour) sont suivies d'une lecture, et les préfère.
+
+Sa mémoire (`S.coeur`) n'est pas synchronisée. Si les mots confiés expriment une détresse grave (`detresse`), elle oriente vers une vraie personne et le 3114. Pour chercher de nouveaux versets : `donnees/coeur.py`, qui ne fait que proposer. Chaque verset doit être relu dans son passage avant d'entrer dans l'application.
+
+Règles : ni honte, ni peur, ni promesse au nom de Dieu ; ce que la personne lui confie par écrit n'apparaît jamais dans un rappel.
 
 Les images sont dans `rhema/mascotte/`, toujours posées sur un fond sombre. `logo-rhema.webp` ajoute la colombe derrière le H sans toucher aux lettres du logo.
 

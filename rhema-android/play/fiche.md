@@ -38,7 +38,8 @@ Tout est prêt à copier. L'ordre suit celui de la Play Console.
 > • Tu ne peux pas lire ? Tu peux toujours sortir, après 2 minutes d'attente.
 >
 > RHEMA, LA COLOMBE
-> • Elle t'accueille, t'encourage et te redit un verset avec ses mots, avec un lien vers le texte de la Bible.
+> • Elle t'accueille, t'encourage et cherche dans la Bible un verset qui répond à ce que tu vis.
+> • Elle remarque ton rythme de lecture et s'y adapte, directement sur ton téléphone.
 > • Ses rappels sont facultatifs.
 >
 > ÉTUDIE ET RETIENS
