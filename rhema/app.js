@@ -164,9 +164,14 @@ const guide = {
     this.finir();
     if (S.guide === false && !fin) return;
     this.fin = fin || null;
-    if (N) return N.parler(Diction.dire(t));
+    if (N) return N.parler(this.diction()(t));
     if (window.speechSynthesis) speechSynthesis.cancel();
     if (!Plume.dire(t, { nom: S.nom, livres: LIVRES.map(x => x[0]), fin: () => this.finir(), autrement: () => this.navigateur(t) })) this.navigateur(t);
+  },
+  /** La façon d'écrire pour la voix qui va parler sur Android : celle de Rhema, ou celle du téléphone. */
+  diction(bible) {
+    const v = N && N.voixRhema ? JSON.parse(N.voixRhema()) : {};
+    return v.possible && v.voulue && v.prete && !(bible && v.lente) ? Diction.rhema : Diction.dire;
   },
   /** La voix du navigateur, pour ce qui n'est pas enregistré. */
   navigateur(t) {

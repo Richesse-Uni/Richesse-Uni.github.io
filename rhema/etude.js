@@ -340,7 +340,7 @@ const parole = {
   suite: null, i: 0, joue: false,
   async lancer(l, c, de = 0) {
     guide.finir(); if (!N) Plume.taire(); this.suite = { l, c, de }; this.joue = true; this.montrer(); if (!S.vue.ecoute) { S.vue.ecoute = true; sauver(); }
-    const vs = (await chapVersion(S.vue.version, l, c)).slice(de).map(Diction.dire);
+    const vs = (await chapVersion(S.vue.version, l, c)).slice(de).map(guide.diction(true));
     if (!this.suite) return;
     if (N) return N.lire(JSON.stringify(vs), S.vue.vitesse);
     if (!window.speechSynthesis) return this.recu('erreur', 'Ce navigateur ne sait pas lire à voix haute.');
@@ -464,7 +464,7 @@ Object.assign(VUES, {
     };
     $('[data-b=mots]').onclick = () => { S.vue.mots = !S.vue.mots; if (S.vue.mots) { S.vue.version = 'lsg'; dire('Touche un mot souligné pour voir son origine'); } sauver(); revoir(); };
     if (parole.voulu === r) parole.lancer(l, c);
-    else if (N && S.vue.ecoute && !choix) setTimeout(() => { if (p0 === passage && !parole.suite) N.preparer(Diction.dire(vs[0] || ''), S.vue.vitesse); }, 600); // qui écoute souvent n'attend pas
+    else if (N && S.vue.ecoute && !choix) setTimeout(() => { if (p0 === passage && !parole.suite) N.preparer(guide.diction(true)(vs[0] || ''), S.vue.vitesse); }, 600); // qui écoute souvent n'attend pas
     parole.voulu = null;
     $('[data-b=ecouter]').onclick = () => parole.suite ? parole.arreter() : parole.lancer(l, c);
     $('[data-b=aa]').onclick = () => { ouvrirFeuille('<div class="pile"><h2>Affichage</h2><div id="aff" class="pile"></div></div>'); blocAffichage($('#aff'), () => $('.texte').classList.toggle('continu', S.vue.continu)); };

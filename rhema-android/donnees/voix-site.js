@@ -1,5 +1,5 @@
 // Tout ce que Rhema peut dire sur le site : la liste des enregistrements à faire, pour voix.py.
-//   node voix-site.js > phrases.json     [[nom du fichier, texte à dire], …]
+//   node voix-site.js > phrases.json     [[nom du fichier, texte, texte écrit comme il se prononce], …]
 const fs = require('fs'), path = require('path'), R = path.join(__dirname, '../../rhema');
 const M = require(R + '/mascotte.js'), C = require(R + '/coeur.js'), D = require(R + '/diction.js'), P = require(R + '/plume.js');
 const lire = f => JSON.parse(fs.readFileSync(`${R}/${f}`)), LIVRES = lire('bible/index.json'), CLES = lire('bible/cles.json'), memo = {};
@@ -45,4 +45,4 @@ for (const r of refs) { const [l, c, v] = r.split('.').map(Number); ajouter(fini
 const l = [...textes].filter(t => t.length >= 25).map(t => [P.cle(t), t]);
 if (new Set(l.map(x => x[0])).size !== new Set(l.map(x => x[1].toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim())).size) throw new Error('deux phrases ont le même nom de fichier');
 module.exports = [...new Map(l)];
-if (require.main === module) console.log(JSON.stringify(module.exports));
+if (require.main === module) console.log(JSON.stringify(module.exports.map(([k, t]) => [k, t, D.sons(t)])));

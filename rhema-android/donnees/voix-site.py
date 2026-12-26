@@ -1,7 +1,7 @@
 # Enregistre les phrases de Rhema pour le site (rhema/voix), avec la voix et les réglages de l'application (Colombe.java).
 #   pip install sherpa-onnx soundfile numpy ; ffmpeg ; ../voix.sh pour le modèle
 #   node voix-site.js > phrases.json ; python3 voix-site.py phrases.json [dossier d'un modèle d'écoute Parakeet]
-# Ce qui est déjà enregistré est gardé ; ce qui ne sert plus est retiré. Avec un modèle d'écoute, chaque phrase est réécoutée, et redite si un mot est mal passé.
+# Ce qui est déjà enregistré est gardé (pour redire une phrase, supprimer son fichier) ; ce qui ne sert plus est retiré. Avec un modèle d'écoute, chaque phrase est réécoutée, et redite si un mot est mal passé.
 import json,os,re,subprocess,sys,unicodedata
 from multiprocessing import Pool
 import numpy as np
@@ -90,16 +90,16 @@ def prise(t):
 def ecrire(nom,x,hz):
     subprocess.run(['ffmpeg','-loglevel','error','-y','-f','f32le','-ar',str(round(hz*LEGER)),'-ac','1','-i','-','-ar','24000','-c:a','libmp3lame','-b:a','32k','-map_metadata','-1','-write_xing','0',V+nom+'.tmp.mp3'],input=x.astype(np.float32).tobytes(),check=True); os.replace(V+nom+'.tmp.mp3',V+nom+'.mp3')
 def faire(p):
-    nom,t=p; mieux=None
+    nom,t,ecrit=p; mieux=None
     for essai in range(4 if oreille else 1):
-        x,hz=prise(t); e=0; h=''
+        x,hz=prise(ecrit); e=0; h=''
         if oreille:
             s=oreille.create_stream(); s.accept_waveform(hz,x); oreille.decode_stream(s); h=s.result.text; e=faute(t,h)
         if mieux is None or e<mieux[0]: mieux=(e,x,h)
         if e<.015: break
     ecrire(nom,mieux[1],hz); return nom,t,round(float(mieux[0]),3),mieux[2],essai+1,len(mieux[1])/hz/LEGER
 if __name__=='__main__':
-    P=json.load(open(sys.argv[1])); os.makedirs(V,exist_ok=True); noms={n for n,_ in P}
+    P=json.load(open(sys.argv[1])); os.makedirs(V,exist_ok=True); noms={p[0] for p in P}
     for f in os.listdir(V):
         if f.endswith('.mp3') and f[:-4] not in noms|{'roucoule'}: os.remove(V+f)
     ecrire('roucoule',np.frombuffer(open(T+'roucoule.pcm','rb').read(),'<i2').astype(np.float32)/32768,44100)
