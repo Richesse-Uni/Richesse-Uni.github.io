@@ -50,6 +50,7 @@ def nombre(n):
     if n<100: d,u=divmod(n,10); u+=10*(d in(7,9)); return DIZ[d]+(' et ' if u in(1,11) and d<8 else ' ')*(u>0)+UN[u]*(u>0)
     c,r=divmod(n,100); return (UN[c]+' ')*(c>1)+'cent '+(nombre(r) if r else '')
 def nu(t):
+    t=re.sub(r'\b1(er|re|ère)?(?= (à|a|au|aux|de|oise|royce|pierre|jean|samuel|chroni|thess|timo))','première',t.lower()); t=re.sub(r'\b2(e|ème)(?= )','deuxième',t).replace('<unk>',' ')
     t=re.sub(r'\d{1,3}',lambda m:' '+nombre(int(m[0]))+' ',t.lower().replace('œ','oe')); t=''.join(c for c in unicodedata.normalize('NFD',t) if not unicodedata.combining(c))
     return re.sub(r'(ent|es|e|s|t|x)\b','',re.sub('[^a-z]+',' ',t)).replace(' ','')
 def ecart(a,b):
@@ -83,6 +84,7 @@ def dire(m):
     r=tts.generate(m,g); return np.array(r.samples,dtype=np.float32),r.sample_rate
 def prise(t):
     y=[]
+    t=t.replace('ta face comme','ta face, comme') # sans la virgule, « face » s'entend mal
     for m in groupes(t): x,hz=dire(m); y.append(ponctuer(finir(x,hz),m,hz*LEGER))
     return np.concatenate(y),hz
 def ecrire(nom,x,hz):
