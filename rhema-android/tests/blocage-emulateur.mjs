@@ -32,6 +32,7 @@ function couvert() {
   const ratees = bords.filter(([x, y]) => !nuit(x, y));
   return ratees.length <= 2 ? '' : 'autre chose que l’écran de nuit : ' + ratees.map(([x, y]) => `${x},${y}=${[...b.subarray(o + (y * l + x) * 4, o + (y * l + x) * 4 + 3)].join('/')}`).join(' '); // l'encoche de l'appareil peut masquer un point ou deux
 }
+process.on('uncaughtException', e => { console.log(e.stack); diagnostic(); process.exit(1); }); // toujours un relevé, quel que soit l'échec
 let n = 0;
 const photo = nom => writeFileSync(`${DOSSIER}/${String(++n).padStart(2, '0')}-${nom}.png`, adb(['exec-out', 'screencap', '-p'], { encoding: null }));
 // Le journal d'Android, recopié au fur et à mesure : il reste lisible même si le téléphone disparaît.
@@ -80,6 +81,7 @@ async function demarrage() {
   adb(['wait-for-device']);
   for (let i = 0; i < 120; i++) { try { if (sh('getprop sys.boot_completed').trim() === '1') break; } catch (_) {} await pause(1000); }
   await pause(4000); touche(82); sh('wm dismiss-keyguard');
+  sh('settings put global hide_error_dialogs 1'); // sur un émulateur lent, « le lanceur ne répond pas » se poserait par-dessus Rhema
 }
 
 await demarrage();
@@ -117,6 +119,10 @@ if (PLAY) { // sans l'accord pour l'heure exacte, la première lecture doit quan
 }
 await js('location.hash = "#/bible"');
 await attendre('la Bible est affichée', async () => await js('location.hash === "#/bible" && !!document.querySelector("#vue").children.length'), 40); await pause(1000);
+await attendre('Rhema reçoit les touches', () => {
+  const f = sh('dumpsys window | grep mCurrentFocus'); if (f.includes(`${APP}/`)) return true;
+  if (f.includes('Not Responding') && !f.includes(`Not Responding: ${APP}`)) { console.log('(message d’une autre appli fermé)', f.trim().slice(0, 200)); sh('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS'); }
+}, 60);
 try { touche(4); } catch (e) { console.log('(la touche Retour n’a pas abouti)', e.code || e.status, e.stderr); }
 await attendre('la touche Retour revient en arrière dans l’application', async () => /^(#\/)?$/.test(await js('location.hash')) && devant() === APP, 30);
 await attendre('le blocage est resté armé', async () => (await js('S.arme')) === true);
@@ -177,7 +183,9 @@ await attendre('page prête', async () => await js('document.readyState === "com
 // Trois fois : Android peut annoncer le téléphone en retard, après le retour à l'accueil. La dernière fois, on y reste un moment.
 for (const reste of [800, 1200, 5000]) {
   await toucher('Appel d’urgence');
-  await attendre('l’appel d’urgence ouvre le téléphone', () => !fenetre() && /dialer|contacts|phone/.test(devant()), 20); await pause(reste); if (reste === 800) photo('urgence');
+  await attendre('l’appel d’urgence ouvre le téléphone', () => !fenetre() && /dialer|contacts|phone/.test(devant()), 20);
+  if (reste > 2500) await js('programmer()'); // réveille le verrou, comme un créneau qui sonnerait pendant l'appel
+  await pause(reste); if (reste === 800) photo('urgence');
   if (reste > 2500) { assert(!fenetre() && /dialer|contacts|phone/.test(devant())); console.log('✓ le téléphone reste utilisable'); }
   touche(3); await attendre('sortir du téléphone ne libère pas le reste', () => fenetre() && !couvert(), 5);
   await pause(4000); assert(fenetre(), 'le blocage a lâché après coup');

@@ -44,9 +44,13 @@ public class BlocageService extends Service {
     private static final Pattern URGENCE = Pattern.compile("emergency|safetyhub|cellbroadcast");
     private static final Pattern APPELS = Pattern.compile("whatsapp|telegram|facebook\\.orca|securesms|skype|viber|teams|tachyon|\\.meet|zoom|discord|imo");
     private static final Pattern REVEIL = Pattern.compile("clock|alarm");
+    /** Fenêtres d'Android lui-même (« l'application ne répond pas », par exemple) : elles se posent sur le téléphone sans le quitter. */
+    private static final String SYSTEME = "android";
     private static BlocageService courant;
     /** telephoneVu : moment où l'écran demandé est apparu pendant la pause, 0 avant. */
     private static volatile long pauseDebut, pauseFin, telephoneVu;
+    /** Une application qui n'est pas le téléphone est passée devant pendant la pause. */
+    private static volatile boolean autreVue;
 
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable tic = this::tic;
@@ -77,6 +81,7 @@ public class BlocageService extends Service {
     /** Laisse passer le téléphone ou une demande d'autorisation. */
     static void suspendre(long ms) {
         telephoneVu = 0;
+        autreVue = false;
         pauseDebut = SystemClock.elapsedRealtime();
         pauseFin = pauseDebut + ms;
         reveiller();
@@ -88,10 +93,13 @@ public class BlocageService extends Service {
      */
     static void passeDevant(Context c, String app) {
         long t = SystemClock.elapsedRealtime();
-        if (t >= pauseFin || app.equals(c.getPackageName())) return;
+        if (t >= pauseFin || app.equals(c.getPackageName()) || app.equals(SYSTEME)) return;
         if (telephone(c, app)) {
             if (telephoneVu == 0) telephoneVu = t;
-        } else if (telephoneVu != 0 && t - telephoneVu > 700) pauseFin = 0; // avant 700 ms, l'annonce peut dater d'avant l'ouverture du téléphone
+            return;
+        }
+        autreVue = true;
+        if (telephoneVu != 0 && t - telephoneVu > 700) pauseFin = 0; // avant 700 ms, l'annonce peut dater d'avant l'ouverture du téléphone
     }
 
     private static boolean telephone(Context c, String app) {
@@ -137,7 +145,7 @@ public class BlocageService extends Service {
         if (Etat.verrou(this)) Silence.activer(this);
         Ecran.obtenir(this);
         Ecran.signaler("verrou");
-        if (Etat.verrou(this) && !MainActivity.devant) ouvrirLecture();
+        if (Etat.verrou(this) && !MainActivity.devant && !laisserPasser()) ouvrirLecture(); // un créneau qui sonne ne recouvre ni un appel ni une urgence
         if (Etat.verrou(this) && MainActivity.devant && MainActivity.courante != null) MainActivity.courante.plein(); // déjà ouverte à l'heure dite
         tic();
         return START_STICKY;
@@ -221,9 +229,11 @@ public class BlocageService extends Service {
         if (app != null && URGENCE.matcher(app).find()) return true;
         if (!pause && !enAppel && !sonne) return false;
         if (app == null || pause && t - pauseDebut < 2500) return true; // le temps que l'écran demandé s'ouvre
+        // Téléphone lent : l'écran demandé a remplacé la lecture, mais Android n'a encore annoncé personne.
+        if (pause && telephoneVu == 0 && !autreVue && !MainActivity.devant && t - pauseDebut < 10_000) return true;
         // Revenu à la lecture : la pause est finie. Pendant un appel, on laisse voir de quoi répondre ou raccrocher.
         if (app.equals(getPackageName())) return enAppel || sonne;
-        if (telephone(this, app)) return true;
+        if (telephone(this, app) || (pause || enAppel) && app.equals(SYSTEME)) return true;
         return enAppel && APPELS.matcher(app).find() || sonne && REVEIL.matcher(app).find();
     }
 
