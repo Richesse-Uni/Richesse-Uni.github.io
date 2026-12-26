@@ -156,37 +156,45 @@ const CONSEILS = [
   'Articule et lis à ton rythme. T’entendre lire t’aide à retenir.',
   'Demande-toi en lisant : qu’est-ce que je peux vivre dès aujourd’hui ?',
 ];
-const FINS = [
-  'C’est lu. Prends un instant pour écrire ce que tu as compris.',
-  'Tu as terminé ta lecture. Garde un verset avec toi aujourd’hui.',
-  'Bien. Remercie Dieu pour ce que tu viens de lire, et note ce qu’il t’a dit.',
-];
 const tour = l => l[S.lectures.length % l.length];
 const guide = {
-  fin: null,
+  fin: null, page: null, ou: null, // d'où elle parle : la page, et le bouton
   /** fin : appelé quand elle a terminé, ou qu'on la fait taire. */
   dire(t, fin) {
     this.finir();
     if (S.guide === false && !fin) return;
     this.fin = fin || null; t = Diction.dire(t);
     if (N) N.parler(t);
-    else if (window.speechSynthesis) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; u.onend = u.onerror = () => { if (this.fin === fin) this.finir(); }; speechSynthesis.speak(u); }
+    else if (window.speechSynthesis) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; this.u = u; u.onend = u.onerror = () => { if (this.u === u) this.finir(); }; speechSynthesis.speak(u); }
     else { this.finir(); if (fin) dire('Ce navigateur ne sait pas lire à voix haute.'); }
   },
-  finir() { const f = this.fin; this.fin = null; if (f) f(); },
+  finir() { const f = this.fin; this.fin = this.u = null; if (f) f(); },
   taire() { this.finir(); if (N) N.seTaire(); else if (window.speechSynthesis) speechSynthesis.cancel(); },
   recu(e, t) { if (e === 'erreur' && this.fin) dire(t); if (e !== 'verset') this.finir(); },
-  accueil: c => `${S.nom ? S.nom + ', c' : 'C'}’est ton temps de lecture. Aujourd’hui : ${resume(c.ch)}. ${tour(CONSEILS)}`,
-  /** Un bouton qui la fait parler, puis se taire. */
-  bouton(b, texte) {
-    if (!b) return; const nom = b.textContent; let joue = false;
-    b.onclick = async () => {
-      if (joue) return this.taire();
-      parole.arreter(); joue = true; b.textContent = 'Arrêter';
-      this.dire(await texte(), () => { joue = false; b.textContent = nom; });
+  /** Les mots de Rhema quand le téléphone se bloque. Ils changent à chaque lecture. */
+  verrou: () => Mascotte.phrase('verrou', enDetresse() ? { ...S.profil, ton: 'doux' } : S.profil, etatRhema(), etatRhema().jour + S.lectures.length),
+  accueil: c => c.verrou ? `${guide.verrou()} Aujourd’hui, on lit ${resume(c.ch)}. Lis à voix haute, à ton rythme : je t’écoute. À la fin, ton téléphone se débloque.` : `${S.nom ? S.nom + ', c' : 'C'}’est ton temps de lecture. Aujourd’hui : ${resume(c.ch)}. ${tour(CONSEILS)}`,
+  /** Peut-elle parler sans qu'on le lui demande ? Un navigateur l'interdit tant qu'on n'a pas touché la page. */
+  libre: () => S.guide !== false && (N ? !!N.peutParler() : touche),
+  /** Un bouton qui la fait parler, se taire, puis répéter. seule : elle commence d'elle-même. */
+  bouton(b, texte, seule) {
+    if (!b) return; const nom = b.textContent, ou = location.hash + b.dataset.r; let joue = false;
+    const debut = () => { joue = true; b.textContent = 'Arrêter'; }, fin = () => { joue = false; b.textContent = 'Répéter'; };
+    const parler = async () => {
+      const p0 = passage; parole.arreter(); debut();
+      const t = await texte(); if (!joue || p0 !== passage) return;
+      this.dire(t, fin); if (this.fin) { this.ou = ou; this.page = location.hash; }
     };
+    b.onclick = () => { if (!joue) return parler(); if (this.fin) return this.taire(); joue = false; b.textContent = nom; };
+    if (!seule && this.fin && this.ou === ou) { debut(); this.fin = fin; } // la page a été redessinée pendant qu'elle parle
+    if (seule) parler();
   },
 };
+let touche = false;
+if (!N) document.addEventListener('click', () => {
+  touche = true; if (window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance('')); // Safari n'accepte la suite qu'après une première parole pendant le toucher
+  setTimeout(() => saluer(), 300);
+}, { capture: true, once: true });
 let voixPrete = null; // redessine le bloc quand le téléchargement avance
 function blocGuide(el) {
   const lire = () => N?.voixRhema ? JSON.parse(N.voixRhema()) : null;
@@ -282,6 +290,7 @@ function synchroniserVerrou() {
 }
 const autorise = h => !S.encours?.verrou || /^#\/(lecture|sortie)$/.test(h) || (S.encours.etape === 'choisir' && /^#\/bible\/\d+\/\d+$/.test(h));
 
+let feliciter = false;
 function terminer() {
   const c = S.encours, essai = c.rdv === 'essai';
   voix.arreter();
@@ -299,7 +308,7 @@ function terminer() {
     return aller('#/lecture');
   }
   dire(c.verrou ? 'Téléphone débloqué' : 'Lecture terminée');
-  if (!essai) guide.dire(id && Mascotte.connu(S.profil) ? motDeFin(S.journal[0]).texte : tour(FINS));
+  feliciter = !essai;
   aller(essai ? '#/reglages' : '#/journal/' + id);
 }
 const retenusDuJour = () => S.retenus.filter(x => x.d === jour());
@@ -506,7 +515,7 @@ const VUES = {
         <div class="rang entre"><a class="bouton" href="#/journal">Toutes mes notes</a><button class="nu" data-a="partager">Partager</button></div>
       </div>`, { actif: 'journal' });
       vue.querySelectorAll('textarea').forEach(t => { t.oninput = () => { e[t.dataset.k] = t.value; sauver(); }; dicter(t); });
-      brancherFin(e);
+      brancherFin(e); guide.bouton($('[data-r=redire]'), () => $('.bulle').textContent, feliciter && S.guide !== false); feliciter = false;
       $('[data-a=partager]').onclick = () => partager([resume(e.ch) + ', ' + dateLongue(e.d), ...ret.map((x, i) => `${titreVerset(x.r)} : ${textes[i]}`), e.compris && 'Ce que j’ai compris : ' + e.compris, e.rhema && 'Rhema : ' + e.rhema, e.pas && 'Mon pas avec le Saint-Esprit : ' + e.pas].filter(Boolean).join('\n\n'));
       return;
     }
@@ -566,15 +575,21 @@ function rythme() {
 }
 
 /* ---------- Lecture : les étapes ---------- */
+// Elle attend que quelqu'un soit devant l'écran, et accueille de nouveau qui revient dix minutes plus tard.
+const aSaluer = c => S.guide !== false && (!c.verrou || !N || !!N.face()) && !(Date.now() - (c.salue || 0) < 600000);
+function enFace(oui) {
+  const c = S.encours, b = $('[data-r=redire]'); if (!c?.verrou || c.etape !== 'seuil' || !b) return;
+  if (!oui) { if (guide.fin) { guide.taire(); c.salue = 0; sauver(); } } else if (!guide.fin && aSaluer(c)) b.click();
+}
 async function vueSeuil(c) {
   const p0 = passage, [r, invitation] = souffleDuJour(), t = await texteVerset(r);
   if (p0 !== passage) return;
   poser(`<div class="seuil pile-l">
     <div class="pile"><h1>${c.rdv === 'essai' ? 'Essai du blocage' : c.verrou ? `C’est l’heure${S.nom ? ', ' + esc(S.nom) : ''}` : 'Avant de lire'}</h1>
-      <p>${c.verrou ? 'Ton téléphone se débloquera quand tu auras lu à voix haute' : 'À lire à voix haute'} : <strong>${esc(resume(c.ch))}</strong>.</p>${bulle({ pose: 'lecture', texte: (Mascotte.connu(S.profil) ? Mascotte.phrase('commence', S.profil, etatRhema()) + ' ' : '') + tour(CONSEILS) })}</div>
+      <p>${c.verrou ? 'Ton téléphone se débloquera quand tu auras lu à voix haute' : 'À lire à voix haute'} : <strong>${esc(resume(c.ch))}</strong>.</p>${bulle({ pose: 'lecture', texte: c.verrou ? guide.verrou() : (Mascotte.connu(S.profil) ? Mascotte.phrase('commence', S.profil, etatRhema()) + ' ' : '') + tour(CONSEILS) })}</div>
     <div class="pile"><p class="parole">${esc(t)}</p><p class="doux">${titreVerset(r)}. ${invitation}</p></div>
-    <div class="pile"><button class="principal large" data-a="go">Commencer à lire</button>${pied(c)}</div></div>`, { classe: 'plein' });
-  if (!c.salue) { c.salue = true; sauver(); guide.dire(guide.accueil(c)); }
+    <div class="pile"><div class="rang"><button class="principal grandir" data-a="go">Commencer à lire</button><button data-r="redire">Écouter</button></div>${pied(c)}</div></div>`, { classe: 'plein' });
+  guide.bouton($('[data-r=redire]'), () => { c.salue = Date.now(); sauver(); return guide.accueil(c); }, aSaluer(c));
   $('[data-a=go]').onclick = () => { guide.taire(); c.etape = 'lire'; c.auto = true; sauver(); VUES.lecture(); };
   brancherPied();
 }
@@ -704,13 +719,45 @@ function vueSortie() {
   };
 }
 
+/* ---------- Choisir une heure ---------- */
+// L'horloge d'Android n'est pas la nôtre : ses boutons y sont peu visibles. Ici, tout tient à l'écran, et « Valider » y reste.
+const champHeure = (h, id = '') => `<button type="button" class="large" data-h aria-label="Changer l’heure, ${heure(h)}">${heure(h)}</button><input type="hidden" ${id && `id="${id}"`} value="${h}">`;
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-h]'); if (!b) return;
+  const i = b.nextElementSibling, h = await choisirHeure(i.value); if (!h || h === i.value) return;
+  i.value = h; b.textContent = heure(h); b.setAttribute('aria-label', `Changer l’heure, ${heure(h)}`); i.dispatchEvent(new Event('change'));
+});
+function choisirHeure(depart) {
+  return new Promise(ok => {
+    let t = minutes(depart), r = null;
+    const deux = x => String(x).padStart(2, '0'), cases = (n, k, pas) => `<div class="heures" data-g="${n}">${suite(0, k - 1).map(x => `<button data-v="${x * pas}">${deux(x * pas)}</button>`).join('')}</div>`;
+    feuille.innerHTML = `<div class="pile choix-heure"><h2>Choisir l’heure</h2>
+      <div class="rang entre"><button data-m="-1" aria-label="Une minute de moins">− 1 min</button><output class="heure" aria-live="polite"></output><button data-m="1" aria-label="Une minute de plus">+ 1 min</button></div>
+      <div><span class="etiquette">Heure</span>${cases('h', 24, 1)}</div><div><span class="etiquette">Minutes</span>${cases('m', 12, 5)}</div>
+      <div class="rang valider"><button data-r="non">Annuler</button><button class="principal grandir" data-r="oui"></button></div></div>`;
+    const montrer = () => {
+      const h = Math.floor(t / 60), m = t % 60, dit = heure(`${deux(h)}:${deux(m)}`);
+      $('output', feuille).textContent = dit; $('[data-r=oui]', feuille).textContent = `Valider ${dit}`;
+      feuille.querySelectorAll('[data-v]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === (b.parentElement.dataset.g === 'h' ? h : m)));
+    };
+    feuille.onclick = e => {
+      const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+      if (d.r) { if (d.r === 'oui') r = `${deux(Math.floor(t / 60))}:${deux(t % 60)}`; return feuille.close(); }
+      if (d.m) t = (t + +d.m + 1440) % 1440; else t = b.parentElement.dataset.g === 'h' ? +d.v * 60 + t % 60 : t - t % 60 + +d.v;
+      montrer();
+    };
+    feuille.addEventListener('close', () => { feuille.onclick = null; ok(r); }, { once: true });
+    montrer(); feuille.showModal(); feuille.scrollTop = 0;
+  });
+}
+
 /* ---------- Blocs de réglages ---------- */
 function blocRdv(el) {
   const J = [[1, 'L', 'lundi'], [2, 'M', 'mardi'], [3, 'M', 'mercredi'], [4, 'J', 'jeudi'], [5, 'V', 'vendredi'], [6, 'S', 'samedi'], [0, 'D', 'dimanche']];
   const but = Math.ceil(OBJECTIF * chapDuParcours() / 365);
   const dessiner = () => {
     el.innerHTML = S.rdvs.map((r, i) => `<div class="carte pile" data-i="${i}">
-        <div class="rang entre"><label class="grandir"><span>Heure</span><input type="time" value="${r.h}" required></label>
+        <div class="rang entre"><div class="grandir"><span class="etiquette">Heure</span>${champHeure(r.h)}</div>
           <div><span class="etiquette">Chapitres</span><span class="pas"><button data-p="-1" aria-label="Un chapitre de moins" ${r.n < 2 ? 'disabled' : ''}>−</button><output>${r.n}</output><button data-p="1" aria-label="Un chapitre de plus" ${r.n > 29 ? 'disabled' : ''}>+</button></span></div></div>
         <div class="jours">${J.map(([d, t, nom]) => `<button data-j="${d}" aria-label="${nom}" aria-pressed="${r.j.includes(d)}">${t}</button>`).join('')}</div>
         ${S.rdvs.length > 1 ? '<button class="nu petit" data-a="oter">Supprimer ce créneau</button>' : ''}</div>`).join('')
@@ -910,7 +957,7 @@ function partager(t) {
 function afficher() {
   const p0 = ++passage;
   voix.arreter(); if (feuille.open) feuille.close();
-  deselectionner(); parole.arreter(); if (guide.fin) guide.taire();
+  deselectionner(); parole.arreter(); if (guide.fin && guide.page !== location.hash) guide.taire();
   document.body.classList.toggle('nuit', !!S.encours?.verrou); montrerAppel();
   let h = location.hash || '#/';
   if (!S.encours?.verrou) { // première ouverture : le tutoriel, puis les réglages
@@ -928,13 +975,14 @@ window.Rhema = {
   natif(type, d) {
     if (type === 'voix') voix.recu(d.e, d.t);
     else if (type === 'verrou') { S.encours && voix.arreter(); synchroniserVerrou(); afficher(); }
-    else if (type === 'etat') { synchroniserVerrou(); blocage && blocage(); majour && majour(); if (LIVRES.length) ouvrirVersetVoulu(); }
+    else if (type === 'etat') { synchroniserVerrou(); blocage && blocage(); majour && majour(); if (LIVRES.length) { ouvrirVersetVoulu(); saluer(); } }
     else if (type === 'maj') { majour && majour(); }
     else if (type === 'voixrhema') { voixPrete && voixPrete(); }
     else if (type === 'google') { attenteGoogle && attenteGoogle(d); }
     else if (type === 'parole') parole.recu(d.e, d.t);
+    else if (type === 'face') enFace(d.en);
     else if (type === 'appel') { appelEnCours = d.en; montrerAppel(); }
-    else if (type === 'pause') { if (voix.active) { voix.active = false; voix.parle = false; voix.sur?.message('En pause.'); voix.sur?.arret(); } }
+    else if (type === 'pause') { annonce.parti = Date.now(); if (guide.fin) guide.taire(); if (voix.active) { voix.active = false; voix.parle = false; voix.sur?.message('En pause.'); voix.sur?.arret(); } }
   },
   // true si le retour a été traité ici
   retour() {

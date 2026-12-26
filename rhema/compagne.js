@@ -45,30 +45,45 @@ const motRhema = async m => m.ref ? `<figure class="redit"><p>${esc(insecable(m.
 const bulle = (m, suite = '') => `<div class="phare rhema"><div class="rang"><img src="mascotte/${m.pose}.webp" width="104" height="104" alt="Rhema, la colombe"><p class="bulle">${esc(insecable(m.texte))}</p></div>${suite}</div>`;
 
 /** Ce qu'elle dit à voix haute : ses mots, puis la référence et le verset. */
-const aVoix = async m => [m.texte, m.parole, m.ref && `${titreVerset(m.ref)}. ${await texteVerset(m.ref)}`].filter(Boolean).join(' ');
+const aVoix = async m => [m.texte, m.parole, m.ref && `${titreVerset(m.ref)}. ${await texteVerset(m.ref)}`].filter(Boolean).map(x => /[.!?…]\s*»?$/.test(x.trim()) ? x : x.replace(/[\s,;:]+$/, '') + '.').join(' ');
 
 const enDetresse = () => Coeur.detresse(`${S.profil.autre || ''} . ${S.profil.mots || ''}`);
 let carte = null; // le message affiché, pour l'écouter
 async function carteDuJour() {
   const m = carte = parler();
-  if (m.quoi === 'connaissance') return bulle(m, '<div class="rang"><button class="grandir" data-r="tard">Plus tard</button><a class="bouton principal grandir" href="#/rhema/questions">Répondre</a></div>');
+  if (m.quoi === 'connaissance') return bulle(m, '<div class="rang"><button class="grandir" data-r="tard">Plus tard</button><a class="bouton principal grandir" href="#/rhema/questions">Répondre</a></div><button class="large" data-r="ecouter">Écouter Rhema</button>');
   const lire = ['jour', 'premiere', 'retour'].includes(m.quoi) ? `<button class="principal large" data-a="lire">${S.encours ? 'Reprendre la lecture' : 'Lire à voix haute'}</button>` : '';
   return bulle(m, await motRhema(m) + (enDetresse() ? '<p><a class="bouton principal large" href="#/rhema">Parler à quelqu’un maintenant</a></p>' : '') + lire + `<button class="large" data-r="ecouter">Écouter Rhema</button><p class="petit"><a href="#/rhema">${m.quoi === 'parcours' ? 'Choisir une nouvelle étape' : 'Rhema et moi'}</a></p>`);
 }
-function brancherCarte() { const b = $('[data-r=tard]'); if (b) b.onclick = () => { S.profil.vu = jour(); sauver(); VUES.accueil(); }; guide.bouton($('[data-r=ecouter]'), () => aVoix(carte)); }
+// Elle dit son message d'elle-même, une fois à chaque ouverture ou dès qu'il change. Ensuite, on la fait répéter.
+const annonce = { dit: '', parti: 0 };
+async function brancherCarte() {
+  const x = $('[data-r=tard]'), b = $('[data-r=ecouter]'), t = await aVoix(carte); if (!b || !b.isConnected) return;
+  if (x) x.onclick = () => { if (guide.fin) guide.taire(); S.profil.vu = jour(); sauver(); VUES.accueil(); };
+  if (t === annonce.dit) b.textContent = 'Répéter';
+  guide.bouton(b, () => annonce.dit = t, t !== annonce.dit && guide.libre());
+}
+/** L'application revient à l'écran, ou la page vient d'être touchée. */
+function saluer() {
+  const long = annonce.parti && Date.now() - annonce.parti > 600000; annonce.parti = 0;
+  if (long) annonce.dit = '';
+  if (annonce.dit || guide.fin || parole.suite || !$('[data-r=ecouter]')) return;
+  if (long) VUES.accueil(); else brancherCarte();
+}
 
 /* ---------- Après la lecture : une question, et une petite conversation ---------- */
 const questionDe = e => Mascotte.question(+e.ch[e.ch.length - 1].split('.')[0], etatRhema().jour);
-const carteDeFin = e => bulle(motDeFin(e), `<div id="echange" class="pile" aria-live="polite"><p><strong>${questionDe(e)}</strong></p><div class="puces">${Mascotte.REPONSES.map((r, i) => `<button data-rep="${i}">${r[0]}</button>`).join('')}</div></div>`);
+const carteDeFin = e => bulle(motDeFin(e), `<div id="echange" class="pile" aria-live="polite"><p><strong>${questionDe(e)}</strong></p><div class="puces">${Mascotte.REPONSES.map((r, i) => `<button data-rep="${i}">${r[0]}</button>`).join('')}</div></div><button class="large" data-r="redire">Écouter Rhema</button>`);
 function brancherFin(e) {
   const z = $('#echange'); if (!z) return;
   z.onclick = ev => {
     const b = ev.target.closest('[data-rep]'); if (!b) return;
     const n = +b.dataset.rep, [dit, pose, t, suite] = Mascotte.REPONSES[n], carte = z.parentElement;
-    if (suite === 'ecrire') { const c = $('[data-k=compris]'); c.scrollIntoView({ block: 'center' }); return c.focus({ preventScroll: true }); }
+    if (guide.fin) guide.taire(); if (suite === 'ecrire') { const c = $('[data-k=compris]'); c.scrollIntoView({ block: 'center' }); return c.focus({ preventScroll: true }); }
     S.coeur.apres = [etatRhema().jour, ['verset', 'compris', 'concentration', 'reflechir', 'merci'][n]]; ecrireEtat(); prevoirRappels(); // elle en tiendra compte la prochaine fois
     carte.querySelector('img').src = `mascotte/${pose}.webp`; carte.querySelector('.bulle').textContent = insecable(t);
     z.innerHTML = `<p class="petit doux">Tu as répondu : ${dit}.</p>${suite === 'chapitres' ? `<div class="puces">${e.ch.map(c => `<a class="bouton" href="#/bible/${c.replace('.', '/')}">${titreChap(c)}</a>`).join('')}</div>` : ''}`;
+    if (guide.libre()) $('[data-r=redire]').click(); // elle répond à voix haute
   };
 }
 
@@ -117,7 +132,7 @@ function blocRappels(el) {
   const p = S.profil, avant = S.arme ? '10 minutes avant ma lecture' : 'À l’heure de ma lecture';
   el.innerHTML = `${choix('radio', 'rappel', [['', 'Aucun rappel'], ['jour', `${avant}, une fois par jour`], ['creneaux', `${avant}, à chaque créneau`]], [p.rappel || ''])}
     <label class="bascule"><span><strong>Un verset le soir</strong><span class="aide">Un message paisible pour finir la journée.</span></span><input type="checkbox" role="switch" id="p-soir" ${p.soir ? 'checked' : ''}></label>
-    <label id="p-heure" ${p.soir ? '' : 'hidden'}><span>À quelle heure ?</span><input type="time" id="p-soirh" value="${p.soirH || '21:00'}"></label>
+    <div id="p-heure" ${p.soir ? '' : 'hidden'}><span class="etiquette">À quelle heure ?</span>${champHeure(p.soirH || '21:00', 'p-soirh')}</div>
     <p class="note petit" id="p-refus" hidden>Android bloque les notifications de Rhema. <button class="nu" data-r="notif">Les autoriser</button></p>
     <p class="doux petit">Jamais pendant le blocage. Sans nouvelles de toi, Rhema se tait après 7 jours. Tes motivations peuvent apparaître dans un rappel, mais elles restent cachées sur l’écran verrouillé.</p>`;
   const garder = () => {
@@ -181,7 +196,7 @@ Object.assign(VUES, {
       if (!z || $('[data-theme-r][aria-pressed=true]')?.dataset.themeR !== theme) return;
       const garde = S.retenus.some(x => x.r === m.ref), [l, ch] = m.ref.split('.');
       z.innerHTML = bulle(m, `${mot}<div class="puces"><button data-r="dire">Écouter</button><a class="bouton" href="#/bible/${l}/${ch}">Lire le chapitre</a><button data-r="autre">Un autre verset</button><button data-r="retenir" ${garde ? 'disabled' : ''}>${garde ? 'Retenu' : 'Retenir'}</button></div>`);
-      guide.bouton($('[data-r=dire]', z), () => aVoix({ ...m, texte: '' }));
+      guide.bouton($('[data-r=dire]', z), () => aVoix({ ...m, texte: '' }), guide.libre()); // on vient de le lui demander
       $('[data-r=autre]', z).onclick = () => { if (guide.fin) guide.taire(); k++; montrer(theme); };
       $('[data-r=retenir]', z).onclick = ev => { S.retenus.push({ r: m.ref, d: jour(), b: 0, p: jour() }); sauver(); ev.target.disabled = true; ev.target.textContent = 'Retenu'; dire('Verset retenu. Tu peux le réciter dans Versets'); };
     };

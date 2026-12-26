@@ -156,6 +156,11 @@ const Mascotte = (() => {
       direct: ['C’est parti{n} ! Lis à voix haute, je suis chaque mot.', 'Une bonne respiration, et on commence !'],
       taquin: ['Ma Bible est ouverte. À toi la voix, moi j’écoute de toutes mes plumes.', 'Chut, tout le monde se tait : c’est toi qui lis.'],
     },
+    verrou: { // le téléphone vient de se bloquer
+      doux: ['Coucou{n}. Ton téléphone se repose un peu, et toi, tu as rendez-vous avec Dieu.', 'Me voilà{n}. Pose tout le reste un instant. Ce moment est pour toi et pour Dieu.', 'Respire doucement{n}. C’est un moment à part avec Dieu, et je reste près de toi.'],
+      direct: ['C’est l’heure{n} ! Le téléphone peut attendre, la Parole de Dieu passe en premier.', 'Tu avais choisi cette heure pour Dieu{n}, et te voilà. Allons-y ensemble !', 'On y va{n} ! Chaque lecture te fait grandir, une page après l’autre.'],
+      taquin: ['Coucou{n} ! J’ai mis ton téléphone sous mon aile. Je te le rends après la lecture.', 'Toc, toc{n}, c’est Rhema ! Les notifications font la sieste, et nous, on ouvre la Bible.', 'Pas de panique{n} ! Ton téléphone n’est pas cassé. C’est juste l’heure de lire.'],
+    },
     premiere: {
       doux: ['On commence ensemble{n} ? Ta première lecture : {ch}.'], direct: ['Première lecture{n} : {ch}. On se lance !'], taquin: ['Première page, première aventure{n} : {ch}. Tu viens ?'],
     },
@@ -197,7 +202,7 @@ const Mascotte = (() => {
       doux: ['C’est ton temps de lecture : {ch}. On prend un moment ensemble ?'], direct: ['C’est l’heure de ta lecture : {ch}. On y va !'], taquin: ['Ding dong ! {ch}, c’est maintenant. Tu viens ?'],
     },
   };
-  const POSES = { jour: 'accueil', commence: 'lecture', premiere: 'invite', retour: 'tendre', fini: 'celebre', lu: 'joie', livre: 'celebre', parcours: 'celebre', serie: 'clin', soir: 'repos', memoire: 'clin', bientot: 'rappel', maintenant: 'rappel', invite: 'invite', connaissance: 'accueil' };
+  const POSES = { jour: 'accueil', commence: 'lecture', verrou: 'lecture', premiere: 'invite', retour: 'tendre', fini: 'celebre', lu: 'joie', livre: 'celebre', parcours: 'celebre', serie: 'clin', soir: 'repos', memoire: 'clin', bientot: 'rappel', maintenant: 'rappel', invite: 'invite', connaissance: 'accueil' };
   const ETAPES = [3, 7, 14, 21, 30, 50, 75, 100, 150, 200, 250, 300, 365];
   const PAUSE = 3; // jours sans lecture avant de parler d'un retour
 

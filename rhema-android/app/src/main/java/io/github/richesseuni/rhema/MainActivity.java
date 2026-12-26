@@ -118,6 +118,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         devant = false;
+        VoixRhema.innocenter(this);
         Ecran e = Ecran.obtenir(this);
         if (!e.auDessus()) { // au-dessus du système, la lecture continue sans s'interrompre
             e.taire(true);

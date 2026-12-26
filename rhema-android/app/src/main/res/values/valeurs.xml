@@ -8,7 +8,7 @@
     <style name="Rhema" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/nuit</item>
         <item name="android:colorPrimary">@color/nuit</item>
-        <item name="android:colorAccent">#FFC15E</item>
+        <item name="android:colorAccent">#825200</item> <!-- lisible sur le blanc des fenêtres d’Android -->
         <item name="android:statusBarColor">@color/nuit</item>
         <item name="android:navigationBarColor">@color/nuit</item>
     </style>

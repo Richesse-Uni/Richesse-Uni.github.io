@@ -133,6 +133,8 @@ await attendre('avant l’heure, le téléphone est libre', () => devant() !== A
 await attendre(`à ${heure}, la lecture s’impose toute seule`, () => fenetre() && !couvert(), 200);
 await pause(2500); photo('verrou');
 assert.match(sh('settings get global zen_mode'), /1/); console.log('✓ les autres notifications sont en silence');
+assert.match(sh('dumpsys notification').split('\n').filter(l => /ConsolidatedPolicy/.test(l)).join(' '), /MEDIA/); console.log('✓ le silence laisse passer la voix de Rhema');
+assert(await js('S.encours.salue > Date.now() - 60000')); console.log('✓ elle accueille quand la lecture est à l’écran :', await js('guide.accueil(S.encours)'));
 
 // Il ne suffit pas que Rhema revienne : pendant et après chaque tentative, rien d'autre ne doit apparaître, pas même un instant.
 async function evasion(nom, action) {
@@ -214,7 +216,7 @@ const alarme = sh(`dumpsys alarm`).includes(APP); assert(alarme); console.log('�
 // La lecture du jour est faite, puis l'heure est changée : le téléphone doit se bloquer de nouveau, depuis une autre appli.
 if (PLAY) { sh(`appops set ${APP} SCHEDULE_EXACT_ALARM allow`); await pause(3000); sh(`am start -n ${APP}/.MainActivity`); await attendre('l’heure exacte est accordée', async () => JSON.parse(await js('Natif.etat()')).alarme === true, 30); }
 const plus = k => { const [h, m] = sh('date +%H:%M').trim().split(':').map(Number), t = (h * 60 + m + k) % 1440; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
-const regler = async h => { sh(`am start -n ${APP}/.MainActivity`); await pause(1500); await js('location.hash = "#/reglages"'); await pause(1500); await js(`(() => { const i = document.querySelector('input[type=time]'); i.value = '${h}'; i.dispatchEvent(new Event('change')); })()`); await pause(800); };
+const regler = async h => { sh(`am start -n ${APP}/.MainActivity`); await pause(1500); await js('location.hash = "#/reglages"'); await pause(1500); await js(`(() => { const i = document.querySelector('[data-h] + input'); i.value = '${h}'; i.dispatchEvent(new Event('change')); })()`); await pause(800); };
 let h2 = plus(2); await regler(h2);
 assert.match(await js('annonceProchain()'), /aujourd’hui/); console.log('✓', await js('annonceProchain()'));
 sh('am start -a android.settings.SETTINGS'); await pause(1500); assert(!fenetre());
@@ -280,6 +282,8 @@ await js('window.__v = []; parole.recu = (r => function (e, t) { __v.push([Date.
 await attendre('Rhema parle avec sa voix', async () => await js('__v.some(x => x[1] === "fini") && !guide.fin'), 120);
 const duree = await js('__v.find(x => x[1] === "fini")[0] - __v.find(x => x[1] === "verset")[0]'); assert(duree > 1500 && duree < 60000, `durée ${duree}`);
 assert.match(await js('Natif.journal()'), /Voix de Rhema : prête en/); assert.doesNotMatch(await js('Natif.journal()'), /Voix de Rhema impossible/); console.log('✓ elle a parlé', duree / 1000, 's :', JSON.stringify(await voixRhema()));
+await js('__v = []; window.__t = Date.now(); guide.dire("Coucou ! Moi, c’est Rhema. On lit ensemble ?", () => {})'); await attendre('elle répète', async () => await js('__v.some(x => x[1] === "verset")'), 30);
+const attente = await js('__v[0][0] - __t'); assert(attente < 4000, `elle répète après ${attente} ms`); console.log('✓ elle répète sans recalculer, après', attente, 'ms, roucoulement compris'); await js('guide.taire()');
 await js('__v = []; Natif.lire(JSON.stringify(["Louez l’Éternel, vous toutes les nations.", "", "Louez l’Éternel !"]), 1.25)');
 if (!(await voixRhema()).lente) await attendre('elle lit les versets l’un après l’autre', async () => (await js('__v.map(x => x[1] + x[2]).join(" ")')) === 'verset0 fini0 verset1 fini1 verset2 fini2', 120);
 await js('__v = []; Natif.lire(JSON.stringify(Array(8).fill("Ta parole est une lampe à mes pieds, et une lumière sur mon sentier.")), 1)'); await attendre('(elle commence)', async () => await js('__v.length > 0'), 60);

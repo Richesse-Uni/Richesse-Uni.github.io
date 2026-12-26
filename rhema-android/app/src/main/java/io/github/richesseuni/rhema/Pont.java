@@ -171,6 +171,23 @@ final class Pont {
         });
     }
 
+    /** Rhema peut parler d'elle-même : l'application est à l'écran, le téléphone n'est pas en silencieux, et on n'écoute rien d'autre. */
+    @JavascriptInterface
+    public boolean peutParler() {
+        AudioManager a = c.getSystemService(AudioManager.class);
+        return MainActivity.devant && !Etat.verrou(c) && !ecran.enEcoute() && a.getMode() == AudioManager.MODE_NORMAL && a.getRingerMode() != AudioManager.RINGER_MODE_SILENT && !a.isMusicActive();
+    }
+
+    /** Quelqu'un est devant l'écran : au début du blocage, le téléphone est souvent éteint dans une poche. */
+    @JavascriptInterface public boolean face() { return !Etat.verrou(c) || BlocageService.enFace; }
+
+    @JavascriptInterface
+    public void preparer(String texte, double vitesse) {
+        h.post(() -> {
+            if (MainActivity.devant && !Etat.verrou(c) && !ecran.enEcoute()) ecran.parole.preparer(texte, (float) vitesse);
+        });
+    }
+
     @JavascriptInterface
     public void seTaire() {
         h.post(() -> {

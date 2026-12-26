@@ -16,6 +16,7 @@ import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.content.pm.ServiceInfo;
 import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.AudioPlaybackConfiguration;
 import android.net.Uri;
@@ -57,6 +58,10 @@ public class BlocageService extends Service {
     private long dernierRappel;
     private String dernierEtat = "";
     private boolean microDeclare, appel;
+
+    /** La lecture est vraiment sous les yeux : écran allumé, déverrouillé, sans appel ni réveil. */
+    static volatile boolean enFace;
+    private AudioFocusRequest musique;
 
     private final BroadcastReceiver ecranEteint = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) { tic(); }
@@ -174,6 +179,8 @@ public class BlocageService extends Service {
     public void onDestroy() {
         h.removeCallbacksAndMessages(null);
         unregisterReceiver(ecranEteint);
+        enFace = false;
+        couperMusique(false);
         courant = null;
         super.onDestroy();
     }
@@ -184,6 +191,8 @@ public class BlocageService extends Service {
         if (!Etat.verrou(this)) {
             if (e.auDessus() && !MainActivity.devant) ouvrirLecture();
             e.decouvrir();
+            enFace = false;
+            couperMusique(false);
             if (MainActivity.courante != null) MainActivity.courante.plein();
             Silence.retablir(this);
             stopForeground(STOP_FOREGROUND_REMOVE);
@@ -196,6 +205,11 @@ public class BlocageService extends Service {
 
         // Sous la fenêtre, l'activité reste au premier plan : le micro lui est ainsi réservé, et rien
         // d'autre n'apparaît si Android retire la fenêtre un instant.
+        if (enFace == libre) {
+            enFace = !libre;
+            if (enFace) couperMusique(true); // pas avant : un réveil peut sonner à la même heure
+            annoncer(e, "face", enFace);
+        }
         boolean partie = !libre && (!MainActivity.devant || MainActivity.delaissee(e.auDessus()));
         String etat = "devant=" + MainActivity.devant + " partie=" + partie + " libre=" + libre + " fenetre=" + e.auDessus() + " garde=" + (Garde.active != null) + " appel=" + enAppel() + " app=" + Garde.devant;
         if (!etat.equals(dernierEtat)) Log.i(Etat.TAG, dernierEtat = etat);
@@ -250,14 +264,29 @@ public class BlocageService extends Service {
         return false;
     }
 
+    private static void annoncer(Ecran e, String quoi, boolean en) {
+        try {
+            e.envoyer(quoi, new JSONObject().put("en", en));
+        } catch (JSONException x) {
+            Log.e(Etat.TAG, quoi, x);
+        }
+    }
+
+    /** La musique et les vidéos se mettent en pause pendant la lecture, puis reprennent : Rhema doit être entendue, et entendre. */
+    private void couperMusique(boolean oui) {
+        AudioManager a = getSystemService(AudioManager.class);
+        if (oui && musique == null) a.requestAudioFocus(musique = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build());
+        if (!oui && musique != null) {
+            a.abandonAudioFocusRequest(musique);
+            musique = null;
+        }
+    }
+
     private void annoncerAppel(Ecran e) {
         if (appel == enAppel()) return;
         appel = !appel;
-        try {
-            e.envoyer("appel", new JSONObject().put("en", appel));
-        } catch (JSONException x) {
-            Log.e(Etat.TAG, "appel", x);
-        }
+        annoncer(e, "appel", appel);
     }
 
     static boolean arrete() { return courant == null; }

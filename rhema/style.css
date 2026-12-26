@@ -63,7 +63,7 @@ button:active { transform: translateY(1px); }
 button:disabled { opacity: .45; cursor: default; transform: none; }
 :focus-visible { outline: 3px solid var(--lampe); outline-offset: 2px; }
 
-input:is([type=text], [type=email], [type=password]), input[type=search], input[type=time], textarea, select {
+input:is([type=text], [type=email], [type=password]), input[type=search], textarea, select {
   width: 100%; min-height: 3rem; padding: .625rem .875rem; border-radius: .75rem;
   border: 1px solid var(--trait); background: var(--carte);
 }
@@ -153,6 +153,14 @@ main.plein { padding-bottom: calc(2rem + var(--bas)); }
 .pas { display: inline-flex; align-items: center; gap: .25rem; }
 .pas button { width: 3rem; padding: 0; font-size: 1.25rem; }
 .pas output { min-width: 2.25rem; text-align: center; font-weight: 600; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.heures { display: grid; grid-template-columns: repeat(6, 1fr); gap: .25rem; }
+.heures button { padding: 0; min-height: 2.5rem; font-variant-numeric: tabular-nums; }
+.heures button[aria-pressed=true] { background: var(--action); border-color: var(--action); color: var(--sur-action); }
+.choix-heure { gap: .75rem; }
+.choix-heure > .rang { flex-wrap: wrap; }
+.choix-heure .heure { font-size: 1.875rem; background: none; color: var(--action); }
+.choix-heure > .rang > [data-m] { padding-inline: .625rem; white-space: nowrap; }
+.valider { position: sticky; bottom: calc(-1.25rem - var(--bas)); margin: 0 -1.25rem calc(-1.25rem - var(--bas)); padding: .75rem 1.25rem calc(1.25rem + var(--bas)); background: var(--carte); border-top: 1px solid var(--trait); }
 .jours { display: grid; grid-template-columns: repeat(7, 1fr); gap: .25rem; }
 .jours button { padding: 0; min-height: 2.75rem; }
 .jours button[aria-pressed=true] { background: var(--action); border-color: var(--action); color: var(--sur-action); }

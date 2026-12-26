@@ -6,7 +6,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
 
-/** Ne pas déranger pendant la lecture : seuls les appels et les réveils passent. */
+/** Ne pas déranger pendant la lecture : seuls les appels et les réveils passent, et la voix de Rhema. */
 final class Silence {
     private Silence() {}
 
@@ -22,7 +22,7 @@ final class Silence {
         int categories = Policy.PRIORITY_CATEGORY_CALLS | Policy.PRIORITY_CATEGORY_REPEAT_CALLERS;
         int effets = 0;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            categories |= Policy.PRIORITY_CATEGORY_ALARMS;
+            categories |= Policy.PRIORITY_CATEGORY_ALARMS | Policy.PRIORITY_CATEGORY_MEDIA; // sans MEDIA, Android rend Rhema muette
             effets = Policy.SUPPRESSED_EFFECT_PEEK | Policy.SUPPRESSED_EFFECT_LIGHTS | Policy.SUPPRESSED_EFFECT_AMBIENT;
         }
         n.setNotificationPolicy(new Policy(categories, Policy.PRIORITY_SENDERS_ANY, Policy.PRIORITY_SENDERS_ANY, effets));

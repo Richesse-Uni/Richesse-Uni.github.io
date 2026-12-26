@@ -63,6 +63,9 @@ final class VoixRhema {
         return m.totalMem > 3_300_000_000L && prefs(c).getInt("chutes", 0) < 2;
     }
 
+    /** « chutes » compte les chargements qui ont fait tomber l'application. Tout va bien, ou la personne est partie : on repart de zéro. */
+    static void innocenter(Context c) { if (prefs(c).getInt("chutes", 0) == 1) prefs(c).edit().putInt("chutes", 0).apply(); }
+
     static boolean prete(Context c) { return new File(dossier(c), "complet").exists(); }
 
     /** La personne peut préférer la voix du téléphone, et récupérer la place. */
