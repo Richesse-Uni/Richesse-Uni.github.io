@@ -112,6 +112,7 @@ public class MainActivity extends Activity {
         plein();
         Ecran.obtenir(this).envoyer("etat", null);
         MiseAJour.chercher(getApplicationContext(), false, null);
+        VoixRhema.chercher(getApplicationContext(), false);
     }
 
     @Override

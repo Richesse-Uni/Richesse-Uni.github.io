@@ -64,9 +64,9 @@ final class Ecran {
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     private Ecran(Context app) {
         c = app;
-        voix = new Voix(app, (e, t) -> envoyerTexte("voix", e, t));
-        dictee = new Dictee(app, (e, t) -> envoyerTexte("voix", e, t));
-        parole = new Parole(app, (e, t) -> H.post(() -> envoyerTexte("parole", e, t)));
+        voix = new Voix(app, (e, t) -> dire("voix", e, t));
+        dictee = new Dictee(app, (e, t) -> dire("voix", e, t));
+        parole = new Parole(app, (e, t) -> H.post(() -> dire("parole", e, t)));
         if ((app.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true); // tests
         contexte = new MutableContextWrapper(app);
         web = new WebView(contexte);
@@ -212,7 +212,7 @@ final class Ecran {
         web.evaluateJavascript("window.Rhema && Rhema.natif(" + JSONObject.quote(type) + "," + (d == null ? "null" : d.toString()) + ")", null);
     }
 
-    private void envoyerTexte(String type, String e, String t) {
+    void dire(String type, String e, String t) {
         try {
             envoyer(type, new JSONObject().put("e", e).put("t", t));
         } catch (JSONException x) {

@@ -9,7 +9,6 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
@@ -22,15 +21,11 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -41,7 +36,6 @@ import java.util.concurrent.Executors;
  * Reçoit aussi la réponse de l'installateur d'Android.
  */
 public class MiseAJour extends BroadcastReceiver {
-    private static final String SOURCE = "https://github.com/Richesse-Uni/Richesse-Uni.github.io/releases/download/rhema/";
     private static final long SIX_HEURES = 6 * 3600_000L, CALME = 15 * 60_000L;
     private static final ExecutorService FIL = Executors.newSingleThreadExecutor();
 
@@ -121,7 +115,7 @@ public class MiseAJour extends BroadcastReceiver {
 
     private static void travailler(Context c, boolean voulue) throws IOException, JSONException, NoSuchAlgorithmException {
         if (voulue) dire("cherche", "");
-        HttpURLConnection h = ouvrir(c, "version.json", 0);
+        HttpURLConnection h = Telechargement.ouvrir(c, "version.json", 0);
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         try (InputStream i = h.getInputStream()) { Moteur.copier(i, o, new byte[8192]); }
         JSONObject v = new JSONObject(new String(o.toByteArray(), StandardCharsets.UTF_8));
@@ -145,57 +139,23 @@ public class MiseAJour extends BroadcastReceiver {
         if (voulue || seule(c) && !MainActivity.devant) installer(c);
     }
 
-    private static HttpURLConnection ouvrir(Context c, String nom, long depuis) throws IOException {
-        String base = SOURCE;
-        File essai = new File(c.getFilesDir(), "maj-source.txt");
-        if ((c.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0 && essai.exists()) base = new String(Files.readAllBytes(essai.toPath()), StandardCharsets.UTF_8).trim(); // tests
-        HttpURLConnection h = (HttpURLConnection) new URL(base + nom).openConnection();
-        h.setConnectTimeout(15_000);
-        h.setReadTimeout(30_000);
-        h.setUseCaches(false);
-        h.setRequestProperty("User-Agent", "Rhema");
-        if (depuis > 0) h.setRequestProperty("Range", "bytes=" + depuis + "-");
-        int r = h.getResponseCode();
-        if (r != 200 && r != 206) throw new IOException(nom + " : " + r);
-        return h;
-    }
-
     private static void telecharger(Context c, JSONObject f, int code) throws IOException, JSONException, NoSuchAlgorithmException {
         File partiel = new File(c.getNoBackupFilesDir(), "maj-" + code + ".partiel");
         File[] restes = c.getNoBackupFilesDir().listFiles((d, n) -> n.endsWith(".partiel") && !n.equals(partiel.getName()));
         if (restes != null) for (File r : restes) r.delete();
-        long taille = f.getLong("taille"), deja = partiel.length();
+        long taille = f.getLong("taille");
         if (c.getNoBackupFilesDir().getUsableSpace() < 2 * taille + 50_000_000L) throw new IOException("place insuffisante");
         pourcent = 0;
         dire("telecharge", "");
-        if (deja < taille) {
-            HttpURLConnection h = ouvrir(c, f.getString("fichier"), deja); // reprend un téléchargement interrompu
-            boolean suite = h.getResponseCode() == 206;
-            long recu = suite ? deja : 0;
-            byte[] b = new byte[1 << 16];
-            try (InputStream i = h.getInputStream(); OutputStream o = new FileOutputStream(partiel, suite)) {
-                for (int n; (n = i.read(b)) > 0; ) {
-                    o.write(b, 0, n);
-                    recu += n;
-                    int p = (int) (100 * recu / taille);
-                    if (p != pourcent) {
-                        pourcent = p;
-                        Ecran.signaler("maj");
-                    }
-                }
+        long[] recu = {0};
+        Telechargement.prendre(c, f.getString("fichier"), partiel, fichier(c), taille, f.getString("sha256"), n -> {
+            recu[0] += n;
+            int p = (int) (100 * recu[0] / taille);
+            if (p != pourcent) {
+                pourcent = p;
+                Ecran.signaler("maj");
             }
-        }
-        MessageDigest m = MessageDigest.getInstance("SHA-256");
-        byte[] b = new byte[1 << 16];
-        try (InputStream i = new FileInputStream(partiel)) { for (int n; (n = i.read(b)) > 0; ) m.update(b, 0, n); }
-        StringBuilder s = new StringBuilder();
-        for (byte x : m.digest()) s.append(String.format("%02x", x));
-        if (!s.toString().equals(f.getString("sha256"))) {
-            partiel.delete();
-            throw new IOException("fichier incomplet ou modifié");
-        }
-        fichier(c).delete();
-        if (!partiel.renameTo(fichier(c))) throw new IOException("renommage");
+        });
         prefs(c).edit().putInt("prete", code).commit();
     }
 

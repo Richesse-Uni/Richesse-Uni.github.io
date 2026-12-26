@@ -1,6 +1,6 @@
 // Rhema ne doit jamais inventer : ses références existent, ses messages suivent la situation, ses rappels restent mesurés.
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
-const M = require('../../rhema/mascotte.js'), { fusion, extraire } = require('../../rhema/compte.js');
+const M = require('../../rhema/mascotte.js'), Coeur = require('../../rhema/coeur.js'), { fusion, extraire } = require('../../rhema/compte.js');
 const R = path.join(__dirname, '../../rhema'), lire = f => JSON.parse(fs.readFileSync(path.join(R, f)));
 const VERS = { lsg: 'bible', darby: 'versions/darby', martin: 'versions/martin' };
 const C = o => ({ jour: 20000, nom: 'Sam', ch: 'Genèse 4 à 6', sans: 1, lu: false, soir: false, serie: 1, ...o });
@@ -29,7 +29,7 @@ test('Rhema redit chaque verset avec ses mots, sans le faire passer pour le text
   }
 });
 test('motivations et freins mènent à des thèmes qui existent, chaque situation a son image', () => {
-  for (const [, t] of [...Object.values(M.MOTIFS), ...Object.values(M.FREINS)]) for (const x of t.split(' ')) assert(M.THEMES[x], x);
+  for (const [, t] of [...Object.values(M.MOTIFS), ...Object.values(M.FREINS)]) for (const x of t.split(' ')) assert(Coeur.THEMES[x], x);
   for (const k of M.PROPOSES) assert(M.THEMES[k], k);
   for (const p of [...Object.values(M.POSES), ...M.REPONSES.map(r => r[1])]) assert(fs.existsSync(path.join(R, `mascotte/${p}.webp`)), p);
   for (const k of Object.keys(M.DIRE)) { assert(M.POSES[k], k); for (const t of ['doux', 'direct', 'taquin']) assert(M.DIRE[k][t]?.length, `${k} ${t}`); }

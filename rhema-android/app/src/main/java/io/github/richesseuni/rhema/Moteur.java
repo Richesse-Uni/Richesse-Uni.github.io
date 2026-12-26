@@ -60,7 +60,7 @@ final class Moteur {
         for (int n; (n = i.read(b)) > 0; ) o.write(b, 0, n);
     }
 
-    private static void effacer(File d) {
+    static void effacer(File d) {
         File[] l = d.listFiles();
         if (l != null) for (File f : l) f.delete();
         d.delete();

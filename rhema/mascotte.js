@@ -1,4 +1,4 @@
-/* Rhema, la colombe : ce qu'elle sait de la personne, ce qu'elle choisit de dire, et quand.
+/* Rhema, la colombe : ce qu'elle demande, sa façon de parler, et quand elle parle. Le choix des versets selon la personne est dans coeur.js.
    Tout se passe sur le téléphone. Ses phrases sont écrites ici. Elle redit un verset avec ses mots pour encourager, sans guillemets,
    et la référence en dessous mène au vrai texte de la Bible. Elle n'invente ni verset, ni référence, ni progrès. */
 'use strict';
@@ -25,6 +25,8 @@ const Mascotte = (() => {
     motivation: ['Le manque de motivation', 'gout', 'Pas besoin d’en avoir envie pour commencer. Lis le premier verset, et vois.'],
     comprendre: ['La difficulté à comprendre', 'comprendre', 'Un passage te semble difficile ? Continue, et note ta question pour plus tard.'],
     regularite: ['Le manque de régularité', 'perseverance', 'On ne compte pas les jours manqués. On lit aujourd’hui.'],
+    lire: ['Je n’aime pas beaucoup lire', 'gout', 'Lire n’est pas ton passe-temps préféré, je sais. Écoute-toi lire à voix haute : c’est presque une histoire qu’on te raconte.'],
+    fatigue: ['La fatigue', 'fatigue', 'Même avec peu d’énergie, un petit passage peut te faire du bien.'],
   };
   const TONS = { doux: 'Doux et rassurant', direct: 'Direct et motivant', taquin: 'Taquin et amusant', melange: 'Un mélange des trois' };
 
@@ -220,7 +222,8 @@ const Mascotte = (() => {
     if (buts.length) { const b = MOTIFS[pris(buts, k)]; const n = Math.floor(k / buts.length); return { theme: pris(b[1].split(' '), n), texte: pris(b[2], n) }; }
     return { theme: 'lecture', texte: '' };
   }
-  const verset = (theme, k) => { const [ref, contexte] = pris(THEMES[theme][1], k); return { ref, contexte, parole: PAROLES[ref] }; };
+  const verset = (theme, k) => { const [ref, contexte] = pris((THEMES[theme] || THEMES.lecture)[1], k); // les autres thèmes sont dans coeur.js
+    return { ref, contexte, parole: PAROLES[ref] }; };
 
   /** @returns {{quoi, pose, texte, theme?, ref?, contexte?, parole?}} */
   function message(p, c, quoi = situation(p, c)) {
@@ -238,10 +241,10 @@ const Mascotte = (() => {
 
   /* ---------- Les rappels des sept prochains jours ---------- */
   const JOURS = 7, AVANCE = 10 * 60000;
-  /** @param o { maintenant, rdvs, arme, fait(id), contexte(k) } ; contexte(k) : la situation dans k jours si rien n'est lu d'ici là
+  /** @param o { maintenant, rdvs, arme, fait(id), contexte(k), message } ; message(p, c, quoi) : le choix de coeur.js, sinon celui d'ici ; contexte(k) : la situation dans k jours si rien n'est lu d'ici là
       @returns {{t, titre, texte, ref?, parole?}[]} jamais plus de sept jours : sans nouvelles, Rhema se tait. */
   function rappels(p, o) {
-    const r = [];
+    const r = [], dire = o.message || message;
     if (!p?.rappel && !p?.soir) return r;
     const a = (k, h) => { const d = new Date(o.maintenant); d.setDate(d.getDate() + k); d.setHours(+h.slice(0, 2), +h.slice(3), 0, 0); return d; };
     for (let k = 0; k < JOURS; k++) {
@@ -251,10 +254,10 @@ const Mascotte = (() => {
       rs.forEach((x, i) => {
         if (k === 0 && o.fait(x.id)) return;
         const t = a(k, x.h).getTime() - (o.arme ? AVANCE : 0), quoi = c.sans !== null && c.sans >= PAUSE ? 'invite' : o.arme ? 'bientot' : 'maintenant';
-        const m = message(p, { ...c, jour: c.jour + i, ch: c.titres ? c.titres(x) : c.ch }, quoi);
-        r.push({ t, titre: 'Rhema', texte: m.texte, ref: m.ref, parole: m.parole });
+        const m = dire(p, { ...c, jour: c.jour + i, ch: c.titres ? c.titres(x) : c.ch, chs: c.suivants ? c.suivants(x) : c.chs }, quoi);
+        r.push({ t, jour: c.jour, titre: 'Rhema', texte: m.texte, ref: m.ref, parole: m.parole, levier: m.levier, fait: m.fait });
       });
-      if (p.soir) { const m = message(p, c, 'soir'); r.push({ t: a(k, p.soirH || '21:00').getTime(), titre: 'Rhema', texte: m.texte, ref: m.ref, parole: m.parole }); }
+      if (p.soir) { const m = dire(p, c, 'soir'); r.push({ t: a(k, p.soirH || '21:00').getTime(), jour: c.jour, titre: 'Rhema', texte: m.texte, ref: m.ref, parole: m.parole }); }
     }
     return r.filter(x => x.t > o.maintenant + 30000).sort((x, y) => x.t - y.t);
   }

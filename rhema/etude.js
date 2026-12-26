@@ -338,8 +338,8 @@ async function imageVerset(t, o) {
 const parole = {
   suite: null, i: 0, joue: false,
   async lancer(l, c, de = 0) {
-    this.suite = { l, c, de }; this.joue = true; this.montrer();
-    const vs = (await chapVersion(S.vue.version, l, c)).slice(de);
+    guide.finir(); this.suite = { l, c, de }; this.joue = true; this.montrer();
+    const vs = (await chapVersion(S.vue.version, l, c)).slice(de).map(Diction.dire);
     if (!this.suite) return;
     if (N) return N.lire(JSON.stringify(vs), S.vue.vitesse);
     if (!window.speechSynthesis) return this.recu('erreur', 'Ce navigateur ne sait pas lire à voix haute.');
@@ -353,7 +353,7 @@ const parole = {
   taire() { this.n = null; if (N) N.seTaire(); else if (window.speechSynthesis) speechSynthesis.cancel(); },
   arreter() { if (!this.suite) return; this.taire(); this.suite = null; this.joue = false; this.montrer(); vue.querySelector('.parle')?.classList.remove('parle'); },
   async recu(e, t) {
-    const s = this.suite; if (!s) return e === 'erreur' && guide.erreur(t);
+    const s = this.suite; if (!s) return guide.recu(e, t);
     if (e === 'erreur') { this.arreter(); return dire(t); }
     const i = s.de + +t;
     if (e === 'verset') { this.i = i; vue.querySelector('.parle')?.classList.remove('parle'); const p = enVue(`${s.l}.${s.c}.${i + 1}`); if (p) { p.classList.add('parle'); p.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }
@@ -563,6 +563,7 @@ appliquerTheme();
 (async () => {
   try { let noms; [LIVRES, noms] = await Promise.all([json('bible/index.json'), json('bible/noms.json')]); Ecoute.definirNoms(noms); }
   catch (e) { vue.innerHTML = '<div class="pile"><h1>Le texte de la Bible n’a pas pu se charger</h1><p>Vérifie ta connexion, puis rouvre l’application.</p></div>'; return; }
+  await chargerCles();
   if (N) programmer();
   compte.demarrer(); synchroniserVerrou(); afficher(); ouvrirVersetVoulu();
   if (N) N.pret(); else if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');

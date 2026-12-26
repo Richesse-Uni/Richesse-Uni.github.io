@@ -1,14 +1,18 @@
 package io.github.richesseuni.rhema;
 
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 
 import org.json.JSONArray;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
-/** La voix du téléphone : lit un chapitre (hors blocage), accueille et encourage. */
+/** Lit un chapitre (hors blocage), accueille et encourage : avec la voix de Rhema si elle est là, sinon avec celle du téléphone. */
 final class Parole {
     interface Sortie { void dire(String evenement, String texte); }
 
@@ -18,13 +22,31 @@ final class Parole {
     private boolean prete;
     private JSONArray attente;
     private float vitesse;
+    private final Colombe colombe;
 
     Parole(Context c, Sortie s) {
         this.c = c;
         this.sortie = s;
+        colombe = new Colombe(c, s);
     }
 
-    void lire(JSONArray versets, float vitesse) {
+    /**
+     * @param elle Rhema parle pour elle-même ; sinon, elle lit la Bible.
+     * @return vrai si c'est sa voix, et non celle du téléphone.
+     */
+    boolean lire(JSONArray textes, float vitesse, boolean elle) {
+        arreter();
+        if (!VoixRhema.active(c) || !elle && VoixRhema.prefs(c).getBoolean("lente", false)) {
+            telephone(textes, elle ? .95f * vitesse : vitesse);
+            return false;
+        }
+        List<String> l = new ArrayList<>();
+        for (int i = 0; i < textes.length(); i++) l.add(textes.optString(i));
+        colombe.lire(l, vitesse, elle, () -> new Handler(Looper.getMainLooper()).post(() -> telephone(textes, vitesse)));
+        return true;
+    }
+
+    private void telephone(JSONArray versets, float vitesse) {
         attente = versets;
         this.vitesse = vitesse;
         if (tts != null) {
@@ -57,7 +79,14 @@ final class Parole {
     }
 
     void arreter() {
+        colombe.arreter();
         attente = null;
         if (prete) tts.stop();
+    }
+
+    /** Se taire et rendre la mémoire, avant d'écouter. */
+    void reposer() {
+        arreter();
+        colombe.reposer();
     }
 }
