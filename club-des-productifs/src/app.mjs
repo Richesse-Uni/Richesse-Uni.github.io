@@ -211,9 +211,9 @@ async function router(req, ip) {
 }
 
 export async function traiter(req, { ip = 'inconnue' } = {}) {
-  let rep;
+  let rep, demo = false;
   try {
-    config();
+    demo = config().prestataire === 'simulation';
     const tete = req.method === 'HEAD';
     rep = await router(tete ? new Request(req.url, { headers: req.headers }) : req, ip);
     if (tete) rep = new Response(null, rep);
@@ -224,6 +224,7 @@ export async function traiter(req, { ip = 'inconnue' } = {}) {
       : 'Une erreur est survenue. Rien n’a été perdu : réessayez dans quelques instants.', { status: 500, headers: { 'content-type': 'text/plain; charset=utf-8' } });
   }
   for (const [k, v] of Object.entries(entetesSecurite)) rep.headers.set(k, v);
+  if (demo) rep.headers.set('x-robots-tag', 'noindex'); // une démonstration ne doit pas sortir dans les moteurs de recherche
   if (!rep.headers.has('cache-control')) rep.headers.set('cache-control', 'private, no-store');
   return rep;
 }

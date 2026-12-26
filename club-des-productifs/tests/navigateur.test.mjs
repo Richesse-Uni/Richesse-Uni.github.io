@@ -69,3 +69,12 @@ test('Contraste des textes conforme (4,5:1 ou 3:1 en grand)', o, async () => {
     assert.deepEqual(faibles, [], u);
   }
 });
+test('démonstration : exemples publiés une seule fois, hors des moteurs de recherche', o, async () => {
+  const { preparerDemonstration } = await import('../src/exemples.mjs');
+  await bd.requete('TRUNCATE evenements CASCADE');
+  assert.deepEqual((await Promise.all([preparerDemonstration(), preparerDemonstration()])).sort(), [false, true]);
+  assert.equal((await bd.requete('SELECT 1 FROM evenements')).length, 4);
+  await bd.requete(`DELETE FROM evenements WHERE slug = 'productivite-et-repos'`);
+  assert.equal(await preparerDemonstration(), false); // un exemple supprimé ne revient pas
+  assert.equal((await fetch(U)).headers.get('x-robots-tag'), 'noindex');
+});

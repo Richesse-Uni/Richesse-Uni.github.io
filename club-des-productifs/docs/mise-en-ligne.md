@@ -75,3 +75,9 @@ Conservez le même `SECRET_APPLICATION`, sinon les liens personnels des inscrits
 Les journaux sont en JSON, sans nom, numéro ni clé.
 
 `npm run exemples` crée en brouillon les quatre événements cités dans le cahier des charges.
+
+## Site de démonstration
+
+Avec `PAIEMENT_SIMULATION=oui` et sans clé Stripe, le site devient une démonstration : bandeau en haut des pages, paiements simulés, pages exclues des moteurs de recherche. Sur Netlify, les quatre exemples sont publiés à la première visite, une seule fois.
+
+Gardez la démonstration et le vrai site dans deux projets Netlify séparés : leurs données ne doivent pas se mélanger.
