@@ -4,3 +4,4 @@ Gemfile.lock
 vendor/
 .bundle/
 __pycache__/
+rhema/voix/*.tmp.mp3
