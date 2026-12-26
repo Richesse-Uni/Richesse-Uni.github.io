@@ -44,6 +44,22 @@ const insecable = t => t.replace(/ ([?!:;»])/g, '\u00a0$1').replace(/« /g, '«
 const motRhema = async m => m.ref ? `<figure class="redit"><p>${esc(insecable(m.parole))}</p><blockquote class="bible">«\u00a0${esc(await texteVerset(m.ref))}\u00a0»</blockquote><figcaption><a href="${lienVerset(m.ref)}">Lire ${titreVerset(m.ref)} dans la Bible</a><span>${m.contexte}</span></figcaption></figure>` : '';
 const bulle = (m, suite = '') => `<div class="phare rhema"><div class="rang"><img src="mascotte/${m.pose}.webp" width="104" height="104" alt="Rhema, la colombe"><p class="bulle">${esc(insecable(m.texte))}</p></div>${suite}</div>`;
 
+const ECOUTER = '<button class="large" data-r="redire">Écouter Rhema</button>';
+/** Après avoir posé la page : elle dit sa bulle, s'il y en a une ; sinon, elle finit de parler de la page d'avant. */
+const direBulle = seule => { if ($('[data-r=redire]')) guide.presenter($('.bulle').textContent, seule); else if (guide.fin) guide.taire(); };
+/** Une page encore vide : c'est elle qui explique. */
+const VIDES = {
+  versets: `Ici, je garde les versets que tu veux retenir. Choisis-en ${VERSETS_JOUR} par jour : touche un verset, puis « Retenir ». Je te les ferai réciter au bon moment, pour qu’ils restent.`,
+  lectures: 'Après chaque lecture, une page s’ouvrira ici. Tu pourras y écrire ce que tu as compris, et la parole qui t’a touché.',
+  notes: 'Tes notes arriveront ici. Dans la Bible, touche un verset, puis « Note ».',
+  tags: 'Ici, tu pourras ranger tes versets par thème. Dans la Bible, touche un verset, puis « Étiquettes ».',
+  marques: 'Tes versets surlignés arriveront ici. Touche un verset, puis une couleur. Pour n’en prendre qu’une partie, touche « Choisir les mots ».',
+  chercher: 'Que cherches-tu dans la Bible ? Écris un mot, ou une référence comme Jean 3.16.',
+  introuvable: 'Je n’ai rien trouvé. Essaie un seul mot, ou juste le début du mot.',
+  progres: 'Ta Bible de l’année commence ici. Chaque chapitre lu allumera une petite case.',
+};
+const bulleVide = k => bulle({ pose: k === 'chercher' || k === 'introuvable' ? 'question' : 'invite', texte: VIDES[k] }, ECOUTER);
+
 /** Ce qu'elle dit à voix haute : ses mots, puis la référence et le verset. */
 const aVoix = async m => [m.texte, m.parole, m.ref && `${titreVerset(m.ref)}. ${await texteVerset(m.ref)}`].filter(Boolean).map(x => /[.!?…]\s*»?$/.test(x.trim()) ? x : x.replace(/[\s,;:]+$/, '') + '.').join(' ');
 
@@ -60,14 +76,16 @@ const annonce = { dit: '', parti: 0 };
 async function brancherCarte() {
   const x = $('[data-r=tard]'), b = $('[data-r=ecouter]'), t = await aVoix(carte); if (!b || !b.isConnected) return;
   if (x) x.onclick = () => { if (guide.fin) guide.taire(); S.profil.vu = jour(); sauver(); VUES.accueil(); };
-  if (t === annonce.dit) b.textContent = 'Répéter';
-  guide.bouton(b, () => annonce.dit = t, t !== annonce.dit && guide.libre());
+  const neuf = t !== annonce.dit; if (neuf) { if (guide.fin) guide.taire(); } else b.textContent = 'Répéter';
+  guide.bouton(b, () => annonce.dit = t); if (neuf) guide.desQue(b);
 }
-/** L'application revient à l'écran, ou la page vient d'être touchée. */
+/** L'application revient à l'écran, ou la page vient d'être touchée. Après une minute d'absence, elle accueille de nouveau. */
 function saluer() {
-  const long = annonce.parti && Date.now() - annonce.parti > 600000; annonce.parti = 0;
+  const long = annonce.parti && Date.now() - annonce.parti > 60000; annonce.parti = 0;
   if (long) annonce.dit = '';
-  if (annonce.dit || guide.fin || parole.suite || !$('[data-r=ecouter]')) return;
+  if (guide.fin || parole.suite) return;
+  const b = guide.bulle; if (b && b.isConnected) { if (long) delete b.dataset.dit; return guide.desQue(b); }
+  if (annonce.dit || !$('[data-r=ecouter]')) return;
   if (long) VUES.accueil(); else brancherCarte();
 }
 
@@ -83,7 +101,7 @@ function brancherFin(e) {
     S.coeur.apres = [etatRhema().jour, ['verset', 'compris', 'concentration', 'reflechir', 'merci'][n]]; ecrireEtat(); prevoirRappels(); // elle en tiendra compte la prochaine fois
     carte.querySelector('img').src = `mascotte/${pose}.webp`; carte.querySelector('.bulle').textContent = insecable(t);
     z.innerHTML = `<p class="petit doux">Tu as répondu : ${dit}.</p>${suite === 'chapitres' ? `<div class="puces">${e.ch.map(c => `<a class="bouton" href="#/bible/${c.replace('.', '/')}">${titreChap(c)}</a>`).join('')}</div>` : ''}`;
-    if (guide.libre()) $('[data-r=redire]').click(); // elle répond à voix haute
+    const r = $('[data-r=redire]'); delete r.dataset.dit; guide.desQue(r); // elle répond à voix haute
   };
 }
 
@@ -91,7 +109,7 @@ function brancherFin(e) {
 const choix = (type, nom, liste, pris) => `<div class="choix">${liste.map(([k, t]) => `<label><input type="${type}" name="${nom}" value="${k}" ${pris.includes(k) ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>`;
 const coches = nom => [...vue.querySelectorAll(`[name=${nom}]:checked`)].map(x => x.value);
 const QUESTIONNAIRE = [
-  { html: () => `${bulle({ pose: 'question', texte: `J’aimerais apprendre à te connaître${S.nom ? ', ' + S.nom : ''}. Tu peux choisir plusieurs réponses, ou passer.` })}<h1>Qu’est-ce qui te donne envie de lire la Bible ?</h1>${choix('checkbox', 'but', Object.entries(Mascotte.MOTIFS).map(([k, x]) => [k, x[0]]), S.profil.but || [])}`,
+  { html: () => `${bulle({ pose: 'question', texte: `J’aimerais apprendre à te connaître${S.nom ? ', ' + S.nom : ''}. Tu peux choisir plusieurs réponses, ou passer.` }, ECOUTER)}<h1>Qu’est-ce qui te donne envie de lire la Bible ?</h1>${choix('checkbox', 'but', Object.entries(Mascotte.MOTIFS).map(([k, x]) => [k, x[0]]), S.profil.but || [])}`,
     lire() { S.profil.but = coches('but'); } },
   { html: () => `<h1>Qu’est-ce qui te freine parfois ?</h1><p class="doux">Il n’y a pas de mauvaise réponse. Rhema s’en sert pour t’aider, jamais pour te juger.</p>${choix('checkbox', 'frein', Object.entries(Mascotte.FREINS).map(([k, x]) => [k, x[0]]), S.profil.frein || [])}
       <label><span>Autre chose</span><span class="aide">Dis-le avec tes mots : Rhema s’en sert, sur ce téléphone, pour choisir ses versets.</span><input type="text" id="p-autre" maxlength="200" value="${esc(S.profil.autre)}"></label>`,
@@ -156,7 +174,7 @@ function bilan() {
   const ret = S.retenus.filter(x => x.d >= de).length, sus = S.retenus.filter(x => x.su).length, notes = S.journal.filter(x => x.d >= de && (x.compris || x.rhema || x.pas)).length;
   const lignes = [[ch, 'chapitre lu', 'chapitres lus'], [jours, 'jour avec la Parole', 'jours avec la Parole'], [ret, 'verset retenu', 'versets retenus'], [notes, 'lecture notée', 'lectures notées']];
   const mots = p.debut?.d === jour() ? 'Merci pour ta confiance. Voici ton point de départ : on le regardera ensemble dans quelques semaines.' : p.debut ? `Le ${dateLongue(p.debut.d)}, tu m’as dit ce qui te motivait. Regardons le chemin parcouru, et ce que tu aimerais travailler maintenant.` : ch ? 'Regardons ensemble le chemin parcouru ces 30 derniers jours.' : 'Ton chemin commence ici. Un premier chapitre, et on le regardera ensemble.';
-  return `${bulle({ pose: ch ? 'joie' : 'invite', texte: mots }, `<dl class="bilan">${lignes.map(([n, a, b]) => `<div><dt>${n > 1 ? b : a}</dt><dd>${n}</dd></div>`).join('')}</dl>`)}
+  return `${bulle({ pose: ch ? 'joie' : 'invite', texte: mots }, `<dl class="bilan">${lignes.map(([n, a, b]) => `<div><dt>${n > 1 ? b : a}</dt><dd>${n}</dd></div>`).join('')}</dl>${ECOUTER}`)}
     <p class="doux petit">Sur les 30 derniers jours.${sus ? ` En tout, ${sus > 1 ? `${sus} versets sont sus` : 'un verset est su'} par cœur.` : ''}</p>
     ${p.debut ? `<div><h3>Ton objectif du début</h3><p>${p.debut.but.filter(k => Mascotte.MOTIFS[k]).map(k => Mascotte.MOTIFS[k][0]).join(', ')}</p></div>` : ''}
     ${p.mots ? `<div><h3>Ce que tu m’as confié</h3><p class="bible">${esc(p.mots)}</p></div>` : ''}`;
@@ -171,7 +189,7 @@ Object.assign(VUES, {
         const fin = e === QUESTIONNAIRE.length - 1;
         poser(`<div class="pile-l"><div class="rang entre"><span class="doux petit">${e + 1} sur ${QUESTIONNAIRE.length}</span><a class="bouton nu" href="#/rhema">Annuler</a></div><div class="pile">${QUESTIONNAIRE[e].html()}</div>
           <div class="rang">${e ? '<button data-a="retour">Retour</button>' : ''}<button class="principal grandir" data-a="suite">${fin ? 'Enregistrer' : 'Continuer'}</button></div></div>`, { actif: 'reglages' });
-        if (e) $('[data-a=retour]').onclick = () => { QUESTIONNAIRE[e].lire(); e--; montrer(); };
+        direBulle(); if (e) $('[data-a=retour]').onclick = () => { QUESTIONNAIRE[e].lire(); e--; montrer(); };
         $('[data-a=suite]').onclick = () => { QUESTIONNAIRE[e].lire(); sauver(); if (!fin) { e++; return montrer(); } garderProfil(); if (p.rappel && !etatNatif().notif) N.demander('notif'); dire('Merci, je m’en souviendrai'); aller('#/rhema'); };
       };
       return montrer();
@@ -189,6 +207,7 @@ Object.assign(VUES, {
         <a class="bouton large ${connu ? '' : 'principal'}" href="#/rhema/questions">${connu ? 'Changer mes réponses' : 'Répondre aux questions'}</a>${connu ? '<button class="nu" data-r="effacer">Effacer mes réponses</button>' : ''}
         <p class="doux petit">Tes réponses restent sur ce téléphone${Compte.lire() ? ' et dans ton compte' : ''}. Ce que Rhema remarque n’est jamais envoyé, même dans un compte. Elle choisit ses versets dans l’application, sans rien envoyer ailleurs.</p></section>
       <p class="doux petit">Rhema est une aide de lecture. Elle ne remplace ni Dieu, ni la prière, ni ton église, ni les personnes qui t’accompagnent. Ses mots sont les siens. Le texte de la Bible est toujours entre guillemets, avec sa référence.</p></div>`, { actif: 'reglages' });
+    direBulle(!grave); // ce que la personne a confié ne regarde pas ses voisins
     blocRappels($('#r-rappels')); blocage = () => $('#r-rappels') && blocRappels($('#r-rappels'));
     let k = c0.jour;
     const montrer = async theme => {
@@ -196,7 +215,7 @@ Object.assign(VUES, {
       if (!z || $('[data-theme-r][aria-pressed=true]')?.dataset.themeR !== theme) return;
       const garde = S.retenus.some(x => x.r === m.ref), [l, ch] = m.ref.split('.');
       z.innerHTML = bulle(m, `${mot}<div class="puces"><button data-r="dire">Écouter</button><a class="bouton" href="#/bible/${l}/${ch}">Lire le chapitre</a><button data-r="autre">Un autre verset</button><button data-r="retenir" ${garde ? 'disabled' : ''}>${garde ? 'Retenu' : 'Retenir'}</button></div>`);
-      guide.bouton($('[data-r=dire]', z), () => aVoix({ ...m, texte: '' }), guide.libre()); // on vient de le lui demander
+      if (guide.fin) guide.taire(); guide.bouton($('[data-r=dire]', z), () => aVoix({ ...m, texte: '' })); guide.desQue($('[data-r=dire]', z)); // on vient de le lui demander
       $('[data-r=autre]', z).onclick = () => { if (guide.fin) guide.taire(); k++; montrer(theme); };
       $('[data-r=retenir]', z).onclick = ev => { S.retenus.push({ r: m.ref, d: jour(), b: 0, p: jour() }); sauver(); ev.target.disabled = true; ev.target.textContent = 'Retenu'; dire('Verset retenu. Tu peux le réciter dans Versets'); };
     };

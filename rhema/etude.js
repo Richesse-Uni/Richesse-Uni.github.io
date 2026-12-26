@@ -246,22 +246,23 @@ async function vueNotes(quoi = S.vue.notes || 'lectures') {
   let h = '';
   if (quoi === 'lectures') h = S.journal.length ? `<ul class="liste">${S.journal.map(e => `<li><a class="ligne" href="#/journal/${e.id}">
       <span class="doux petit">${dateLongue(e.d)}</span><br><strong>${esc(resume(e.ch))}</strong><br><span class="doux">${esc((e.rhema || e.compris).slice(0, 140)) || 'Rien d’écrit pour l’instant'}</span></a></li>`).join('')}</ul>`
-    : '<p class="doux">Une page s’ouvre ici après chaque lecture, pour écrire ce que tu as compris et le rhema reçu.</p>';
+    : bulleVide('lectures');
   if (quoi === 'notes') h = S.notes.length ? `<ul class="liste">${S.notes.map((n, i) => `<li><button class="ligne" data-n="${i}"><strong>${titreSel(n.v)}</strong><br>${esc(n.t.slice(0, 240))}<br><span class="doux petit">${dateLongue(n.d)}</span></button></li>`).join('')}</ul>`
-    : '<p class="doux">Dans la Bible, touche un verset puis « Note ».</p>';
+    : bulleVide('notes');
   if (quoi === 'tags') {
     const ts = toutesTags();
     h = ts.length ? (await Promise.all(ts.map(async t => { const rs = Object.keys(S.tags).filter(r => S.tags[r].includes(t)).sort(triRef); return `<details><summary><strong>${esc(t)}</strong> <span class="doux">${pluriel(rs.length, 'verset')}</span></summary><ul class="liste">${(await Promise.all(rs.map(r => ligne(r)))).join('')}</ul></details>`; }))).join('')
-      : '<p class="doux">Range tes versets par thème : touche un verset puis « Étiquettes ».</p>';
+      : bulleVide('tags');
   }
   if (quoi === 'marques') { 
     const rs = [...new Set([...Object.keys(S.marques), ...Object.keys(S.traits).map(k => k.split('|')[1])])].sort(triRef);
     // Des mots choisis dans une autre version se montrent dans cette version.
     const surligne = async r => { const ver = traitsPresents(r)[0] || 'lsg', [l, c, v] = r.split('.').map(Number); return `<li><a class="ligne" href="${lienVerset(r)}"><strong>${titreVerset(r)}</strong>${ver === 'lsg' ? '' : ` <span class="doux petit">${VERSIONS[ver][0]}</span>`}<br><span class="bible">${colorer(r, (await chapVersion(ver, l, c))[v - 1] || '—', ver)}</span></a></li>`; };
-    h = rs.length ? `<ul class="liste">${(await Promise.all(rs.map(surligne))).join('')}</ul>` : '<p class="doux">Touche un verset puis une couleur pour le surligner, ou « Choisir les mots » pour n’en prendre qu’une partie.</p>';
+    h = rs.length ? `<ul class="liste">${(await Promise.all(rs.map(surligne))).join('')}</ul>` : bulleVide('marques');
   }
   if (p0 !== passage) return;
   poser(`<div class="pile"><h1>Journal</h1><div class="onglets" role="group" aria-label="Afficher">${Object.entries(onglets).map(([k, t]) => `<button data-q="${k}" aria-pressed="${k === quoi}">${t}</button>`).join('')}</div>${h}</div>`, { actif: 'journal' });
+  direBulle();
   vue.querySelectorAll('[data-q]').forEach(b => b.onclick = () => vueNotes(b.dataset.q));
   vue.querySelectorAll('[data-n]').forEach(b => b.onclick = () => ecrireNote(S.notes[b.dataset.n]));
 }
@@ -490,14 +491,15 @@ Object.assign(VUES, {
     const lancer = o => { const t = $('#q').value.trim(); if (t) aller(`#/chercher/${encodeURIComponent(t)}/${o}`); };
     $('form').onsubmit = e => { e.preventDefault(); lancer(ou); };
     vue.querySelectorAll('[data-q]').forEach(b => b.onclick = () => $('#q').value.trim() ? lancer(b.dataset.q) : VUES.chercher('', b.dataset.q));
-    if (!q) return $('#q').focus();
+    if (!q) { $('#res').innerHTML = bulleVide('chercher'); direBulle(); return $('#q').focus({ preventScroll: true }); }
     const el = $('#res'), ref = trouverRef(q);
     el.innerHTML = '<p class="doux">Recherche…</p>';
     const { rs, ms } = plat(q) ? await chercher(q, ou) : { rs: [], ms: [] };
     if (p0 !== passage) return;
     if (!el.isConnected) return;
     const lien = ref ? `<a class="bouton principal large" href="#/bible/${[ref.l, ref.c, ref.v].filter(Boolean).join('/')}">Ouvrir ${ref.v ? titreVerset(`${ref.l}.${ref.c}.${ref.v}`) : ref.c ? titreChap(`${ref.l}.${ref.c}`) : nomLivre(ref.l)}</a>` : '';
-    el.innerHTML = `<div class="pile">${lien}${rs.length || !lien ? `<p class="doux">${rs.length ? pluriel(rs.length, 'verset') : 'Aucun verset. Essaie un seul mot, ou le début du mot.'}</p>` : ''}<div id="liste"></div></div>`;
+    el.innerHTML = `<div class="pile">${lien}${rs.length ? `<p class="doux">${pluriel(rs.length, 'verset')}</p>` : lien ? '' : bulleVide('introuvable')}<div id="liste"></div></div>`;
+    direBulle();
     if (rs.length) await parPaquets($('#liste'), rs, async r => `<li><a class="ligne" href="${lienVerset(r)}"><strong>${titreVerset(r)}</strong><br><span class="bible">${surligner(await texteVerset(r), ms)}</span></a></li>`);
   },
 
@@ -510,7 +512,8 @@ Object.assign(VUES, {
       ${liste.length ? `<ul class="liste">${liste.map((x, i) => {
         const t = x.d !== date ? `<p class="doux petit">${dateLongue(x.d)}</p>` : ''; date = x.d;
         return `<li>${t}<a class="ligne" href="${lienVerset(x.r)}"><strong>${titreVerset(x.r)}</strong>${x.su ? ' <span class="ok petit">Su par cœur</span>' : ''}<br><span class="bible">${esc(textes[i])}</span></a><div class="rang"><button class="nu petit" data-re="${x.r}">Réciter</button><button class="nu petit" data-img="${i}">Image</button><button class="nu petit" data-oter="${x.r}">Retirer</button></div></li>`;
-      }).join('')}</ul>` : `<p class="doux">Retiens au moins ${VERSETS_JOUR} versets par jour : touche un verset, puis « Retenir ». Rhema te les fera réciter au bon moment pour qu’ils restent.</p>`}</div>`, { actif: 'versets' });
+      }).join('')}</ul>` : bulleVide('versets')}</div>`, { actif: 'versets' });
+    direBulle();
     vue.querySelectorAll('[data-re]').forEach(b => b.onclick = () => aller('#/memoire/' + b.dataset.re));
     vue.querySelectorAll('[data-img]').forEach(b => b.onclick = () => imageVerset(textes[b.dataset.img], titreVerset(liste[b.dataset.img].r)));
     vue.querySelectorAll('[data-oter]').forEach(b => b.onclick = () => { S.retenus = S.retenus.filter(x => x.r !== b.dataset.oter); sauver(); VUES.versets(); });
@@ -521,7 +524,7 @@ Object.assign(VUES, {
     const file = seul ? S.retenus.filter(x => x.r === seul) : aRevoir(); let faits = 0;
     const suivant = async () => {
       const x = file[faits];
-      if (!x) return poser(`<div class="seuil pile"><h1>${faits ? 'C’est fait pour aujourd’hui' : 'Rien à revoir aujourd’hui'}</h1>${bulle(faits ? Mascotte.message(S.profil, etatRhema(), 'memoire') : { pose: 'invite', texte: 'Quel verset aimerais-tu garder avec toi ? Retiens-en un pendant ta lecture, on le reverra ici ensemble.' })}<a class="bouton principal large" href="#/versets">Mes versets</a></div>`, { classe: 'plein' });
+      if (!x) { poser(`<div class="seuil pile"><h1>${faits ? 'C’est fait pour aujourd’hui' : 'Rien à revoir aujourd’hui'}</h1>${bulle(faits ? Mascotte.message(S.profil, etatRhema(), 'memoire') : { pose: 'invite', texte: 'Quel verset aimerais-tu garder avec toi ? Retiens-en un pendant ta lecture, on le reverra ici ensemble.' }, ECOUTER)}<a class="bouton principal large" href="#/versets">Mes versets</a></div>`, { classe: 'plein' }); return direBulle(); }
       const t = await texteVerset(x.r), s = new Ecoute.Suivi([t]), V = s.versets[0]; let aide = (x.b || 0) < 1 ? 1 : 0;
       if (p0 !== passage) return;
       poser(`<div class="seuil pile-l"><div class="pile"><p class="doux">${file.length > 1 ? `${faits + 1} sur ${file.length}` : 'De mémoire'}</p><h1>${titreVerset(x.r)}</h1>
@@ -554,7 +557,8 @@ Object.assign(VUES, {
     for (const x of S.lectures) if (x.d.startsWith(an)) for (const r of x.ch) n[r] = (n[r] || 0) + 1;
     const lus = Object.keys(n).length;
     const bloc = (t, a, b) => `<section class="pile"><h2>${t}</h2><div class="carte-bible">${suite(a, b).map(l => { const k = suite(1, nbChap(l)).filter(c => n[`${l}.${c}`]).length; return `<a href="#/bible/${l}" aria-label="${nomLivre(l)}, ${k} chapitres lus sur ${nbChap(l)}"><span class="rang entre petit"><span>${nomLivre(l)}</span><span class="doux">${k}/${nbChap(l)}</span></span><span class="cases">${suite(1, nbChap(l)).map(c => `<i class="n${Math.min(n[`${l}.${c}`] || 0, 3)}"></i>`).join('')}</span></a>`; }).join('')}</div></section>`;
-    poser(`<div class="pile-l"><div class="pile"><h1>Ma Bible en ${an}</h1><p>${pluriel(lus, 'chapitre')} ${lus > 1 ? 'différents ' : ''}sur ${CHAPITRES.toLocaleString('fr-FR')}. Une case par chapitre, de plus en plus vive à chaque relecture.</p></div>${htmlSemaine()}${bloc('Nouveau Testament', 40, 66)}${bloc('Ancien Testament', 1, 39)}</div>`, { actif: 'jour' });
+    poser(`<div class="pile-l"><div class="pile"><h1>Ma Bible en ${an}</h1><p>${pluriel(lus, 'chapitre')} ${lus > 1 ? 'différents ' : ''}sur ${CHAPITRES.toLocaleString('fr-FR')}. Une case par chapitre, de plus en plus vive à chaque relecture.</p></div>${lus ? '' : bulleVide('progres')}${htmlSemaine()}${bloc('Nouveau Testament', 40, 66)}${bloc('Ancien Testament', 1, 39)}</div>`, { actif: 'jour' });
+    direBulle();
   },
 });
 
