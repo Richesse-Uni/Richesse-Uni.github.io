@@ -55,6 +55,23 @@ const Diction = (() => {
       .replace(/ ?[«»“”"()[\]] ?/g, ' ').replace(/ ?[–—] ?/g, ', ').replace(/…|\.{3}/g, '.')
       .replace(/ +([,;:.!?])/g, '$1').replace(/([,;:.!?]) ?,/g, '$1').replace(/([.!?] )(\p{Ll})/gu, (_, a, l) => a + l.toUpperCase()).replace(/ {2,}/g, ' ').trim();
   }
-  return { dire, nombre };
+
+  /* La voix de Rhema se trompe sur certains mots : « huit » s'entend « oui », « Jéricho » finit par « chaud ». On les lui écrit comme ils se prononcent.
+     Chaque écriture a été choisie en la faisant lire puis réécouter par deux modèles (donnees/voix-mots.py). La voix du téléphone, elle, reçoit le texte de « dire ». */
+  const SONS = Object.assign(Object.create(null), {
+    chœur: 'cœur', chœurs: 'cœurs', écho: 'éko', échos: 'ékos', chaos: 'kao', outil: 'outi', outils: 'outis', torrent: 'torrant', torrents: 'torrants', éphod: 'éfode', amer: 'amère', amers: 'amères', festin: 'festain', festins: 'festains',
+    fille: 'fiye', filles: 'fiyes', coqs: 'coq', satan: 'satant', jéricho: 'jériko', canaan: 'cana-an', baal: 'bahal', baals: 'bahals', roboam: 'roboame', jéroboam: 'jéroboame', ésaü: 'ésa-u', esther: 'estère', abner: 'abnère', nun: 'noune', lot: 'lotte', ézéchiel: 'ézékiel',
+  });
+  const COMME = (m, s) => /^\p{Lu}/u.test(m) ? s[0].toUpperCase() + s.slice(1) : s;
+  function rhema(t) {
+    return dire(t)
+      .replace(/quatre-vingts?/g, m => 'quatre-vint' + (m.endsWith('s') ? 's' : ''))
+      .replace(/\p{L}+/gu, m => { const s = SONS[m.toLowerCase()]; return s && (m !== 'lot') ? COMME(m, s) : m; })
+      .replace(/(\p{L}+[iï])as(?!\p{L})/gu, (m, a) => /^\p{Lu}/u.test(m) ? a + 'asse' : m)
+      .replace(/(^|[^\p{L}])(Jo)?([Aa])ch(?=(?:ab|az|azia|ija|itophel|ikam|imaats|imélec|ithub|inoam|aïe)(?!\p{L}))/gu, '$1$2$3k')
+      .replace(/([Dd])ix-huit(?!\p{L})/gu, '$1izuite').replace(/(^|[^\p{L}])([Hh])uit(?!\p{L})/gu, '$1$2uite')
+      .replace(/(^|[^\p{L}])([SsDd]i)x(?= (?:heure|an|homme|enfant|autre)s?(?!\p{L}))/gu, '$1$2ze').replace(/(^|[^\p{L}])([Dd]i)x-neuf/gu, '$1$2ze-neuf');
+  }
+  return { dire, rhema, nombre };
 })();
 if (typeof module !== 'undefined') module.exports = Diction;
