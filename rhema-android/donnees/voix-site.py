@@ -58,19 +58,33 @@ def ecart(a,b):
         p=d[0]; d[0]=i
         for j,y in enumerate(b,1): p,d[j]=d[j],min(d[j]+1,d[j-1]+1,p+(x!=y))
     return d[-1]/max(1,len(a))
+def faute(t,h):
+    "Part des lettres mal entendues ; un premier mot perdu compte beaucoup."
+    a,b=nu(t),nu(h); return ecart(a,b)+(.15 if ecart(a[:6],b[:6])>.5 else 0)
 def debut(ecoute):
     global tts,oreille
     import sherpa_onnx as so
     m=so.OfflineTtsSupertonicModelConfig(duration_predictor=A+'duree.onnx',text_encoder=A+'texte.onnx',vector_estimator=A+'estimateur.onnx',vocoder=A+'vocodeur.onnx',tts_json=A+'reglages.json',unicode_indexer=A+'caracteres.bin',voice_style=T+'rhema.bin')
     tts=so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(supertonic=m,num_threads=1)))
     oreille=ecoute and so.OfflineRecognizer.from_transducer(encoder=ecoute+'/encoder.int8.onnx',decoder=ecoute+'/decoder.int8.onnx',joiner=ecoute+'/joiner.int8.onnx',tokens=ecoute+'/tokens.txt',num_threads=1,model_type='nemo_transducer')
-def prise(t):
+ELAN='Écoute bien ce que je veux te lire.'
+def dire(m):
+    "La voix articule mal ses premiers mots : elle dit d'abord une phrase d'élan, coupée ensuite au silence qui la suit."
     import sherpa_onnx as so
+    g=so.GenerationConfig(); g.sid=0; g.num_steps=8; g.speed=.92; g.extra['lang']='fr'
+    for _ in range(4):
+        r=tts.generate(ELAN+' '+m,g); x=np.array(r.samples,dtype=np.float32); hz=r.sample_rate; w=hz//100; n=len(x)//w
+        calme=np.abs(x[:n*w]).reshape(n,w).max(1)<.016; i=100
+        while i<n:
+            j=i
+            while j<n and calme[j]: j+=1
+            if j-i>=30 and j<n-20: return x[(j-3)*w:],hz
+            i=j+1
+    r=tts.generate(m,g); return np.array(r.samples,dtype=np.float32),r.sample_rate
+def prise(t):
     y=[]
-    for m in groupes(t):
-        g=so.GenerationConfig(); g.sid=0; g.num_steps=8; g.speed=.92; g.extra['lang']='fr'
-        r=tts.generate(m,g); y.append(ponctuer(finir(np.array(r.samples,dtype=np.float32),r.sample_rate),m,r.sample_rate*LEGER))
-    return np.concatenate(y),r.sample_rate
+    for m in groupes(t): x,hz=dire(m); y.append(ponctuer(finir(x,hz),m,hz*LEGER))
+    return np.concatenate(y),hz
 def ecrire(nom,x,hz):
     subprocess.run(['ffmpeg','-loglevel','error','-y','-f','f32le','-ar',str(round(hz*LEGER)),'-ac','1','-i','-','-ar','24000','-c:a','libmp3lame','-b:a','32k','-map_metadata','-1','-write_xing','0',V+nom+'.tmp.mp3'],input=x.astype(np.float32).tobytes(),check=True); os.replace(V+nom+'.tmp.mp3',V+nom+'.mp3')
 def faire(p):
@@ -78,7 +92,7 @@ def faire(p):
     for essai in range(4 if oreille else 1):
         x,hz=prise(t); e=0; h=''
         if oreille:
-            s=oreille.create_stream(); s.accept_waveform(hz,x); oreille.decode_stream(s); h=s.result.text; e=ecart(nu(t),nu(h))
+            s=oreille.create_stream(); s.accept_waveform(hz,x); oreille.decode_stream(s); h=s.result.text; e=faute(t,h)
         if mieux is None or e<mieux[0]: mieux=(e,x,h)
         if e<.015: break
     ecrire(nom,mieux[1],hz); return nom,t,round(float(mieux[0]),3),mieux[2],essai+1,len(mieux[1])/hz/LEGER
