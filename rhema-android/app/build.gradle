@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 
 // L'interface est celle du site (dossier ../rhema), embarquée telle quelle dans l'application.
 def interfaceWeb = tasks.register('interfaceWeb', Sync) {
-    from(rootProject.file('../rhema')) { exclude 'sw.js', 'manifest.webmanifest' }
+    from(rootProject.file('../rhema')) { exclude 'sw.js', 'manifest.webmanifest', 'voix/**' /* le téléphone compose sa voix lui-même */ }
     into layout.buildDirectory.dir('interface/www')
 }
 

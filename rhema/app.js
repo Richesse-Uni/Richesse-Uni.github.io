@@ -163,13 +163,19 @@ const guide = {
   dire(t, fin) {
     this.finir();
     if (S.guide === false && !fin) return;
-    this.fin = fin || null; t = Diction.dire(t);
-    if (N) N.parler(t);
-    else if (window.speechSynthesis) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; this.u = u; u.onend = u.onerror = () => { if (this.u === u) this.finir(); }; speechSynthesis.speak(u); }
+    this.fin = fin || null;
+    if (N) return N.parler(Diction.dire(t));
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    if (!Plume.dire(t, { nom: S.nom, livres: LIVRES.map(x => x[0]), fin: () => this.finir(), autrement: () => this.navigateur(t) })) this.navigateur(t);
+  },
+  /** La voix du navigateur, pour ce qui n'est pas enregistré. */
+  navigateur(t) {
+    const fin = this.fin; t = Diction.dire(t);
+    if (window.speechSynthesis) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; this.u = u; u.onend = u.onerror = () => { if (this.u === u) this.finir(); }; speechSynthesis.speak(u); }
     else { this.finir(); if (fin) dire('Ce navigateur ne sait pas lire à voix haute.'); }
   },
   finir() { const f = this.fin; this.fin = this.u = null; if (f) f(); },
-  taire() { this.finir(); if (N) N.seTaire(); else if (window.speechSynthesis) speechSynthesis.cancel(); },
+  taire() { this.finir(); if (N) return N.seTaire(); Plume.taire(); if (window.speechSynthesis) speechSynthesis.cancel(); },
   recu(e, t) { if (e === 'erreur' && this.fin) dire(t); if (e !== 'verset') this.finir(); },
   /** Les mots de Rhema quand le téléphone se bloque. Ils changent à chaque lecture. */
   verrou: () => Mascotte.phrase('verrou', enDetresse() ? { ...S.profil, ton: 'doux' } : S.profil, etatRhema(), etatRhema().jour + S.lectures.length),
@@ -203,7 +209,7 @@ const guide = {
 };
 let touche = false;
 if (!N) document.addEventListener('click', () => {
-  touche = true; if (window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance('')); // Safari n'accepte la suite qu'après une première parole pendant le toucher
+  touche = true; Plume.ouvrir(); if (window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance('')); // Safari n'accepte la suite qu'après une première parole pendant le toucher
   setTimeout(() => saluer(), 300);
 }, { capture: true, once: true });
 let voixPrete = null; // redessine le bloc quand le téléchargement avance
@@ -213,7 +219,9 @@ function blocGuide(el) {
   $('#g-parle', el).onchange = e => { S.guide = e.target.checked; sauver(); if (!S.guide) guide.taire(); };
   guide.bouton($('#g-essai', el), () => guide.accueil({ ch: prochains(3) }));
   const dessiner = () => {
-    const v = lire(), z = $('#g-voix', el); if (!v) return;
+    const v = lire(), z = $('#g-voix', el);
+    if (!N) z.innerHTML = '<p class="doux petit">Sur le site, Rhema parle avec sa voix de colombe, une voix de synthèse enregistrée d’avance. Ton prénom et tes chapitres du jour restent écrits. La Bible est lue par la voix de ton navigateur. Dans l’application Android, sa voix dit tout.</p>';
+    if (!v) return;
     if (!v.possible) { z.innerHTML = '<p class="doux petit">Ce téléphone a trop peu de mémoire pour la voix de colombe de Rhema : elle parle avec la voix du téléphone.</p>'; return; }
     const charge = v.etat === 'telecharge';
     z.innerHTML = `<label class="bascule"><span><strong>Sa voix de colombe</strong><span class="aide">Une voix de synthèse créée pour elle. Elle parle et lit la Bible dans ton téléphone, sans Internet. Sans elle, Rhema prend la voix du téléphone.</span></span><input type="checkbox" role="switch" id="g-colombe" ${v.voulue ? 'checked' : ''}></label>
