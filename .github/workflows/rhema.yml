@@ -86,6 +86,8 @@ jobs:
           disable-animations: true
           ram-size: 4096M
           cores: 4
+          # Le mode swiftshader_indirect fait planter l'émulateur lui-même sur la page Bible.
+          emulator-options: -no-window -gpu swangle_indirect -no-snapshot -noaudio -no-boot-anim
           script: CANAL=${{ matrix.canal }} CAPTURES=captures node rhema-android/tests/blocage-emulateur.mjs ${{ matrix.canal == 'play' && 'rhema-debug-play.apk' || 'rhema-debug.apk rhema-debug-maj.apk' }}
       - uses: actions/upload-artifact@v4
         if: always()
