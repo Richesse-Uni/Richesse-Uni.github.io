@@ -1,6 +1,6 @@
 // Vérifie le blocage sur un vrai Android (émulateur) : node rhema-android/tests/blocage-emulateur.mjs app-debug.apk app-debug-maj.apk
-import { execFileSync } from 'node:child_process';
-import { writeFileSync, readFileSync, mkdirSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { writeFileSync, readFileSync, mkdirSync, openSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert';
@@ -34,7 +34,10 @@ function couvert() {
 }
 let n = 0;
 const photo = nom => writeFileSync(`${DOSSIER}/${String(++n).padStart(2, '0')}-${nom}.png`, adb(['exec-out', 'screencap', '-p'], { encoding: null }));
+// Le journal d'Android, recopié au fur et à mesure : il reste lisible même si le téléphone disparaît.
+const journal = () => { const f = openSync(`${DOSSIER}/logcat.txt`, 'a'); spawn('adb', ['logcat', '-v', 'time'], { stdio: ['ignore', f, f], detached: true }).unref(); };
 function diagnostic() {
+  try { console.log(execFileSync('sh', ['-c', `df -h / | tail -1; free -m | head -2; ps -eo pid,stat,%cpu,%mem,etime,args --sort=-%cpu | cut -c1-120 | head -6; tail -n 150 ${DOSSIER}/logcat.txt | cut -c1-240`], { encoding: 'utf8' })); } catch (e) { console.log(e.message); }
   const voir = c => { try { return adb(['shell', c], { timeout: 20000 }).trim(); } catch (e) { return `(${c.slice(0, 40)} : ${e.code || e.status} ${e.stderr || ''})`; } };
   console.log(voir('uptime; top -b -n 1 -m 12 -o PID,%CPU,%MEM,S,ARGS'));
   console.log(voir('logcat -d -v time -s Rhema:* ActivityTaskManager:* | tail -40'));
@@ -95,6 +98,7 @@ await attendre('Android a lancé le service d’accessibilité', async () => {
   if (lance()) return true;
   console.log('(service pas encore lancé)', sh('settings get secure enabled_accessibility_services').trim(), '|', sh('dumpsys accessibility | grep -E "Bound services|Enabled services|Binding services|Crashed services"').trim().slice(0, 500));
 }, 60);
+journal();
 sh(`cmd notification allow_dnd ${APP}`);
 const [h, m] = sh('date +%H:%M').trim().split(':').map(Number), t = h * 60 + m + 2;
 assert(t < 1439, 'trop près de minuit');

@@ -65,7 +65,7 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      matrix: { api: [30, 31, 34, 36], canal: [site], include: [{ api: 36, canal: play }] }
+      matrix: { api: [30, 31, 34, 36], canal: [site], include: [{ api: 34, canal: play }, { api: 36, canal: play }] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
