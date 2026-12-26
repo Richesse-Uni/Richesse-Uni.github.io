@@ -11,6 +11,7 @@ Site personnel (CV / portfolio) de Richesse Otsie, généré avec [Jekyll](https
 - [`iec/`](iec) — site d'**Impact Entrepreneurs Chrétiens (IEC)**, accessible sur `/iec/`
 - [`icc-amiens/`](icc-amiens) — site de l'église locale **Impact Centre Chrétien Amiens**, accessible sur `/icc-amiens/`
 - [`rhema/`](rhema) + [`rhema-android/`](rhema-android) — **Rhema Bible**, application qui bloque le téléphone à l'heure choisie jusqu'à ce que les chapitres de la Bible soient lus à voix haute ; interface web sur `/rhema/`, application Android compilée par GitHub Actions ([mode d'emploi](rhema-android/README.md))
+- [`club-des-productifs/`](club-des-productifs) — plateforme événementielle du **Club des Productifs** (serveur, base de données, paiement, administration) ; elle s'héberge à part, pas sur GitHub Pages ([mode d'emploi](club-des-productifs/README.md))
 - [`creperie/`](creperie) — redirections vers le site **So'Crêpes**, qui a déménagé sur https://socrepes.github.io
 
 ## Site IEC (Impact Entrepreneurs Chrétiens)

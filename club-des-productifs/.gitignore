@@ -1,0 +1,4 @@
+node_modules/
+sauvegardes/
+.env
+.netlify/

@@ -1,0 +1,25 @@
+{
+  "name": "club-des-productifs",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plateforme événementielle du Club des Productifs : catalogue, inscriptions, paiement, accès WhatsApp et administration.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node scripts/serveur.mjs",
+    "demo": "bash scripts/demo.sh",
+    "migrer": "node scripts/migrer.mjs",
+    "exemples": "node scripts/exemples.mjs",
+    "sauvegarder": "node scripts/sauvegarder.mjs",
+    "restaurer": "node scripts/restaurer.mjs",
+    "test": "bash scripts/tester.sh"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.15",
+    "@netlify/database": "^2.0.6",
+    "libphonenumber-js": "^1.13.19",
+    "pg": "^8.23.1"
+  }
+}

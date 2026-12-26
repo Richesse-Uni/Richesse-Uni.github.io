@@ -1,0 +1,17 @@
+# Dans Netlify, « Base directory » doit valoir : club-des-productifs
+[build]
+  publish = "public"
+  command = "echo 'Aucune compilation nécessaire'"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+[[headers]]
+  for = "/polices/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
