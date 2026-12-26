@@ -215,7 +215,7 @@ if (!N) document.addEventListener('click', () => {
 let voixPrete = null; // redessine le bloc quand le téléchargement avance
 function blocGuide(el) {
   const lire = () => N?.voixRhema ? JSON.parse(N.voixRhema()) : null;
-  el.innerHTML = `<label class="bascule"><span><strong>Rhema te parle</strong><span class="aide">Elle parle d’elle-même dès qu’elle a quelque chose à te dire. Le volume est celui de la musique, même quand ton téléphone est en silencieux. Une musique se met en pause pendant qu’elle parle.</span></span><input type="checkbox" role="switch" id="g-parle" ${S.guide === false ? '' : 'checked'}></label><div id="g-voix" class="pile"></div><button class="large" id="g-essai">Écouter un exemple</button>`;
+  el.innerHTML = `<label class="bascule"><span><strong>Rhema te parle</strong><span class="aide">Elle parle d’elle-même dès qu’elle a quelque chose à te dire. ${N ? 'Le volume est celui de la musique, même quand ton téléphone est en silencieux. Une musique se met en pause pendant qu’elle parle.' : 'Ton navigateur attend que tu aies touché la page une première fois.'}</span></span><input type="checkbox" role="switch" id="g-parle" ${S.guide === false ? '' : 'checked'}></label><div id="g-voix" class="pile"></div><button class="large" id="g-essai">Écouter un exemple</button>`;
   $('#g-parle', el).onchange = e => { S.guide = e.target.checked; sauver(); if (!S.guide) guide.taire(); };
   guide.bouton($('#g-essai', el), () => guide.accueil({ ch: prochains(3) }));
   const dessiner = () => {
