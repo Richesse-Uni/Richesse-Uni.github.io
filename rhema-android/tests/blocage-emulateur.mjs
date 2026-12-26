@@ -1,10 +1,12 @@
 // Vérifie le blocage sur un vrai Android (émulateur) : node rhema-android/tests/blocage-emulateur.mjs app-debug.apk app-debug-maj.apk
-import { execFileSync } from 'node:child_process';
-import { writeFileSync, readFileSync, mkdirSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { writeFileSync, readFileSync, mkdirSync, openSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import assert from 'node:assert';
 
+// CANAL=play : la version du Play Store, sans mise à jour intégrée ni blocage total.
+const PLAY = process.env.CANAL === 'play';
 const APP = 'io.github.richesseuni.rhema', DOSSIER = process.env.CAPTURES || 'captures';
 mkdirSync(DOSSIER, { recursive: true });
 const adb = (args, o = {}) => {
@@ -14,7 +16,7 @@ const adb = (args, o = {}) => {
     console.log('(liaison adb perdue, nouvel essai)', args.join(' ').slice(0, 60)); execFileSync('adb', ['wait-for-device'], { timeout: 60000 });
   }
 };
-const sh = c => adb(['shell', c]);
+const sh = c => adb(['shell', c], { timeout: 60000 }); // un téléphone figé ne doit pas figer l'essai
 const pause = ms => new Promise(r => setTimeout(r, ms));
 const touche = k => sh(`input keyevent ${k}`);
 const devant = () => (sh('dumpsys activity activities').match(/(?:topResumedActivity|mResumedActivity|ResumedActivity)[:=].*?\s([\w.]+)\/[\w.]+/) || [])[1] || '';
@@ -32,19 +34,25 @@ function couvert() {
 }
 let n = 0;
 const photo = nom => writeFileSync(`${DOSSIER}/${String(++n).padStart(2, '0')}-${nom}.png`, adb(['exec-out', 'screencap', '-p'], { encoding: null }));
+// Le journal d'Android, recopié au fur et à mesure : il reste lisible même si le téléphone disparaît.
+const journal = () => { const f = openSync(`${DOSSIER}/logcat.txt`, 'a'); spawn('adb', ['logcat', '-v', 'time'], { stdio: ['ignore', f, f], detached: true }).unref(); };
 function diagnostic() {
-  console.log(sh('logcat -d -v time -s Rhema:* ActivityTaskManager:* | tail -40'));
-  console.log(sh('dumpsys telephony.registry | grep mCallState; dumpsys audio | grep -m3 -i "mode"'));
-  console.log(sh('dumpsys window | grep -E "mCurrentFocus|mFocusedApp"'));
-  console.log(sh('dumpsys activity activities | grep -E "ResumedActivity|state=|\\* Task"'));
-  sh('dumpsys window windows').split(/\n(?=\s*Window #)/).filter(w => w.includes(APP)).forEach(w => console.log(w.split('\n').filter(l => /Window #|ty=|isVisible|isOnScreen|mForceHide|mPolicyVis|mHidden/.test(l)).join('\n')));
+  try { console.log(execFileSync('sh', ['-c', `df -h / | tail -1; free -m | head -2; ps -eo pid,stat,%cpu,%mem,etime,args --sort=-%cpu | cut -c1-120 | head -6; tail -n 150 ${DOSSIER}/logcat.txt | cut -c1-240`], { encoding: 'utf8' })); } catch (e) { console.log(e.message); }
+  const voir = c => { try { return adb(['shell', c], { timeout: 20000 }).trim(); } catch (e) { return `(${c.slice(0, 40)} : ${e.code || e.status} ${e.stderr || ''})`; } };
+  console.log(voir('uptime; top -b -n 1 -m 12 -o PID,%CPU,%MEM,S,ARGS'));
+  console.log(voir('logcat -d -v time -s Rhema:* ActivityTaskManager:* | tail -40'));
+  console.log(voir('logcat -d -v time "*:W" | grep -iE "anr|chromium|WebView|InputDispatcher|lowmemory|lmkd|FATAL|died|Watchdog|SurfaceFlinger|rhema" | tail -60'));
+  console.log(voir('dumpsys telephony.registry | grep mCallState; dumpsys audio | grep -m3 -i "mode"'));
+  console.log(voir('dumpsys window | grep -E "mCurrentFocus|mFocusedApp"'));
+  console.log(voir('dumpsys activity activities | grep -E "ResumedActivity|state=|\\* Task"'));
+  voir('dumpsys window windows').split(/\n(?=\s*Window #)/).filter(w => w.includes(APP)).forEach(w => console.log(w.split('\n').filter(l => /Window #|ty=|isVisible|isOnScreen|mForceHide|mPolicyVis|mHidden/.test(l)).join('\n')));
 }
 async function attendre(quoi, f, s = 15) {
   const fin = Date.now() + s * 1000;
   for (;;) {
-    let ok = false; try { ok = await f(); } catch (e) { if (Date.now() > fin) throw e; }
+    let ok = false; try { ok = await f(); } catch (e) { if (Date.now() > fin) console.log('(dernière erreur)', e.message); }
     if (ok) { console.log('✓', quoi); return; }
-    if (Date.now() > fin) { photo('echec'); console.log('devant =', devant(), 'fenetre =', fenetre()); diagnostic(); throw new Error('Échec : ' + quoi); }
+    if (Date.now() > fin) { diagnostic(); try { photo('echec'); console.log('devant =', devant(), 'fenetre =', fenetre()); } catch (e) { console.log(e.message); } throw new Error('Échec : ' + quoi); }
     await pause(500);
   }
 }
@@ -75,9 +83,22 @@ async function demarrage() {
 }
 
 await demarrage();
+if (+sh('date +%H') >= 22) { // les créneaux de l'essai doivent tenir dans la même journée : on change de fuseau horaire
+  adb(['root']); await pause(3000); adb(['wait-for-device']);
+  sh('settings put global auto_time_zone 0'); sh('service call alarm 3 s16 America/New_York'); await pause(2000);
+  adb(['unroot']); await pause(3000); adb(['wait-for-device']); console.log('(fuseau horaire de l’essai)', sh('date').trim());
+}
 adb(['install', '-r', '-g', process.argv[2]]);
 // Comme dans les réglages du téléphone : accessibilité et « Ne pas déranger » accordés.
-sh(`settings put secure enabled_accessibility_services ${APP}/${APP}.Garde`); sh('settings put secure accessibility_enabled 1');
+// Juste après l'installation, Android 16 peut oublier le service : on vérifie qu'il l'a vraiment lancé.
+await attendre('Android a lancé le service d’accessibilité', async () => {
+  const lance = () => sh('dumpsys accessibility').split(/Bound services/)[1]?.split(/Enabled services/)[0].includes('Rhema');
+  if (lance()) return true;
+  sh(`settings put secure enabled_accessibility_services ${APP}/${APP}.Garde`); sh('settings put secure accessibility_enabled 1'); await pause(4000);
+  if (lance()) return true;
+  console.log('(service pas encore lancé)', sh('settings get secure enabled_accessibility_services').trim(), '|', sh('dumpsys accessibility | grep -E "Bound services|Enabled services|Binding services|Crashed services"').trim().slice(0, 500));
+}, 60);
+journal();
 sh(`cmd notification allow_dnd ${APP}`);
 const [h, m] = sh('date +%H:%M').trim().split(':').map(Number), t = h * 60 + m + 2;
 assert(t < 1439, 'trop près de minuit');
@@ -87,6 +108,17 @@ adb(['shell', `run-as ${APP} sh -c 'mkdir -p files && cat > files/etat.json'`], 
 sh(`am start -n ${APP}/.MainActivity`);
 await attendre('l’application s’ouvre', async () => (await js('S.nom + location.hash')).startsWith('Test'), 40);
 photo('accueil');
+if (PLAY) { // sans l'accord pour l'heure exacte, la première lecture doit quand même s'imposer à l'heure
+  const e = JSON.parse(await js('Natif.etat()')), u = JSON.parse(await js('Natif.maj()'));
+  assert.equal(e.alarme, false); assert.equal(e.garde, true); assert.equal(u.magasin, true);
+  const demandes = sh(`dumpsys package ${APP}`).split('requested permissions:')[1].split('install permissions:')[0];
+  assert(!/INSTALL_PACKAGES|WITHOUT_USER_ACTION|USE_EXACT_ALARM|IGNORE_BATTERY/.test(demandes)); console.log('✓ aucune autorisation réservée par Google Play');
+  assert(await js('(screen.height - innerHeight) * devicePixelRatio') > 40); console.log('✓ l’interface ne passe pas sous les barres d’Android');
+}
+await js('location.hash = "#/bible"');
+await attendre('la Bible est affichée', async () => await js('location.hash === "#/bible" && !!document.querySelector("#vue").children.length'), 40); await pause(1000);
+try { touche(4); } catch (e) { console.log('(la touche Retour n’a pas abouti)', e.code || e.status, e.stderr); }
+await attendre('la touche Retour revient en arrière dans l’application', async () => /^(#\/)?$/.test(await js('location.hash')) && devant() === APP, 30);
 await attendre('le blocage est resté armé', async () => (await js('S.arme')) === true);
 touche(3);
 await attendre('avant l’heure, le téléphone est libre', () => devant() !== APP && !fenetre());
@@ -171,6 +203,7 @@ photo('libre');
 const alarme = sh(`dumpsys alarm`).includes(APP); assert(alarme); console.log('✓ le rendez-vous de demain est programmé');
 
 // La lecture du jour est faite, puis l'heure est changée : le téléphone doit se bloquer de nouveau, depuis une autre appli.
+if (PLAY) { sh(`appops set ${APP} SCHEDULE_EXACT_ALARM allow`); await pause(3000); sh(`am start -n ${APP}/.MainActivity`); await attendre('l’heure exacte est accordée', async () => JSON.parse(await js('Natif.etat()')).alarme === true, 30); }
 const plus = k => { const [h, m] = sh('date +%H:%M').trim().split(':').map(Number), t = (h * 60 + m + k) % 1440; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
 const regler = async h => { sh(`am start -n ${APP}/.MainActivity`); await pause(1500); await js('location.hash = "#/reglages"'); await pause(1500); await js(`(() => { const i = document.querySelector('input[type=time]'); i.value = '${h}'; i.dispatchEvent(new Event('change')); })()`); await pause(800); };
 let h2 = plus(2); await regler(h2);
@@ -221,6 +254,8 @@ const prevus = () => JSON.parse((sh(`run-as ${APP} cat shared_prefs/rappels.xml`
 assert(prevus().length >= 7 && prevus().every(x => /\nD’après .+ \d+\.\d+$/.test(x.texte) && x.ref && x.lire)); console.log('✓ les messages des 7 prochains jours sont prêts :', prevus()[0].texte.replace(/\s+/g, ' '));
 await js('S.profil = {}; programmer()'); await pause(2500); assert.equal(prevus().length, 0); console.log('✓ rappels coupés : plus aucun message prévu');
 console.log('Journal du téléphone :\n' + await js('Natif.journal()'));
+
+if (PLAY) { console.log('Version Play Store : tout passe'); process.exit(0); }
 
 // Mise à jour par l'application elle-même, depuis un serveur local.
 // La même mise à jour, signée par une nouvelle clé qui prend la suite de l'ancienne, puis par la clé d'un imposteur.

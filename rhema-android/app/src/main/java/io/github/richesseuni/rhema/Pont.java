@@ -101,6 +101,7 @@ final class Pont {
                 .put("moteur", Dictee.possible(c))
                 .put("notif", c.getSystemService(NotificationManager.class).areNotificationsEnabled())
                 .put("batterie", c.getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(c.getPackageName()))
+                .put("alarme", Etat.heureExacte(c))
                 .put("proprio", c.getSystemService(DevicePolicyManager.class).isDeviceOwnerApp(c.getPackageName()))
                 .toString();
     }

@@ -14,7 +14,7 @@ const Compte = (() => {
     retenus: [x => x.r, (a, b) => (a.d || '').localeCompare(b.d || '')],
   };
   const OBJETS = ['marques', 'traits', 'tags', 'vue', 'profil'];
-  const VALEURS = ['nom', 'photo', 'pret', 'exiger3', 'secours', 'guide', 'rdvs', 'parcours', 'pos', 'histo', 'sorties']; // le reste dépend du téléphone (autorisations, lecture en cours)
+  const VALEURS = ['nom', 'photo', 'pret', 'exiger3', 'guide', 'rdvs', 'parcours', 'pos', 'histo']; // le reste dépend du téléphone (autorisations, lecture en cours)
   const objet = x => x && typeof x === 'object' && !Array.isArray(x);
   const canon = x => Array.isArray(x) ? x.map(canon) : objet(x) ? Object.fromEntries(Object.keys(x).sort().filter(k => x[k] !== undefined).map(k => [k, canon(x[k])])) : x;
   const pareil = (a, b) => a === b || JSON.stringify(canon(a)) === JSON.stringify(canon(b));
@@ -298,7 +298,7 @@ function vueCompte(mode = 'entrer') {
   sur('google', async () => avecGoogle(await jetonGoogle()));
   if ($('#c-google')) boutonGoogle($('#c-google'), j => faire(null, () => avecGoogle(j))).catch(() => { $('#c-google')?.replaceChildren('La connexion Google n’a pas pu se charger.'); });
 }
-const blocVie = () => '<details><summary>Où vont mes données ?</summary><p class="doux petit">Tes notes, ta progression, tes réponses à Rhema et la photo que tu choisis sont gardées en ligne par Google Firebase, en Europe. Les autres utilisateurs n’y ont pas accès. La personne qui gère Rhema pourrait techniquement les voir : n’y écris pas ce que tu ne confierais à personne. L’enregistrement de ta voix ne quitte jamais ton téléphone. Tu peux tout supprimer quand tu veux.</p></details>';
+const blocVie = () => '<details><summary>Où vont mes données ?</summary><p class="doux petit">Tes notes, ta progression, tes réponses à Rhema et la photo que tu choisis sont gardées en ligne par Google Firebase, en Europe. Les autres utilisateurs n’y ont pas accès. La personne qui gère Rhema pourrait techniquement les voir : n’y écris pas ce que tu ne confierais à personne. Le son de ta voix n’y est jamais. Tu peux tout supprimer quand tu veux. <a href="#/confidentialite">Tout lire sur la confidentialité</a></p></details>';
 function effacerIci() {
   Compte.quitter(); compte.etat = ''; suivi = null;
   S = { ...JSON.parse(JSON.stringify(DEFAUT)), tuto: true, version: S.version };

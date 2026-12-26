@@ -15,7 +15,7 @@ Sur Xiaomi, Tecno, Infinix, Oppo ou Huawei, activer aussi le **démarrage automa
 
 - La lecture s'affiche dans une fenêtre d'accessibilité, **au-dessus** de tout Android : barre d'accueil, volet des notifications, Réglages et autres applications restent dessous. Rhema ne lit pas le contenu de l'écran, seulement le nom de l'application au premier plan.
 - « Ne pas déranger » fait taire les autres notifications, puis revient à son état d'avant.
-- Passent toujours : les appels, un réveil qui sonne, les alertes d'urgence, le bouton d'appel d'urgence (112). La sortie de secours (une fois par semaine, 2 minutes d'attente) se désactive dans les réglages, mais reste possible si l'écoute est en panne.
+- Passent toujours : les appels, un réveil qui sonne, les alertes d'urgence, le bouton d'appel d'urgence (112). La sortie de secours (« Je ne peux pas lire », 2 minutes d'attente) est toujours possible : Google Play interdit d'empêcher quelqu'un de couper ou de désinstaller une application.
 - Plusieurs créneaux par jour, chacun avec son heure, ses chapitres et ses jours. Si l'un sonne pendant la lecture d'un autre, il commence juste après, sans libérer le téléphone. Après une longue absence (téléphone éteint), seul le dernier créneau passé est à rattraper.
 - Si l'interface ne s'affiche pas au bout de 20 secondes, le blocage se retire de lui-même.
 - Limites : le mode sans échec, un ordinateur branché en débogage USB, ou retirer l'autorisation **avant** l'heure du créneau.
@@ -75,8 +75,15 @@ Les images sont dans `rhema/mascotte/`, toujours posées sur un fond sombre. `lo
 
 - Tests de l'écoute et des données : `node --test rhema-android/tests/*.test.js`
 - Avant de compiler, télécharger le moteur d'écoute : `rhema-android/moteur.sh` (il n'est pas dans le dépôt, trop lourd)
-- Compiler : ouvrir `rhema-android/` dans Android Studio, ou `gradle assembleRelease`
+- Compiler : ouvrir `rhema-android/` dans Android Studio, ou `gradle assembleSiteRelease` (fichier du site) et `gradle bundlePlayRelease` (Play Store)
 - `.github/workflows/rhema.yml` teste, compile, vérifie le blocage sur émulateur, puis publie l'APK depuis `main`.
 - `tests/psaume117*.wav` : voix de synthèse [Piper « siwis »](https://github.com/rhasspy/piper), l'une avec un mot sauté.
 - **Signature.** `test.keystore` est l'ancienne clé, **publique**. Les versions publiées sont signées par une clé privée, gardée hors du dépôt dans le secret GitHub `RHEMA_CLE` ; `signer.sh` prouve à Android qu'elle remplace l'ancienne (à partir d'Android 9, sans désinstaller). `cle.sha256` est son empreinte : la publication s'arrête si le secret manque ou n'est pas la bonne clé. Perdre cette clé, c'est ne plus pouvoir mettre l'application à jour.
 - Android 8 ne sait pas changer de clé : ces téléphones restent protégés par l'ancienne seulement.
+
+## Deux versions de la même application
+
+- **site** (`app/src/site`) : le fichier `rhema.apk` du site. Il se met à jour lui-même et permet le blocage total par ADB.
+- **play** (`app/src/play`) : le fichier `rhema-play.aab` pour Google Play. Sans mise à jour intégrée, sans administrateur de l'appareil, et avec l'heure exacte à accorder par la personne (`SCHEDULE_EXACT_ALARM`), car Google réserve `USE_EXACT_ALARM` aux réveils et aux agendas.
+- Avant d'ouvrir les réglages d'accessibilité, les deux demandent un accord explicite (`accordGarde` dans `rhema/app.js`), exigé par Google Play.
+- `rhema/confidentialite.html` et `rhema/supprimer-compte.html` sont les pages à déclarer dans la Play Console. À tenir à jour quand l'application change ce qu'elle utilise.

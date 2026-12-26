@@ -74,6 +74,8 @@ label .aide { display: block; font-weight: 400; color: var(--doux); font-size: .
 
 .carte { background: var(--carte); border-radius: 1rem; padding: 1.25rem; }
 .liste { list-style: none; padding: 0; }
+.puces-texte { padding-left: 1.25rem; }
+.puces-texte li + li { margin-top: .5rem; }
 .liste > li + li { border-top: 1px solid var(--trait); }
 .liste > li { padding: .875rem 0; }
 

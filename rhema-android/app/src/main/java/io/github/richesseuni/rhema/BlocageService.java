@@ -1,6 +1,7 @@
 package io.github.richesseuni.rhema;
 
 import android.Manifest;
+import android.annotation.SuppressLint;
 import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -142,6 +143,7 @@ public class BlocageService extends Service {
         return START_STICKY;
     }
 
+    @SuppressLint("ForegroundServiceType") // déclaré dans src/main ; lint ne regarde que le manifeste de la variante
     private void auPremierPlan(boolean micro) {
         Notification n = new Notification.Builder(this, CANAL)
                 .setSmallIcon(R.drawable.notif)

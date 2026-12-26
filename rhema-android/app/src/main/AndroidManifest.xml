@@ -10,13 +10,8 @@
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
-    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
-    <!-- Mises à jour de Rhema par elle-même -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- Alarmes, batterie, mises à jour : selon la version, voir src/site et src/play -->
     <uses-feature android:name="android.hardware.microphone" android:required="true" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
@@ -28,6 +23,7 @@
 
     <application
         android:allowBackup="true"
+        android:enableOnBackInvokedCallback="false"
         android:icon="@mipmap/icone"
         android:label="@string/app"
         android:theme="@style/Rhema">
@@ -70,9 +66,6 @@
             android:exported="false"
             android:grantUriPermissions="true" />
 
-        <receiver android:name=".MiseAJour" android:exported="false" />
-        <service android:name=".Veille" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
-
         <receiver android:name=".Rappels" android:exported="false" />
         <receiver android:name=".Reveil" android:exported="false">
             <intent-filter>
@@ -80,16 +73,8 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.intent.action.TIME_SET" />
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
-        </receiver>
-
-        <!-- Facultatif : blocage total par ADB (voir README) -->
-        <receiver
-            android:name=".Proprietaire"
-            android:exported="true"
-            android:permission="android.permission.BIND_DEVICE_ADMIN">
-            <meta-data android:name="android.app.device_admin" android:resource="@xml/proprietaire" />
-            <intent-filter><action android:name="android.app.action.DEVICE_ADMIN_ENABLED" /></intent-filter>
         </receiver>
     </application>
 </manifest>

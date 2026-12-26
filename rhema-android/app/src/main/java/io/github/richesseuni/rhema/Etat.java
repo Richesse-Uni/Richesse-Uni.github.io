@@ -212,6 +212,11 @@ final class Etat {
         return mini;
     }
 
+    /** Sans cet accord, Android peut sonner quelques minutes en retard. */
+    static boolean heureExacte(Context c) {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.S || c.getSystemService(AlarmManager.class).canScheduleExactAlarms();
+    }
+
     private static void planifier(Context c, long maintenant) {
         AlarmManager am = c.getSystemService(AlarmManager.class);
         PendingIntent pi = PendingIntent.getBroadcast(c, 1, new Intent(c, Reveil.class),
@@ -221,7 +226,7 @@ final class Etat {
             am.cancel(pi);
             return;
         }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()) {
+        if (heureExacte(c)) {
             // Comme un réveil : à l'heure même quand le téléphone dort.
             PendingIntent ouvrir = PendingIntent.getActivity(c, 2, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
             am.setAlarmClock(new AlarmManager.AlarmClockInfo(t, ouvrir), pi);
