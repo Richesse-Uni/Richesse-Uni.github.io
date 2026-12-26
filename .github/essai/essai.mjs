@@ -118,6 +118,7 @@ for (let i = 1; i <= 14; i++) {
   await attendre('bouton', async () => await js('!!document.querySelector("[data-a=urgence]")'), 30);
   await toucher('Appel d’urgence');
   try { await attendre('téléphone ouvert ' + i, () => !fenetre() && /dialer|contacts|phone/.test(devant()), 20); } catch (e) { rates++; console.log('RATÉ ouverture', i, e.message); console.log(etats()); continue; }
+  if (i % 2) await js('programmer()');
   const t0 = Date.now(); let ko = '';
   while (Date.now() - t0 < 6000 && !ko) { const f = fenetre(), d = devant(); if (f || !/dialer|contacts|phone/.test(d)) ko = `${Date.now() - t0} ms fenetre=${f} devant=${d}`; await pause(150); }
   if (ko) { rates++; await pause(1500); console.log('RATÉ', i, ko, '| 1,5 s après : fenetre=', fenetre(), 'devant=', devant()); console.log(etats()); }
