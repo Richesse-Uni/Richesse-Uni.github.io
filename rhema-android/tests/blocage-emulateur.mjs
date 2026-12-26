@@ -291,7 +291,12 @@ await js('__v = []; Natif.lire(JSON.stringify(["Louez l’Éternel, vous toutes 
 if (!(await voixRhema()).lente) await attendre('elle lit les versets l’un après l’autre', async () => (await js('__v.map(x => x[1] + x[2]).join(" ")')) === 'verset0 fini0 verset1 fini1 verset2 fini2', 120);
 await js('__v = []; Natif.lire(JSON.stringify(Array(8).fill("Ta parole est une lampe à mes pieds, et une lumière sur mon sentier.")), 1)'); await attendre('(elle commence)', async () => await js('__v.length > 0'), 60);
 await js('Natif.seTaire()'); await pause(1000); const tu = await js('__v.length'); await pause(9000); assert.equal(await js('__v.length'), tu); console.log('✓ elle se tait aussitôt');
-await js('S.guide = true; Natif.voixVouloir(false)'); await attendre('sa voix peut être retirée', async () => !(await voixRhema()).prete && !/voix-voix1/.test(sh(`run-as ${APP} ls no_backup`)), 20);
+for (const c of ['cmd audio set-ringer-mode SILENT', 'cmd notification set_dnd alarms']) try { sh(c); } catch (e) { console.log('(sans', c + ')'); }
+console.log('(sonnerie coupée)', sh('dumpsys audio | grep -iE -m3 "ringer mode|mode \\(external"').trim().replace(/\s+/g, ' '), '| zen', sh('settings get global zen_mode').trim());
+await js('S.guide = true; sauver(); location.hash = "#/"; setTimeout(() => location.reload(), 200)'); await pause(2000);
+await attendre('à l’ouverture, elle parle d’elle-même, même en silencieux', async () => await js('!!guide.fin && document.querySelector("[data-r=ecouter]").textContent === "Arrêter"'), 30);
+try { sh('cmd notification set_dnd off'); sh('cmd audio set-ringer-mode NORMAL'); } catch (_) {}
+await js('guide.taire(); Natif.voixVouloir(false)'); await attendre('sa voix peut être retirée', async () => !(await voixRhema()).prete && !/voix-voix1/.test(sh(`run-as ${APP} ls no_backup`)), 20);
 serveurVoix.close(); sh(`run-as ${APP} rm files/maj-source.txt`);
 console.log('Journal du téléphone :\n' + await js('Natif.journal()'));
 

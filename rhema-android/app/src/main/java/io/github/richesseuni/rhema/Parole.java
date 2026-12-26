@@ -1,6 +1,9 @@
 package io.github.richesseuni.rhema;
 
 import android.content.Context;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.speech.tts.TextToSpeech;
@@ -26,8 +29,24 @@ final class Parole {
 
     Parole(Context c, Sortie s) {
         this.c = c;
-        this.sortie = s;
-        colombe = new Colombe(c, s);
+        sortie = (e, t) -> {
+            if (!"verset".equals(e)) couperMusique(false);
+            s.dire(e, t);
+        };
+        colombe = new Colombe(c, sortie);
+    }
+
+    private AudioFocusRequest musique;
+
+    /** Une musique se met en pause pendant que Rhema parle, puis reprend. */
+    private synchronized void couperMusique(boolean oui) {
+        AudioManager a = c.getSystemService(AudioManager.class);
+        if (oui && musique == null) a.requestAudioFocus(musique = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build());
+        if (!oui && musique != null) {
+            a.abandonAudioFocusRequest(musique);
+            musique = null;
+        }
     }
 
     /**
@@ -35,7 +54,8 @@ final class Parole {
      * @return vrai si c'est sa voix, et non celle du téléphone.
      */
     boolean lire(JSONArray textes, float vitesse, boolean elle) {
-        arreter();
+        interrompre();
+        couperMusique(elle);
         if (!VoixRhema.active(c) || !elle && VoixRhema.prefs(c).getBoolean("lente", false)) {
             telephone(textes, elle ? .95f * vitesse : vitesse);
             return false;
@@ -84,6 +104,11 @@ final class Parole {
     }
 
     void arreter() {
+        interrompre();
+        couperMusique(false);
+    }
+
+    private void interrompre() {
         colombe.arreter();
         attente = null;
         if (prete) tts.stop();

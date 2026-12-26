@@ -78,6 +78,10 @@ async function brancherCarte() {
   if (x) x.onclick = () => { if (guide.fin) guide.taire(); S.profil.vu = jour(); sauver(); VUES.accueil(); };
   const neuf = t !== annonce.dit; if (neuf) { if (guide.fin) guide.taire(); } else b.textContent = 'Répéter';
   guide.bouton(b, () => annonce.dit = t); if (neuf) guide.desQue(b);
+  if (S.guide === false && !$('[data-r=seule]')) { // on comprend pourquoi elle se tait, et on peut y revenir
+    b.insertAdjacentHTML('afterend', '<p class="petit doux">Rhema ne parle pas d’elle-même : c’est coupé dans tes réglages. <button class="nu" data-r="seule">Activer sa voix</button></p>');
+    $('[data-r=seule]').onclick = () => { S.guide = true; annonce.dit = ''; sauver(); VUES.accueil(); };
+  }
 }
 /** L'application revient à l'écran, ou la page vient d'être touchée. Après une minute d'absence, elle accueille de nouveau. */
 function saluer() {
