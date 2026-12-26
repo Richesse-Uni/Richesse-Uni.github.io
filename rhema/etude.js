@@ -339,7 +339,7 @@ async function imageVerset(t, o) {
 const parole = {
   suite: null, i: 0, joue: false,
   async lancer(l, c, de = 0) {
-    guide.finir(); this.suite = { l, c, de }; this.joue = true; this.montrer(); if (!S.vue.ecoute) { S.vue.ecoute = true; sauver(); }
+    guide.finir(); if (!N) Plume.taire(); this.suite = { l, c, de }; this.joue = true; this.montrer(); if (!S.vue.ecoute) { S.vue.ecoute = true; sauver(); }
     const vs = (await chapVersion(S.vue.version, l, c)).slice(de).map(Diction.dire);
     if (!this.suite) return;
     if (N) return N.lire(JSON.stringify(vs), S.vue.vitesse);
@@ -571,7 +571,7 @@ appliquerTheme();
   catch (e) { vue.innerHTML = '<div class="pile"><h1>Le texte de la Bible n’a pas pu se charger</h1><p>Vérifie ta connexion, puis rouvre l’application.</p></div>'; return; }
   if (N && S.guide !== false && S.pret && !S.encours) N.preparer('', 1); // sa voix se charge pendant que la page s'affiche
   await chargerCles();
-  if (N) programmer();
+  if (N) programmer(); else await Plume.preparer();
   compte.demarrer(); synchroniserVerrou(); afficher(); ouvrirVersetVoulu();
   if (N) N.pret(); else if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 })();
