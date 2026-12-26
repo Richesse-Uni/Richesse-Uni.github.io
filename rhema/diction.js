@@ -53,7 +53,7 @@ const Diction = (() => {
       .replace(/(\d) (?=\d{3}(?!\d))/g, '$1')
       .replace(/\d+/g, n => n.length > 6 ? [...n].map(x => UN[x]).join(' ') : nombre(+n)).replace(/un (heures?)(?!\p{L})/gu, 'une $1')
       .replace(/ ?[«»“”"()[\]] ?/g, ' ').replace(/ ?[–—] ?/g, ', ').replace(/…|\.{3}/g, '.')
-      .replace(/ +([,.])/g, '$1').replace(/([,;:.!?]) ?,/g, '$1').replace(/ {2,}/g, ' ').trim();
+      .replace(/ +([,;:.!?])/g, '$1').replace(/([,;:.!?]) ?,/g, '$1').replace(/([.!?] )(\p{Ll})/gu, (_, a, l) => a + l.toUpperCase()).replace(/ {2,}/g, ' ').trim();
   }
   return { dire, nombre };
 })();

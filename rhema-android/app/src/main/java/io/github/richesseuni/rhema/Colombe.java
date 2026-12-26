@@ -20,6 +20,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -38,7 +39,7 @@ final class Colombe {
     /** Ce qui la rend légère : dite plus lentement, puis jouée plus vite, trois demi-tons plus haut. Comme dans donnees/voix.py. */
     private static final double LEGER = Math.pow(2, 3 / 12.0);
     private static final float DEBIT = .92f; // plus lent, elle avale ou répète des mots
-    private static final int PAS = 8, PAS_VITE = 5, SOUFFLE = 190;
+    private static final int PAS = 8, PAS_VITE = 5, SOUFFLE = 190, GROUPE = 110;
     private static final float SEUIL = .012f;
 
     /** Prévenue si la voix ne marche pas sur ce téléphone : la voix d'Android dit alors le texte à sa place. */
@@ -67,12 +68,12 @@ final class Colombe {
         this.sortie = s;
     }
 
-    /** @param roucoule un petit roucoulement avant de parler. */
+    /** @param roucoule elle parle en son nom : un petit roucoulement d'abord, et des pauses réglées sur la ponctuation. */
     void lire(List<String> textes, float vitesse, boolean roucoule, Panne panne) {
         int n = ++tour;
         h.removeCallbacks(repos);
         BlockingQueue<Son> file = new ArrayBlockingQueue<>(4);
-        tete.execute(() -> composer(n, textes, vitesse, file, panne));
+        tete.execute(() -> composer(n, textes, vitesse, roucoule, file, panne));
         bec.execute(() -> chanter(n, file, roucoule));
     }
 
@@ -121,7 +122,7 @@ final class Colombe {
         hz = voix.sampleRate();
     }
 
-    private void composer(int n, List<String> textes, float vitesse, BlockingQueue<Son> file, Panne panne) {
+    private void composer(int n, List<String> textes, float vitesse, boolean ponctue, BlockingQueue<Son> file, Panne panne) {
         if (n != tour) return;
         boolean dit = false;
         try {
@@ -133,7 +134,7 @@ final class Colombe {
             g.setSpeed(DEBIT * vitesse);
             g.setExtra(new HashMap<>(Collections.singletonMap("lang", "fr")));
             for (int i = 0; i < textes.size(); i++) {
-                List<String> l = phrases(textes.get(i));
+                List<String> l = ponctue ? groupes(textes.get(i)) : phrases(textes.get(i));
                 if (l.isEmpty() && !deposer(n, file, new Son(new float[0], i, true, true))) return; // verset absent de cette version
                 for (int k = 0; k < l.size(); k++) {
                     if (n != tour) return;
@@ -143,7 +144,7 @@ final class Colombe {
                     GeneratedAudio a = voix.generateWithConfig(l.get(k), g);
                     long mis = SystemClock.elapsedRealtime() - t;
                     boolean fin = k == l.size() - 1;
-                    float[] x = finir(a.getSamples(), hz, fin ? .45f : .3f);
+                    float[] x = ponctue ? ponctuer(finir(a.getSamples(), hz, 0), l.get(k), hz * LEGER) : finir(a.getSamples(), hz, fin ? .45f : .3f);
                     if (!dit) {
                         dit = true;
                         mesurer(neuve, charge, mis, x.length / (hz * LEGER), presse);
@@ -205,6 +206,25 @@ final class Colombe {
         return l;
     }
 
+    /** Ses messages enchaînent des phrases courtes : elle les dit par petits groupes de phrases entières. Plus long, elle se répète ; plus court, elle articule mal. */
+    static List<String> groupes(String t) {
+        List<String> l = new ArrayList<>();
+        String g = "";
+        for (String p : t.trim().split("(?<=[.!?])\\s+")) {
+            if (g.length() >= 45 && g.length() + p.length() > GROUPE) {
+                l.add(g);
+                g = "";
+            }
+            g = (g + " " + p).trim();
+        }
+        int d = l.size() - 1;
+        if (g.length() < 45 && d >= 0 && l.get(d).length() + g.length() < SOUFFLE) l.set(d, l.get(d) + " " + g);
+        else l.add(g);
+        List<String> r = new ArrayList<>();
+        for (String x : l) r.addAll(phrases(x));
+        return r;
+    }
+
     /** Enlève les blancs du début et de la fin, égalise le volume, puis ajoute une vraie pause. */
     static float[] finir(float[] x, int hz, float pause) {
         float max = 0;
@@ -220,6 +240,56 @@ final class Colombe {
         float[] y = new float[b - a + (int) (hz * pause)];
         for (int i = a; i < b; i++) y[i - a] = x[i] * k * (b - i < fondu ? (b - i) / (float) fondu : 1);
         return y;
+    }
+
+    /** La durée d'une pause, en secondes, selon le signe. */
+    private static double pause(char p) { return p == '.' || p == '!' || p == '?' ? .5 : p == ';' || p == ':' ? .35 : p == ',' ? .22 : 0; }
+
+    /**
+     * Livrée à elle-même, la voix s'arrête au hasard en fin de phrase, de rien du tout à plus d'une seconde. Chaque silence prend ici la durée du signe
+     * le plus proche ; les points choisissent d'abord. Les phrases restent composées ensemble, car une phrase courte seule est mal articulée.
+     * @param f échantillons par seconde, tels qu'on les entend.
+     */
+    static float[] ponctuer(float[] x, String t, double f) {
+        int w = (int) (.01 * f), n = x.length / w;
+        List<int[]> s = new ArrayList<>();
+        for (int i = 6; i < n; i++) {
+            int j = i;
+            while (j < n && calme(x, j * w, w)) j++;
+            if (j - i >= 6 && j < n - 3) s.add(new int[]{i * w, j * w});
+            i = j;
+        }
+        double[] veut = new double[s.size()];
+        for (double rang : new double[]{.5, .35, .22}) for (int i = 0; i < t.length() - 1; i++) {
+            if (t.charAt(i + 1) != ' ' || pause(t.charAt(i)) != rang) continue;
+            int choix = -1;
+            double mieux = .1;
+            for (int k = 0; k < veut.length; k++) {
+                double ecart = Math.abs((s.get(k)[0] + s.get(k)[1]) / 2. / x.length - (double) i / t.length());
+                if (veut[k] == 0 && ecart < mieux) {
+                    mieux = ecart;
+                    choix = k;
+                }
+            }
+            if (choix >= 0) veut[choix] = rang;
+        }
+        double apres = Math.max(.35, pause(t.charAt(t.length() - 1)));
+        float[] y = new float[x.length + (int) ((s.size() * .5 + apres) * f)];
+        int de = 0, a = 0;
+        for (int k = 0; k < veut.length; k++) {
+            int u = s.get(k)[0], v = s.get(k)[1], garde = Math.min(v - u, (int) ((veut[k] > 0 ? veut[k] : .15) * f)), g = garde / 2;
+            System.arraycopy(x, de, y, a, u + g - de);
+            a += u + g - de;
+            if (veut[k] > 0) a += Math.max(0, (int) (veut[k] * f) - garde);
+            de = v - (garde - g);
+        }
+        System.arraycopy(x, de, y, a, x.length - de);
+        return Arrays.copyOf(y, a + x.length - de + (int) ((apres - .08) * f));
+    }
+
+    private static boolean calme(float[] x, int de, int n) {
+        for (int i = de; i < de + n; i++) if (Math.abs(x[i]) >= .016f) return false;
+        return true;
     }
 
     // --- Faire entendre ---

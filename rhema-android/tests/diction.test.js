@@ -11,12 +11,12 @@ test('les références s’annoncent', () => {
   for (const [a, b] of [
     ['Josué 1.9', 'Josué, chapitre un, verset neuf'], ['Psaumes 119.105', 'Psaume cent dix-neuf, verset cent cinq'], ['Psaumes 117', 'Psaume cent dix-sept'], ['Psaumes 1 à 3', 'Psaumes un à trois'],
     ['1 Corinthiens 13.4-7', 'première aux Corinthiens, chapitre treize, versets quatre à sept'], ['2 Rois 5', 'deuxième Rois cinq'], ['3 Jean 1', 'troisième de Jean un'],
-    ['Aujourd’hui : Genèse 1 à 3, 1 Jean 2.', 'Aujourd’hui : Genèse un à trois, première de Jean deux.'], ['à 07:30', 'à sept heures trente'], ['à 21h', 'à vingt et une heures'],
+    ['Aujourd’hui : Genèse 1 à 3, 1 Jean 2.', 'Aujourd’hui: Genèse un à trois, première de Jean deux.'], ['à 07:30', 'à sept heures trente'], ['à 21h', 'à vingt et une heures'],
   ]) assert.equal(dire(a), b, a);
 });
 test('le nom de Rhema, les guillemets et les espaces', () => {
   assert.equal(dire('Moi, c’est Rhema.'), 'Moi, c’est Réma.');
-  assert.equal(dire('«\u00a0Louez l’Éternel\u00a0!\u00a0»'), 'Louez l’Éternel !');
+  assert.equal(dire('«\u00a0Louez l’Éternel\u00a0!\u00a0»'), 'Louez l’Éternel!');
 });
 test('rien d’imprononçable ne reste, dans toute la Bible', () => {
   for (const d of ['bible', 'versions/darby', 'versions/martin']) for (let l = 1; l <= 66; l++) {
@@ -33,4 +33,8 @@ test('« ils rassurent » n’est pas lu « rassurant »', () => {
 test('la majuscule au milieu d’un verset n’est pas un nom propre', () => {
   assert.equal(dire('Il restaure mon âme, Il me conduit, A cause de son nom.'), 'Il restaure mon âme, il me conduit, à cause de son nom.');
   assert.equal(dire('A toi, Éternel, Israël chante: L’Éternel est bon.'), 'À toi, Éternel, Israël chante: l’Éternel est bon.');
+});
+
+test('hors de la Bible aussi, la ponctuation touche le mot et ouvre une phrase', () => {
+  assert.equal(dire('Et toi\u00a0? Écoute\u00a0: c’est beau\u00a0! je cours\u00a0; il vient…'), 'Et toi? Écoute: c’est beau! Je cours; il vient.');
 });

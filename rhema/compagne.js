@@ -45,7 +45,7 @@ const motRhema = async m => m.ref ? `<figure class="redit"><p>${esc(insecable(m.
 const bulle = (m, suite = '') => `<div class="phare rhema"><div class="rang"><img src="mascotte/${m.pose}.webp" width="104" height="104" alt="Rhema, la colombe"><p class="bulle">${esc(insecable(m.texte))}</p></div>${suite}</div>`;
 
 /** Ce qu'elle dit à voix haute : ses mots, puis la référence et le verset. */
-const aVoix = async m => [m.texte, m.parole, m.ref && `${titreVerset(m.ref)}. ${await texteVerset(m.ref)}`].filter(Boolean).join(' ');
+const aVoix = async m => [m.texte, m.parole, m.ref && `${titreVerset(m.ref)}. ${await texteVerset(m.ref)}`].filter(Boolean).map(x => /[.!?…]\s*»?$/.test(x.trim()) ? x : x.replace(/[\s,;:]+$/, '') + '.').join(' ');
 
 const enDetresse = () => Coeur.detresse(`${S.profil.autre || ''} . ${S.profil.mots || ''}`);
 let carte = null; // le message affiché, pour l'écouter
