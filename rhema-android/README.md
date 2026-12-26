@@ -79,7 +79,8 @@ Rhema parle avec sa propre voix, composée **dans le téléphone** au moment où
 
 - **Modèle** : [Supertonic 3](https://huggingface.co/Supertone/supertonic-3) de Supertone (OpenRAIL-M, voir `rhema/licence-voix.txt`), avec le même sherpa-onnx que l'écoute. `voix.sh` le prépare ; la publication dépose ses six fichiers (145 Mo) à côté de l'application, et `VoixRhema.java` les télécharge une fois, en Wi-Fi ou à la demande.
 - **Timbre** : `app/src/main/assets/voix/rhema.bin`, un mélange fait par `donnees/voix.py`. `Colombe.java` le joue trois demi-tons plus haut, ce qui la rend légère. Pour l'entendre sur un ordinateur : `voix.py dire`.
-- **Diction** : `rhema/diction.js` écrit les nombres et les références comme on les dit. Sans cela, les chiffres sont incompréhensibles.
+- **Souffle** : un verset est composé d'un seul tenant (`phrases` dans `Colombe.java`). Coupé en petits morceaux ou dit trop lentement, il perd des mots.
+- **Diction** : `rhema/diction.js` écrit les nombres et les références comme on les dit, et les verbes en « -ent » comme on les prononce. Sans cela, les chiffres sont incompréhensibles et « ils rassurent » devient « rassurant ».
 - Il faut environ 500 Mo de mémoire, donc un téléphone de 4 Go ou plus. Sinon, ou si la voix échoue, celle d'Android la remplace. Sur un téléphone lent, elle simplifie son calcul, puis laisse la lecture de la Bible à la voix d'Android.
 - La licence demande de dire que c'est une voix de synthèse : garder cette mention dans les réglages.
 - Changer de modèle ou de fichiers demande de changer `ID` dans `VoixRhema.java` et dans `voix.sh`. Le site garde la voix du navigateur.

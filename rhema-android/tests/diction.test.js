@@ -24,3 +24,13 @@ test('rien d’imprononçable ne reste, dans toute la Bible', () => {
     for (const c of JSON.parse(fs.readFileSync(f))) for (const v of c) { const t = dire(v); assert(!/[\d«»()[\]"\u00a0]| {2}/.test(t) && (t || !v), `${d} ${l} : ${t}`); }
   }
 });
+
+test('« ils rassurent » n’est pas lu « rassurant »', () => {
+  for (const [a, b] of [['Ta houlette et ton bâton me rassurent.', 'Ta houlette et ton bâton me rassure.'], ['Ils étaient là et vinrent souvent.', 'Ils était là et vinre souvent.'], ['Ils tiennent, il tient.', 'Ils tienne, il tient.'],
+    ['Un homme violent', 'Un homme violent'], ['Ils violent ma loi', 'Ils viole ma loi'], ['un moment, un serpent, le vent, le Testament', 'un moment, un serpent, le vent, le Testament'], ['Ils aiment et ferment', 'Ils aime et ferme']]) assert.equal(dire(a), b);
+});
+
+test('la majuscule au milieu d’un verset n’est pas un nom propre', () => {
+  assert.equal(dire('Il restaure mon âme, Il me conduit, A cause de son nom.'), 'Il restaure mon âme, il me conduit, à cause de son nom.');
+  assert.equal(dire('A toi, Éternel, Israël chante: L’Éternel est bon.'), 'À toi, Éternel, Israël chante: l’Éternel est bon.');
+});

@@ -25,10 +25,26 @@ const Diction = (() => {
   const RANG = { m: ['', 'premier', 'deuxième'], f: ['', 'première', 'deuxième', 'troisième'] };
   const LIEN = { Corinthiens: 'aux ', Thessaloniciens: 'aux ', Timothée: 'à ', Pierre: 'de ', Jean: 'de ' };
 
+  // « Ils rassurent » se dit « rassure », mais la machine lit « rassurant ». On lui écrit le mot comme il se prononce, sauf s'il finit vraiment par « -ant » ou « -ien ».
+  const EN_ANT = new Set('absent accident adjacent affluent antécédent apparent ardent argent arpent adolescent cent cinquante-cent client confident conséquent content continent convalescent couvent croissant décent dent différent diligent dissident divergent escient évident éloquent éminent équivalent excellent expédient fervent fréquent gent grandiloquent imminent impatient impénitent impertinent impotent imprudent impudent incident incontinent inconvénient indécent indifférent indigent indolent indulgent influent innocent insolent intelligent intermittent lent mécontent négligent occident onguent opulent orient parent patient pénitent permanent pertinent précédent prééminent présent président prudent récent régent repent ressent sent consent sergent serpent souvent supplément talent torrent transparent turbulent urgent vent violent virulent'.split(' '));
+  const MENT_MUET = new Set('acclament affament affirment aiment alarment allument animent arment assomment blasphèment blâment calment chôment clament comblent confirment conforment consomment consument déclament déforment désarment diffament dorment embaument endorment enferment enflamment enrhument entament escriment estiment expriment ferment forment fument germent hument impriment infirment informent nomment oppriment parfument parsèment proclament priment pâment raniment réclament reforment renferment répriment résument sèment suppriment surnomment trament transforment écument'.split(' '));
+  // Les mêmes lettres, deux mots : « un homme violent », mais « ils violent ma loi ».
+  const DOUBLE = /((?:^|[^\p{L}])(?:ils|elles|qui|se|ne|les) )(violent|couvent|président|excellent|précédent|content|parent|négligent|affluent)(?!\p{L})/giu, VIOLENT = /(^|[^\p{L}])(violent)(?= (?:ma|mes|la|le|les|leur|leurs|ses|son|sa) )/giu;
+  // Les vers des psaumes commencent par une majuscule au milieu de la phrase : la machine y voit un nom propre et trébuche. « A cause » est un « à ».
+  const MILIEU = /([,;:] )(Et|Je|Ils?|Tu|Car|Voici|Que?|C|Les?|Mais|Qui|La?|J|Pour|Vous|Ainsi|Si|Comme|Ne?|Nous|Qu|De|Quand|Pourquoi|Parce|Ce|Elles?|Mon|Ma|Mes|Tous|Une?|On|Celui|Ceux|Afin|Où|En|Aux?|Des|Du|Dans|Ses|Son|Sa|Sur|Avec|Par|Jusqu|Ton|Ta|Tes|Ni|Sans|Leurs?|D|S|Me|Lorsque?|Avant|Contre|Puisque)(?!\p{L})/gu;
+  const verbe = (_, a, m) => a + m.slice(0, -2);
+  const muet = m => {
+    const w = m.toLowerCase();
+    if (/ment$/.test(w) ? !MENT_MUET.has(w) : EN_ANT.has(w) || /[vt]ient$/.test(w) && !/^(châtient|balbutient)$/.test(w)) return m;
+    return /aient$/.test(w) ? m.slice(0, -3) + 't' : m.slice(0, -2);
+  };
+
   function dire(t) {
     return String(t)
       .replace(/[\u00a0\u202f\s]+/g, ' ')
       .replace(/\brhema\b/gi, 'Réma')
+      .replace(/(^|[^\p{L}])A(?= \p{Ll})/gu, '$1À').replace(/([,;:] )À(?= )/g, '$1à').replace(MILIEU, (_, a, m) => a + m.toLowerCase())
+      .replace(DOUBLE, verbe).replace(VIOLENT, verbe).replace(/\p{L}+ent(?!\p{L})/gu, muet)
       .replace(LIVRE, (_, a, n, l) => `${a}${RANG[LIEN[l] ? 'f' : 'm'][n] || n} ${LIEN[l] || ''}${l}`)
       .replace(/Psaumes (?=\d+(?! à| et|, \d|\d))/g, 'Psaume ')
       .replace(/(\p{L}+) (\d+)\.(\d+)(?:-(\d+))?/gu, (_, a, c, v, f) => `${a}${a === 'Psaume' ? ' ' : ', chapitre '}${c}, ${f ? `versets ${v} à ${f}` : `verset ${v}`}`)

@@ -37,8 +37,8 @@ import java.util.concurrent.TimeUnit;
 final class Colombe {
     /** Ce qui la rend légère : dite plus lentement, puis jouée plus vite, trois demi-tons plus haut. Comme dans donnees/voix.py. */
     private static final double LEGER = Math.pow(2, 3 / 12.0);
-    private static final float DEBIT = (float) (.97 / LEGER);
-    private static final int PAS = 8, PAS_VITE = 5;
+    private static final float DEBIT = .92f; // plus lent, elle avale ou répète des mots
+    private static final int PAS = 8, PAS_VITE = 5, SOUFFLE = 190;
     private static final float SEUIL = .012f;
 
     /** Prévenue si la voix ne marche pas sur ce téléphone : la voix d'Android dit alors le texte à sa place. */
@@ -181,22 +181,27 @@ final class Colombe {
         return false;
     }
 
-    /** Coupe aux fins de phrase, pour commencer à parler vite. Une phrase très courte serait mal dite : elle reste avec sa voisine. */
+    /** Un verset se dit d'un seul souffle : coupé en petits morceaux, il est mal articulé. Seul un texte long est partagé, à la ponctuation, en morceaux de taille voisine. */
     static List<String> phrases(String t) {
         List<String> l = new ArrayList<>();
-        StringBuilder s = new StringBuilder();
-        for (String p : t.trim().split("(?<=[.!?;:])\\s+")) {
-            if (s.length() > 0) s.append(' ');
-            s.append(p);
-            if (s.length() >= 45) {
-                l.add(s.toString());
-                s.setLength(0);
+        t = t.trim();
+        while (t.length() > SOUFFLE) {
+            int but = t.length() / (t.length() / SOUFFLE + 1), ou = -1;
+            double mieux = Double.MAX_VALUE;
+            for (int i = 40; i < t.length() - 40; i++) {
+                if (t.charAt(i) != ' ') continue;
+                char p = t.charAt(i - 1);
+                double x = Math.abs(i - but) + (".!?".indexOf(p) >= 0 ? 0 : ";:".indexOf(p) >= 0 ? 25 : p == ',' ? 60 : 200) + (i > SOUFFLE ? 300 : 0);
+                if (x < mieux) {
+                    mieux = x;
+                    ou = i;
+                }
             }
+            if (ou < 0) break;
+            l.add(t.substring(0, ou).trim());
+            t = t.substring(ou).trim();
         }
-        if (s.length() > 0) {
-            if (s.length() < 25 && !l.isEmpty()) l.set(l.size() - 1, l.get(l.size() - 1) + " " + s);
-            else l.add(s.toString());
-        }
+        if (!t.isEmpty()) l.add(t);
         return l;
     }
 

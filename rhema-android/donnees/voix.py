@@ -3,6 +3,8 @@
 #   pip install sherpa-onnx==1.13.8 soundfile numpy ; ../voix.sh pour le modèle
 #   python3 voix.py timbre <voice.bin de l'archive du modèle>     refait app/src/main/assets/voix/rhema.bin et roucoule.pcm
 #   python3 voix.py dire <sortie.wav> "texte" ["texte"…]           fait entendre Rhema, avec les réglages de l'application
+# Réglages choisis en faisant relire 30 versets par une machine à écouter : un verset d'un seul souffle, à la vitesse .92, donne 1 % de sons mal reconnus ;
+# le même verset en petits morceaux, à .82, en donne 4 à 5 % (mots avalés ou répétés).
 import os,sys
 import numpy as np
 ICI=os.path.dirname(os.path.abspath(__file__)); A=ICI+'/../voix/voix1-'; S=ICI+'/../app/src/main/assets/voix/'
@@ -37,5 +39,5 @@ if sys.argv[1]=='timbre': timbre(sys.argv[2])
 else:
     import soundfile as sf
     t=tts(S+'rhema.bin'); P=[np.frombuffer(open(S+'roucoule.pcm','rb').read(),'<i2')/32768]
-    for x in sys.argv[3:]: y,r=dire(t,x,0,speed=.97/LEGER); P.append(finir(y,r,.45))
+    for x in sys.argv[3:]: y,r=dire(t,x,0,speed=.92); P.append(finir(y,r,.45))
     sf.write(sys.argv[2],np.concatenate(P),HZ)
