@@ -578,9 +578,9 @@ async function vueSeuil(c) {
   if (p0 !== passage) return;
   poser(`<div class="seuil pile-l">
     <div class="pile"><h1>${c.rdv === 'essai' ? 'Essai du blocage' : c.verrou ? `C’est l’heure${S.nom ? ', ' + esc(S.nom) : ''}` : 'Avant de lire'}</h1>
-      <p>${c.verrou ? 'Ton téléphone se débloquera quand tu auras lu à voix haute' : 'À lire à voix haute'} : <strong>${esc(resume(c.ch))}</strong>.</p>${bulle({ pose: 'lecture', texte: (Mascotte.connu(S.profil) ? Mascotte.phrase('commence', S.profil, etatRhema()) + ' ' : '') + tour(CONSEILS) }, '<button class="large" data-r="redire">Écouter Rhema</button>')}</div>
+      <p>${c.verrou ? 'Ton téléphone se débloquera quand tu auras lu à voix haute' : 'À lire à voix haute'} : <strong>${esc(resume(c.ch))}</strong>.</p>${bulle({ pose: 'lecture', texte: (Mascotte.connu(S.profil) ? Mascotte.phrase('commence', S.profil, etatRhema()) + ' ' : '') + tour(CONSEILS) })}</div>
     <div class="pile"><p class="parole">${esc(t)}</p><p class="doux">${titreVerset(r)}. ${invitation}</p></div>
-    <div class="pile"><button class="principal large" data-a="go">Commencer à lire</button>${pied(c)}</div></div>`, { classe: 'plein' });
+    <div class="pile"><div class="rang"><button class="principal grandir" data-a="go">Commencer à lire</button><button data-r="redire">Écouter</button></div>${pied(c)}</div></div>`, { classe: 'plein' });
   guide.bouton($('[data-r=redire]'), () => guide.accueil(c), !c.salue && S.guide !== false); if (!c.salue) { c.salue = true; sauver(); }
   $('[data-a=go]').onclick = () => { guide.taire(); c.etape = 'lire'; c.auto = true; sauver(); VUES.lecture(); };
   brancherPied();
