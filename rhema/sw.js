@@ -1,6 +1,6 @@
 // Lecture hors connexion : réseau d'abord pour l'application, cache d'abord pour la Bible et les polices.
 // Les outils d'étude (mots d'origine, références, autres versions) sont gardés à la première utilisation.
-const CACHE = 'rhema-17';
+const CACHE = 'rhema-18';
 const BASE = ['./', 'confidentialite.html', 'licence-voix.txt', 'supprimer-compte.html', 'style.css', 'ecoute.js', 'diction.js', 'compte.js', 'mascotte.js', 'coeur.js', 'app.js', 'compagne.js', 'etude.js', 'manifest.webmanifest', 'icone-192.png', 'logo-rhema.webp', ...'accueil celebre clin invite joie lecture priere question rappel repos tendre'.split(' ').map(p => `mascotte/${p}.webp`), 'fonts/literata.woff2', 'fonts/cinzel.woff2', 'fonts/instrument-sans.woff2',
   'bible/index.json', 'bible/noms.json', 'bible/cles.json', ...Array.from({ length: 66 }, (_, i) => `bible/${i + 1}.json`)];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE)).then(() => self.skipWaiting())));

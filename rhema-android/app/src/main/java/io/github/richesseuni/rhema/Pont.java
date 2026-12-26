@@ -178,6 +178,9 @@ final class Pont {
         return MainActivity.devant && !Etat.verrou(c) && !ecran.enEcoute() && a.getMode() == AudioManager.MODE_NORMAL && a.getRingerMode() != AudioManager.RINGER_MODE_SILENT && !a.isMusicActive();
     }
 
+    /** Quelqu'un est devant l'écran : au début du blocage, le téléphone est souvent éteint dans une poche. */
+    @JavascriptInterface public boolean face() { return !Etat.verrou(c) || BlocageService.enFace; }
+
     @JavascriptInterface
     public void preparer(String texte, double vitesse) {
         h.post(() -> {

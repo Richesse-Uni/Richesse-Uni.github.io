@@ -132,7 +132,7 @@ function blocRappels(el) {
   const p = S.profil, avant = S.arme ? '10 minutes avant ma lecture' : 'À l’heure de ma lecture';
   el.innerHTML = `${choix('radio', 'rappel', [['', 'Aucun rappel'], ['jour', `${avant}, une fois par jour`], ['creneaux', `${avant}, à chaque créneau`]], [p.rappel || ''])}
     <label class="bascule"><span><strong>Un verset le soir</strong><span class="aide">Un message paisible pour finir la journée.</span></span><input type="checkbox" role="switch" id="p-soir" ${p.soir ? 'checked' : ''}></label>
-    <label id="p-heure" ${p.soir ? '' : 'hidden'}><span>À quelle heure ?</span><input type="time" id="p-soirh" value="${p.soirH || '21:00'}"></label>
+    <div id="p-heure" ${p.soir ? '' : 'hidden'}><span class="etiquette">À quelle heure ?</span>${champHeure(p.soirH || '21:00', 'p-soirh')}</div>
     <p class="note petit" id="p-refus" hidden>Android bloque les notifications de Rhema. <button class="nu" data-r="notif">Les autoriser</button></p>
     <p class="doux petit">Jamais pendant le blocage. Sans nouvelles de toi, Rhema se tait après 7 jours. Tes motivations peuvent apparaître dans un rappel, mais elles restent cachées sur l’écran verrouillé.</p>`;
   const garder = () => {

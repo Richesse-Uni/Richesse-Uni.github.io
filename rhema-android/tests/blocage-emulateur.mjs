@@ -133,6 +133,8 @@ await attendre('avant l’heure, le téléphone est libre', () => devant() !== A
 await attendre(`à ${heure}, la lecture s’impose toute seule`, () => fenetre() && !couvert(), 200);
 await pause(2500); photo('verrou');
 assert.match(sh('settings get global zen_mode'), /1/); console.log('✓ les autres notifications sont en silence');
+assert.match(sh('dumpsys notification').split('\n').filter(l => /ConsolidatedPolicy/.test(l)).join(' '), /MEDIA/); console.log('✓ le silence laisse passer la voix de Rhema');
+assert(await js('S.encours.salue > Date.now() - 60000')); console.log('✓ elle accueille quand la lecture est à l’écran :', await js('guide.accueil(S.encours)'));
 
 // Il ne suffit pas que Rhema revienne : pendant et après chaque tentative, rien d'autre ne doit apparaître, pas même un instant.
 async function evasion(nom, action) {
@@ -214,7 +216,7 @@ const alarme = sh(`dumpsys alarm`).includes(APP); assert(alarme); console.log('�
 // La lecture du jour est faite, puis l'heure est changée : le téléphone doit se bloquer de nouveau, depuis une autre appli.
 if (PLAY) { sh(`appops set ${APP} SCHEDULE_EXACT_ALARM allow`); await pause(3000); sh(`am start -n ${APP}/.MainActivity`); await attendre('l’heure exacte est accordée', async () => JSON.parse(await js('Natif.etat()')).alarme === true, 30); }
 const plus = k => { const [h, m] = sh('date +%H:%M').trim().split(':').map(Number), t = (h * 60 + m + k) % 1440; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
-const regler = async h => { sh(`am start -n ${APP}/.MainActivity`); await pause(1500); await js('location.hash = "#/reglages"'); await pause(1500); await js(`(() => { const i = document.querySelector('input[type=time]'); i.value = '${h}'; i.dispatchEvent(new Event('change')); })()`); await pause(800); };
+const regler = async h => { sh(`am start -n ${APP}/.MainActivity`); await pause(1500); await js('location.hash = "#/reglages"'); await pause(1500); await js(`(() => { const i = document.querySelector('[data-h] + input'); i.value = '${h}'; i.dispatchEvent(new Event('change')); })()`); await pause(800); };
 let h2 = plus(2); await regler(h2);
 assert.match(await js('annonceProchain()'), /aujourd’hui/); console.log('✓', await js('annonceProchain()'));
 sh('am start -a android.settings.SETTINGS'); await pause(1500); assert(!fenetre());
