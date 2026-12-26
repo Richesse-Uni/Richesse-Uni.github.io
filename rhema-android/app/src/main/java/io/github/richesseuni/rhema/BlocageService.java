@@ -44,6 +44,8 @@ public class BlocageService extends Service {
     private static final Pattern URGENCE = Pattern.compile("emergency|safetyhub|cellbroadcast");
     private static final Pattern APPELS = Pattern.compile("whatsapp|telegram|facebook\\.orca|securesms|skype|viber|teams|tachyon|\\.meet|zoom|discord|imo");
     private static final Pattern REVEIL = Pattern.compile("clock|alarm");
+    /** Fenêtres d'Android lui-même (« l'application ne répond pas », par exemple) : elles se posent sur le téléphone sans le quitter. */
+    private static final String SYSTEME = "android";
     private static BlocageService courant;
     /** telephoneVu : moment où l'écran demandé est apparu pendant la pause, 0 avant. */
     private static volatile long pauseDebut, pauseFin, telephoneVu;
@@ -91,7 +93,7 @@ public class BlocageService extends Service {
      */
     static void passeDevant(Context c, String app) {
         long t = SystemClock.elapsedRealtime();
-        if (t >= pauseFin || app.equals(c.getPackageName())) return;
+        if (t >= pauseFin || app.equals(c.getPackageName()) || app.equals(SYSTEME)) return;
         if (telephone(c, app)) {
             if (telephoneVu == 0) telephoneVu = t;
             return;
@@ -231,7 +233,7 @@ public class BlocageService extends Service {
         if (pause && telephoneVu == 0 && !autreVue && !MainActivity.devant && t - pauseDebut < 10_000) return true;
         // Revenu à la lecture : la pause est finie. Pendant un appel, on laisse voir de quoi répondre ou raccrocher.
         if (app.equals(getPackageName())) return enAppel || sonne;
-        if (telephone(this, app)) return true;
+        if (telephone(this, app) || (pause || enAppel) && app.equals(SYSTEME)) return true;
         return enAppel && APPELS.matcher(app).find() || sonne && REVEIL.matcher(app).find();
     }
 
