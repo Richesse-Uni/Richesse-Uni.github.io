@@ -183,7 +183,9 @@ await attendre('page prête', async () => await js('document.readyState === "com
 // Trois fois : Android peut annoncer le téléphone en retard, après le retour à l'accueil. La dernière fois, on y reste un moment.
 for (const reste of [800, 1200, 5000]) {
   await toucher('Appel d’urgence');
-  await attendre('l’appel d’urgence ouvre le téléphone', () => !fenetre() && /dialer|contacts|phone/.test(devant()), 20); await pause(reste); if (reste === 800) photo('urgence');
+  await attendre('l’appel d’urgence ouvre le téléphone', () => !fenetre() && /dialer|contacts|phone/.test(devant()), 20);
+  if (reste > 2500) await js('programmer()'); // réveille le verrou, comme un créneau qui sonnerait pendant l'appel
+  await pause(reste); if (reste === 800) photo('urgence');
   if (reste > 2500) { assert(!fenetre() && /dialer|contacts|phone/.test(devant())); console.log('✓ le téléphone reste utilisable'); }
   touche(3); await attendre('sortir du téléphone ne libère pas le reste', () => fenetre() && !couvert(), 5);
   await pause(4000); assert(fenetre(), 'le blocage a lâché après coup');
