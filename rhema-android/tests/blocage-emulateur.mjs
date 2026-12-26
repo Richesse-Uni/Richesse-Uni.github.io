@@ -16,7 +16,7 @@ const adb = (args, o = {}) => {
     console.log('(liaison adb perdue, nouvel essai)', args.join(' ').slice(0, 60)); execFileSync('adb', ['wait-for-device'], { timeout: 60000 });
   }
 };
-const sh = c => adb(['shell', c]);
+const sh = c => adb(['shell', c], { timeout: 60000 }); // un téléphone figé ne doit pas figer l'essai
 const pause = ms => new Promise(r => setTimeout(r, ms));
 const touche = k => sh(`input keyevent ${k}`);
 const devant = () => (sh('dumpsys activity activities').match(/(?:topResumedActivity|mResumedActivity|ResumedActivity)[:=].*?\s([\w.]+)\/[\w.]+/) || [])[1] || '';
@@ -35,18 +35,21 @@ function couvert() {
 let n = 0;
 const photo = nom => writeFileSync(`${DOSSIER}/${String(++n).padStart(2, '0')}-${nom}.png`, adb(['exec-out', 'screencap', '-p'], { encoding: null }));
 function diagnostic() {
-  console.log(sh('logcat -d -v time -s Rhema:* ActivityTaskManager:* | tail -40'));
-  console.log(sh('dumpsys telephony.registry | grep mCallState; dumpsys audio | grep -m3 -i "mode"'));
-  console.log(sh('dumpsys window | grep -E "mCurrentFocus|mFocusedApp"'));
-  console.log(sh('dumpsys activity activities | grep -E "ResumedActivity|state=|\\* Task"'));
-  sh('dumpsys window windows').split(/\n(?=\s*Window #)/).filter(w => w.includes(APP)).forEach(w => console.log(w.split('\n').filter(l => /Window #|ty=|isVisible|isOnScreen|mForceHide|mPolicyVis|mHidden/.test(l)).join('\n')));
+  const voir = c => { try { return adb(['shell', c], { timeout: 20000 }).trim(); } catch (e) { return `(${c.slice(0, 40)} : ${e.code || e.status} ${e.stderr || ''})`; } };
+  console.log(voir('uptime; top -b -n 1 -m 12 -o PID,%CPU,%MEM,S,ARGS'));
+  console.log(voir('logcat -d -v time -s Rhema:* ActivityTaskManager:* | tail -40'));
+  console.log(voir('logcat -d -v time "*:W" | grep -iE "anr|chromium|WebView|InputDispatcher|lowmemory|lmkd|FATAL|died|Watchdog|SurfaceFlinger|rhema" | tail -60'));
+  console.log(voir('dumpsys telephony.registry | grep mCallState; dumpsys audio | grep -m3 -i "mode"'));
+  console.log(voir('dumpsys window | grep -E "mCurrentFocus|mFocusedApp"'));
+  console.log(voir('dumpsys activity activities | grep -E "ResumedActivity|state=|\\* Task"'));
+  voir('dumpsys window windows').split(/\n(?=\s*Window #)/).filter(w => w.includes(APP)).forEach(w => console.log(w.split('\n').filter(l => /Window #|ty=|isVisible|isOnScreen|mForceHide|mPolicyVis|mHidden/.test(l)).join('\n')));
 }
 async function attendre(quoi, f, s = 15) {
   const fin = Date.now() + s * 1000;
   for (;;) {
     let ok = false; try { ok = await f(); } catch (e) { if (Date.now() > fin) console.log('(dernière erreur)', e.message); }
     if (ok) { console.log('✓', quoi); return; }
-    if (Date.now() > fin) { photo('echec'); console.log('devant =', devant(), 'fenetre =', fenetre()); diagnostic(); throw new Error('Échec : ' + quoi); }
+    if (Date.now() > fin) { diagnostic(); try { photo('echec'); console.log('devant =', devant(), 'fenetre =', fenetre()); } catch (e) { console.log(e.message); } throw new Error('Échec : ' + quoi); }
     await pause(500);
   }
 }
@@ -107,9 +110,11 @@ if (PLAY) { // sans l'accord pour l'heure exacte, la première lecture doit quan
   const demandes = sh(`dumpsys package ${APP}`).split('requested permissions:')[1].split('install permissions:')[0];
   assert(!/INSTALL_PACKAGES|WITHOUT_USER_ACTION|USE_EXACT_ALARM|IGNORE_BATTERY/.test(demandes)); console.log('✓ aucune autorisation réservée par Google Play');
   assert(await js('(screen.height - innerHeight) * devicePixelRatio') > 40); console.log('✓ l’interface ne passe pas sous les barres d’Android');
-  await js('location.hash = "#/bible"'); await pause(1000); await attendre('la Bible est affichée', async () => await js('location.hash === "#/bible" && !!document.querySelector("#vue").children.length'), 40); touche(4);
-  await attendre('la touche Retour revient en arrière dans l’application', async () => /^(#\/)?$/.test(await js('location.hash')) && devant() === APP, 40);
 }
+await js('location.hash = "#/bible"');
+await attendre('la Bible est affichée', async () => await js('location.hash === "#/bible" && !!document.querySelector("#vue").children.length'), 40); await pause(1000);
+try { touche(4); } catch (e) { console.log('(la touche Retour n’a pas abouti)', e.code || e.status, e.stderr); }
+await attendre('la touche Retour revient en arrière dans l’application', async () => /^(#\/)?$/.test(await js('location.hash')) && devant() === APP, 30);
 await attendre('le blocage est resté armé', async () => (await js('S.arme')) === true);
 touche(3);
 await attendre('avant l’heure, le téléphone est libre', () => devant() !== APP && !fenetre());
