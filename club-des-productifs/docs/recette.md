@@ -27,8 +27,10 @@
 
 | Sujet | Choix actuel |
 |---|---|
-| Identité | Couleurs et motif tirés du logo ; police de titre Kanit, police de texte Figtree |
+| Identité | Uniquement les couleurs du logo (bleu nuit, or, blanc) ; le rouge ne sert qu’aux erreurs. Police de titre Kanit, police de texte Figtree |
+| Signature du Club | Agenda du mois sur l’accueil, fiches en forme de billet, devise du logo en bande défilante |
 | Page Événements | Structure reprise de productivenergy.com/masterclass (bandeau, fiches horizontales, encart latéral), sans son identité visuelle |
+| Page Contact | Ajoutée au plan prévu : contact direct (numéro et e-mail des réglages) et questions fréquentes |
 | Paiement | Stripe, carte bancaire (Apple Pay et Google Pay compris) |
 | Réservation pendant le paiement | 31 minutes pour payer, place tenue 36 minutes |
 | Champs facultatifs | Pays et difficulté principale, activables pour chaque événement |

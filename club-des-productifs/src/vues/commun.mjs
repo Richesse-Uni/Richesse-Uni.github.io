@@ -1,8 +1,9 @@
 import { html, brut } from '../outils.mjs';
 import { config } from '../config.mjs';
+import { icone } from './icones.mjs';
 
 export const NOM = 'Le Club des Productifs';
-const V = '2'; // à augmenter quand les fichiers CSS ou JS changent
+const V = '3'; // à augmenter quand les fichiers CSS ou JS changent
 
 // L'arc doré du logo, seul motif décoratif du site.
 export const arc = (classe = '') => html`<svg class="arc ${classe}" viewBox="0 0 640 640" aria-hidden="true" focusable="false"><defs><linearGradient id="arc-or" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#8f5a1e"/><stop offset=".5" stop-color="#e2ad4c"/><stop offset="1" stop-color="#fbe9a6"/></linearGradient></defs><path d="M20 330A300 300 0 0 1 420 44A270 270 0 0 0 62 330Z" fill="url(#arc-or)"/><path d="M96 500A300 300 0 0 0 560 520A290 290 0 0 1 134 500Z" fill="url(#arc-or)"/></svg>`;
@@ -30,22 +31,30 @@ ${donnees && html`<script type="application/ld+json">${brut(JSON.stringify(donne
 
 export const marque = html`<a class="marque" href="/" aria-label="${NOM}, accueil"><img src="/img/embleme.webp" alt="" width="62" height="44"><span><small>Le Club des</small>Productifs</span></a>`;
 
+// La devise du logo défile sous l'en-tête. Purement décorative, elle s'arrête au survol et si l'appareil limite les animations.
+const devise = html`<span>${['Organisation', 'Discipline', 'Efficacité', 'Impact'].map((m) => html`<b>${m}</b><i></i>`)}</span>`;
+const bandeDefilante = html`<div class="defilante" aria-hidden="true"><div>${Array(8).fill(devise)}</div></div>`;
+
 /** Page publique. */
 export function page({ contenu, reglages: r, actif, indexer = true, simulation = config().prestataire === 'simulation', ...t }) {
-  const lien = (href, nom) => html`<a href="${href}"${actif === href ? brut(' aria-current="page"') : ''}>${nom}</a>`;
+  const lien = (href, nom, ico) => html`<a href="${href}"${actif === href ? brut(' aria-current="page"') : ''}>${icone(ico)}${nom}</a>`;
   const reseaux = Object.entries(RESEAUX).filter(([k]) => r[k]);
   return html`<!doctype html><html lang="fr">${tete({ ...t, indexer, feuille: 'site', script: 'site' })}<body>
 <a class="evitement" href="#contenu">Aller au contenu</a>
 ${simulation && html`<p class="bandeau-demo">Site en démonstration : les paiements sont simulés, aucun argent n’est encaissé.</p>`}
 <header class="entete"><div class="cadre">${marque}
 <button class="menu-bouton" type="button" aria-expanded="false" aria-controls="menu"><span></span>Menu</button>
-<nav id="menu" class="menu" aria-label="Navigation principale">${lien('/evenements', 'Événements')}${lien('/a-propos', 'À propos')}${lien('/mon-inscription', 'Mon inscription')}</nav></div></header>
+<div class="menu-voile"></div>
+<div id="menu" class="menu"><p class="menu-tete"><b>Menu</b><button type="button" class="menu-fermer" aria-label="Fermer le menu">${icone('fermer')}</button></p>
+<nav class="menu-liens" aria-label="Navigation principale">${lien('/', 'Accueil', 'accueil')}${lien('/evenements', 'Événements', 'date')}${lien('/a-propos', 'À propos', 'info')}${lien('/contact', 'Contact', 'message')}</nav>
+<div class="menu-actions"><a class="bouton bouton-clair" href="/mon-inscription"${actif === '/mon-inscription' ? brut(' aria-current="page"') : ''}>${icone('ticket')}Mon inscription</a><a class="bouton bouton-marine" href="/evenements">Je m’inscris</a></div></div></div></header>
+${bandeDefilante}
 <main id="contenu">${contenu}</main>
-<footer class="pied"><div class="cadre pied-grille">
-<img src="/img/logo.webp" alt="${NOM} : organisation, discipline, efficacité, impact" width="260" height="236" loading="lazy">
-<nav aria-label="Le Club"><h2>Le Club</h2><a href="/evenements">Événements</a><a href="/a-propos">À propos</a><a href="/mon-inscription">Retrouver mon inscription</a>${r.chaine_whatsapp && html`<a href="${r.chaine_whatsapp}" rel="noopener">Chaîne WhatsApp</a>`}</nav>
-<nav aria-label="Informations"><h2>Informations</h2><a href="/mentions-legales">Mentions légales</a><a href="/conditions">Conditions</a><a href="/confidentialite">Confidentialité</a><a href="/desinscription">Ne plus recevoir d’actualités</a></nav>
-${reseaux.length > 0 && html`<nav aria-label="Réseaux sociaux"><h2>Suivre</h2>${reseaux.map(([k, n]) => html`<a href="${r[k]}" rel="noopener">${n}</a>`)}</nav>`}
+<footer class="pied"><div class="cadre"><div class="pied-grille">
+<div class="pied-club"><img src="/img/logo.webp" alt="${NOM} : organisation, discipline, efficacité, impact" width="190" height="171" loading="lazy"><p>Mieux gérer son temps, avancer sur ses projets et prendre soin de son repos.</p></div>
+<nav aria-label="Liens rapides"><h2>Liens rapides</h2><a href="/">Accueil</a><a href="/evenements">Événements</a><a href="/mon-inscription">Retrouver mon inscription</a><a href="/a-propos">À propos</a></nav>
+<nav aria-label="Contact"><h2>Contact</h2><a href="/contact">Nous écrire</a>${r.contact_email && html`<a href="mailto:${r.contact_email}">${r.contact_email}</a>`}${r.chaine_whatsapp && html`<a href="${r.chaine_whatsapp}" rel="noopener">Chaîne WhatsApp</a>`}${reseaux.map(([k, n]) => html`<a href="${r[k]}" rel="noopener">${n}</a>`)}<a href="/desinscription">Ne plus recevoir d’actualités</a></nav></div>
+<div class="pied-bas"><p>© ${new Date().getFullYear()} ${NOM}</p><nav aria-label="Informations légales"><a href="/mentions-legales">Mentions légales</a><a href="/conditions">Conditions</a><a href="/confidentialite">Confidentialité</a></nav></div>
 </div></footer></body></html>`;
 }
 

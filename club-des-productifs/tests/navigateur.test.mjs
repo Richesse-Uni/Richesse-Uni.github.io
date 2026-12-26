@@ -30,8 +30,16 @@ test('R05 parcours payant complet sur mobile : refus, reprise, confirmation', o,
   const p = await mobile(); await p.goto(`${U}/evenements/gestion-du-temps`); await remplir(p, '0612345679');
   await p.click('text=Refuser la carte'); await p.click('text=Reprendre le paiement'); await p.click('text=Accepter le paiement'); await p.waitForSelector('.bouton-whatsapp');
 });
+test('accueil : l’agenda mène à l’événement, le menu mobile se pilote au clavier', o, async () => {
+  const p = await mobile(); await p.goto(U);
+  const jour = p.locator('.agenda-jours a').first(), lien = await jour.getAttribute('href');
+  assert.equal(lien, await p.locator('.agenda-liste a').first().getAttribute('href'));
+  await p.click('.menu-bouton'); assert.equal(await p.evaluate(() => document.activeElement.className), 'menu-fermer');
+  await p.keyboard.press('Escape'); assert.equal(await p.isVisible('#menu'), false); assert.equal(await p.evaluate(() => document.activeElement.className), 'menu-bouton');
+  await p.click('.menu-bouton'); await p.click('#menu >> text=Contact'); await p.waitForURL(/contact$/); assert.match(await p.textContent('h1'), /Une question/);
+});
 test('R14 aucun débordement, de 320 à 1440 px', o, async () => {
-  const pages = ['/', '/evenements', '/evenements/gestion-du-temps', '/a-propos', '/mon-inscription', '/confidentialite', '/conditions'];
+  const pages = ['/', '/evenements', '/evenements/gestion-du-temps', '/a-propos', '/contact', '/mon-inscription', '/confidentialite', '/conditions'];
   await Promise.all([320, 390, 768, 1024, 1440].map(async (width) => {
     const p = await (await nav.newContext({ viewport: { width, height: 800 } })).newPage();
     for (const u of pages) { await p.goto(U + u); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${u} à ${width}px`); }
@@ -53,7 +61,7 @@ test('R14 aperçu social : titre, description et image accessibles', o, async ()
 });
 test('Contraste des textes conforme (4,5:1 ou 3:1 en grand)', o, async () => {
   const p = await (await nav.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
-  for (const u of ['/evenements', '/evenements/gestion-du-temps', '/conditions']) {
+  for (const u of ['/', '/evenements', '/evenements/gestion-du-temps', '/a-propos', '/contact', '/conditions']) {
     await p.goto(U + u);
     const faibles = await p.evaluate(() => {
       const c = (s) => s.match(/[\d.]+/g).map(Number), L = ([r, g, b]) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0), r = [];

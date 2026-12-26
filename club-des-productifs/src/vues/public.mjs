@@ -4,6 +4,8 @@ import { TYPES, FORMATS, etatPublic, placesRestantes, finInscriptions } from '..
 import { reservationActive, reprenable } from '../inscriptions.mjs';
 import { lienAssistance } from '../reglages.mjs';
 import { page, arc, NOM } from './commun.mjs';
+import { icone } from './icones.mjs';
+import { calendrier } from './calendrier.mjs';
 
 const visuel = (ev) => ev.visuel || '/img/partage.jpg';
 const prix = (ev) => (ev.prix === 0 ? 'Gratuit' : montant(ev.prix, ev.devise));
@@ -34,49 +36,57 @@ const carte = (ev, { titre = 'h3', vedette = false } = {}) => {
 <div class="carte-bas"><p><b class="prix">${prix(ev)}</b><span class="places">${places(ev)}</span></p><span class="bouton ${etat === 'ouvert' ? '' : 'bouton-discret'}" aria-hidden="true">${ACTION[etat]}</span></div></div></article>`;
 };
 
-// Fiche horizontale du programme : visuel, titre, description, date, horaires, format, places, tarif, inscription.
-const ICONES = {
-  date: 'M7 3v4M17 3v4M4 9.5h16M5.5 5h13A1.5 1.5 0 0 1 20 6.500v12a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 18.500v-12A1.500 1.500 0 0 1 5.500 5z',
-  heure: 'M12 7v5l3.500 2M12 20.500a8.500 8.500 0 1 0 0-17 8.500 8.500 0 0 0 0 17z',
-  en_ligne: 'M3.500 7.500A1.500 1.500 0 0 1 5 6h9a1.500 1.500 0 0 1 1.500 1.500v9A1.500 1.500 0 0 1 14 18H5a1.500 1.500 0 0 1-1.500-1.500zM15.500 11l5-3v8l-5-3',
-  lieu: 'M12 21s7-6.200 7-11.500a7 7 0 1 0-14 0C5 14.800 12 21 12 21zM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z',
-  places: 'M9 11.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 20c0-3.500 2.900-5.500 6.500-5.500s6.500 2 6.500 5.500M16 4.800a3.500 3.500 0 0 1 0 6.400M18 15c2.200.700 3.500 2.400 3.500 5',
-};
-const icone = (n) => html`<svg class="icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${ICONES[n]}"/></svg>`;
+const infos = (ev, q = quand(ev)) => html`<ul class="infos"><li>${icone('date')}<span>${q.date}</span></li>${q.heures && html`<li>${icone('heure')}<span>${q.heures}</span></li>`}<li>${icone(ev.format === 'en_ligne' ? 'en_ligne' : 'lieu')}<span>${ou(ev)}</span></li><li class="places-restantes">${icone('places')}<span>${places(ev)}</span></li></ul>`;
+
+// Fiche horizontale du programme, en forme de billet : le visuel est le talon, la date y est imprimée.
 function ligne(ev, inscrit) {
-  const q = quand(ev), etat = etatPublic(ev);
-  return html`<article class="ligne etat-${etat}"><img class="ligne-visuel" src="${visuel(ev)}" alt="" width="1200" height="675" loading="lazy">
+  const etat = etatPublic(ev);
+  return html`<article class="ligne etat-${etat}"><div class="ligne-talon"><img src="${visuel(ev)}" alt="" width="1200" height="675" loading="lazy">${dateBloc(ev)}</div>
 <div class="ligne-corps"><p class="carte-type">${TYPES[ev.type]}</p>${inscrit && html`<p class="badge">Vous êtes inscrit(e)</p>`}<h3><a href="/evenements/${ev.slug}">${ev.titre}</a></h3>${ev.accroche && html`<p class="ligne-accroche">${ev.accroche}</p>`}
-<ul class="infos"><li>${icone('date')}<span>${q.date}</span></li>${q.heures && html`<li>${icone('heure')}<span>${q.heures}</span></li>`}<li>${icone(ev.format === 'en_ligne' ? 'en_ligne' : 'lieu')}<span>${ou(ev)}</span></li><li class="places-restantes">${icone('places')}<span>${places(ev)}</span></li></ul>
-<div class="ligne-bas"><b class="prix">${prix(ev)}</b><span class="bouton ${etat === 'ouvert' && !inscrit ? '' : 'bouton-discret'}" aria-hidden="true">${inscrit ? 'Voir la fiche' : ACTION[etat]}</span></div></div></article>`;
+${infos(ev)}
+<div class="ligne-bas"><b class="prix">${prix(ev)}</b><span class="bouton ${etat === 'ouvert' && !inscrit ? 'bouton-marine' : 'bouton-discret'}" aria-hidden="true">${inscrit ? 'Voir la fiche' : ACTION[etat]}</span></div></div></article>`;
 }
+
+const FAMILLES = [
+  ['masterclass', 'Masterclass', 'Un sujet, un direct, un temps de questions à la fin.'],
+  ['atelier', 'Ateliers', 'En petit groupe, chacun travaille sur son propre planning.'],
+  ['challenge', 'Challenges', 'Une action par jour, tenue ensemble dans le groupe.'],
+  ['formation', 'Formations', 'Le temps de comprendre une méthode et de la pratiquer.'],
+];
 
 export function accueil({ evenements, reglages: r }) {
   const aVenir = evenements.filter((e) => ['ouvert', 'complet', 'clos'].includes(etatPublic(e)));
   const vedette = aVenir.find((e) => etatPublic(e) === 'ouvert') ?? aVenir[0];
-  const autres = aVenir.filter((e) => e !== vedette).slice(0, 6);
+  const autres = aVenir.filter((e) => e !== vedette).slice(0, 3);
+  const gratuits = aVenir.some((e) => e.prix === 0 && etatPublic(e) === 'ouvert');
   return page({
     reglages: r, chemin: '/', actif: '/',
     description: 'Masterclass, ateliers, challenges et formations pour mieux gérer votre temps, avancer sur vos projets et prendre soin de votre repos.',
     contenu: html`
-<section class="hero">${arc()}<div class="cadre hero-grille ${vedette ? '' : 'hero-seul'}">
+<section class="ouverture">${arc()}<div class="cadre ouverture-grille">
 <div><h1>Reprenez la main sur votre <em>temps</em>.</h1>
-<p class="chapo">Le Club des Productifs organise des masterclass, ateliers, challenges et formations pour mieux gérer votre temps, avancer sur vos projets et prendre soin de votre repos.</p>
-<p class="actions"><a class="bouton" href="/evenements">Voir les événements</a>${r.chaine_whatsapp && html`<a class="bouton bouton-contour" href="${r.chaine_whatsapp}" rel="noopener">Suivre la chaîne WhatsApp</a>`}</p></div>
-${vedette && html`<div class="hero-prochain"><p class="hero-legende">Prochain rendez-vous</p>${carte(vedette, { titre: 'h2', vedette: true })}</div>`}
-</div></section>
-${autres.length > 0 ? html`<section class="bande"><div class="cadre"><div class="titre-ligne"><h2>Aussi au programme</h2><a href="/evenements">Tous les événements</a></div><div class="cartes">${autres.map((e) => carte(e))}</div></div></section>`
-      : !vedette && html`<section class="bande"><div class="cadre vide"><h2>Le programme arrive</h2><p>Aucun événement n’est ouvert pour le moment. Revenez bientôt.</p></div></section>`}
-<section class="bande bande-claire"><div class="cadre"><h2>Produire mieux, se reposer vraiment</h2><dl class="piliers">
-<div><dt>Le temps</dt><dd>Choisir ses priorités et leur réserver une vraie place dans la semaine.</dd></div>
-<div><dt>La productivité</dt><dd>Des méthodes simples, à appliquer sur vos propres tâches dès le lendemain.</dd></div>
-<div><dt>Le repos</dt><dd>Le planifier comme le reste, pour que l’effort dure.</dd></div>
-<div><dt>Les projets</dt><dd>Passer de l’idée au premier pas, puis aller jusqu’au bout.</dd></div></dl></div></section>
-<section class="bande"><div class="cadre etapes-grille"><h2>De l’inscription au groupe WhatsApp</h2><ol class="etapes">
-<li><h3>Choisissez un événement</h3><p>Chaque fiche indique la date, les horaires, le format, le tarif et les places restantes.</p></li>
-<li><h3>Inscrivez-vous</h3><p>Prénom, nom et numéro WhatsApp suffisent. Pour un événement payant, le règlement se fait sur une page sécurisée.</p></li>
-<li><h3>Rejoignez le groupe</h3><p>Un bouton ouvre WhatsApp. Vous y recevez le lien de connexion, les rappels et les ressources.</p></li></ol></div></section>
-<section class="bande bande-nuit"><div class="cadre appel"><div><h2>Un club porté par ${r.fondatrice_nom}</h2><p>Organisation, discipline, efficacité, impact : quatre mots qui guident chaque rendez-vous.</p></div><a class="bouton bouton-contour" href="/a-propos">Découvrir le Club</a></div></section>`,
+<p class="chapo">Le Club des Productifs organise des masterclass, ateliers, challenges et formations pour avancer sur vos projets sans sacrifier votre repos.</p>
+<p class="actions"><a class="bouton bouton-marine" href="/evenements">Voir les événements${icone('fleche')}</a><a class="bouton bouton-clair" href="#etapes">Comment ça se passe</a></p></div>
+${calendrier(aVenir, { prix })}</div></section>
+${vedette ? html`<section class="prochain"><div class="cadre prochain-grille">
+<div><p class="etiquette">${icone('ticket')}Prochain rendez-vous</p><h2>${vedette.titre}</h2>${vedette.accroche && html`<p class="chapo">${vedette.accroche}</p>`}${infos(vedette)}
+<p class="actions"><a class="bouton" href="/evenements/${vedette.slug}">${etatPublic(vedette) === 'ouvert' ? 'Je m’inscris' : 'Voir la fiche'}${icone('fleche')}</a><a class="bouton bouton-contour" href="/evenements">Tout le programme</a></p></div>
+<div class="prochain-visuel"><img src="${visuel(vedette)}" alt="" width="1200" height="675"><b class="prix">${prix(vedette)}</b></div></div></section>`
+      : html`<section class="bande"><div class="cadre vide vide-cadre"><h2>Le programme arrive</h2><p>Aucun événement n’est ouvert pour le moment. Revenez bientôt.</p></div></section>`}
+${autres.length > 0 && html`<section class="bande"><div class="cadre"><div class="titre-ligne"><h2>Aussi au programme</h2><a href="/evenements">Tous les événements</a></div><div class="cartes">${autres.map((e) => carte(e))}</div></div></section>`}
+<section class="bande bande-or"><div class="cadre"><h2>Quatre façons d’avancer</h2><p class="chapo">Selon le temps que vous avez, seul devant votre agenda ou porté par le groupe.</p>
+<ul class="familles">${FAMILLES.map(([k, n, t]) => html`<li>${icone(k)}<div><h3>${n}</h3><p>${t}</p></div></li>`)}</ul>
+<div class="tarifs"><p><b class="prix">${gratuits ? 'Dès 0 €' : 'Prix affiché'}</b><span>${gratuits ? 'des rendez-vous gratuits au programme' : 'sur chaque fiche, avant l’inscription'}</span></p><ul class="objectifs"><li>Paiement sur une page sécurisée</li><li>Confirmation immédiate</li></ul><a class="bouton" href="/evenements">Choisir un événement</a></div></div></section>
+<section class="bande" id="etapes"><div class="cadre"><div class="parcours"><h2>De l’inscription au groupe WhatsApp</h2><ol class="etapes">
+<li><h3>Choisissez un événement</h3><p>Date, horaires, format, tarif et places restantes sont sur chaque fiche.</p></li>
+<li><h3>Inscrivez-vous</h3><p>Prénom, nom et numéro WhatsApp suffisent. Un événement payant se règle sur une page sécurisée.</p></li>
+<li><h3>Rejoignez le groupe</h3><p>Un bouton ouvre WhatsApp. Vous y recevez le lien de connexion, les rappels et les ressources.</p></li></ol>
+${r.chaine_whatsapp && html`<p class="parcours-chaine">Pas encore décidé(e) ? <a href="${r.chaine_whatsapp}" rel="noopener">Suivez la chaîne WhatsApp du Club</a>.</p>`}</div>
+<dl class="piliers"><div>${icone('heure')}<dt>Le temps</dt><dd>Choisir ses priorités et leur réserver une vraie place dans la semaine.</dd></div>
+<div>${icone('eclair')}<dt>La productivité</dt><dd>Des méthodes simples, à appliquer sur vos propres tâches dès le lendemain.</dd></div>
+<div>${icone('lune')}<dt>Le repos</dt><dd>Le planifier comme le reste, pour que l’effort dure.</dd></div>
+<div>${icone('fusee')}<dt>Les projets</dt><dd>Passer de l’idée au premier pas, puis aller jusqu’au bout.</dd></div></dl></div></section>
+<section class="appel"><div class="cadre"><h2>Votre prochaine semaine commence ici</h2><p class="chapo">Un club porté par ${r.fondatrice_nom}, pour celles et ceux qui veulent produire mieux et se reposer vraiment.</p><p class="actions"><a class="bouton" href="/evenements">Voir les événements${icone('fleche')}</a><a class="bouton bouton-contour" href="/a-propos">Découvrir le Club</a></p></div></section>`,
   });
 }
 
@@ -92,13 +102,13 @@ export function catalogue({ evenements, filtres: f, inscrits = new Set(), reglag
   return page({
     reglages: r, chemin: '/evenements', actif: '/evenements', titre: 'Événements',
     description: 'Tous les événements du Club des Productifs : dates, horaires, formats, tarifs et places disponibles.',
-    contenu: html`<section class="titre-page titre-programme"><div class="cadre"><img src="/img/embleme.webp" alt="" width="150" height="106"><h1>Événements</h1><p class="chapo">Masterclass, ateliers, challenges et formations, gratuits ou payants, en ligne ou en présentiel.</p></div></section>
+    contenu: html`<section class="titre-page titre-programme"><div class="cadre"><img src="/img/embleme.webp" alt="" width="150" height="106"><h1>Masterclass <em>& événements</em></h1><p class="chapo">Masterclass, ateliers, challenges et formations, gratuits ou payants, en ligne ou en présentiel.</p></div></section>
 <section class="bande bande-programme"><div class="cadre programme"><div><h2>Prochains événements</h2>
 <div class="filtres" role="group" aria-label="Filtrer les événements">${choix('type', 'Type', typesPresents)}${choix('tarif', 'Tarif', [['gratuit', 'Gratuit'], ['payant', 'Payant']])}${choix('format', 'Format', [['en_ligne', 'En ligne'], ['presentiel', 'En présentiel']])}</div>
 ${aVenir.length ? html`<div class="lignes">${aVenir.map((e) => ligne(e, inscrits.has(e.id)))}</div>`
       : html`<div class="vide vide-cadre"><p>${f.type || f.tarif || f.format ? 'Aucun événement à venir ne correspond à ces critères.' : 'Aucun événement n’est programmé pour le moment.'}</p>${(f.type || f.tarif || f.format) && html`<a class="bouton bouton-discret" href="/evenements">Effacer les filtres</a>`}</div>`}
 ${passes.length > 0 && html`<h2 class="titre-passes">Déjà passés</h2><div class="lignes">${passes.map((e) => ligne(e))}</div>`}</div>
-<aside class="encart-dore"><h2>Bon à savoir</h2><ul class="objectifs"><li>Prénom, nom et numéro WhatsApp suffisent pour s’inscrire</li><li>Les événements payants se règlent sur une page sécurisée</li><li>Rappels, lien de connexion et ressources arrivent dans le groupe WhatsApp</li></ul>
+<aside class="encart-dore"><h2>${icone('info')}Bon à savoir</h2><ul class="objectifs"><li>Prénom, nom et numéro WhatsApp suffisent pour s’inscrire</li><li>Les événements payants se règlent sur une page sécurisée</li><li>Rappels, lien de connexion et ressources arrivent dans le groupe WhatsApp</li></ul>
 ${r.chaine_whatsapp && html`<a class="bouton" href="${r.chaine_whatsapp}" rel="noopener">Suivre la chaîne WhatsApp</a>`}<a class="bouton ${r.chaine_whatsapp ? 'bouton-discret' : ''}" href="/mon-inscription">Retrouver mon inscription</a></aside></div></section>`,
   });
 }
@@ -129,7 +139,8 @@ ${ev.demander_difficulte && (choix.length
 <div class="info-donnees"><p>Votre nom et votre numéro servent à gérer votre inscription à cet événement. En rejoignant le groupe WhatsApp, votre numéro et des éléments de votre profil peuvent être visibles par les autres membres. <a href="/confidentialite">Politique de confidentialité</a></p></div>
 <label class="case"><input type="checkbox" name="accord_actualites" value="oui"${v.accord_actualites ? brut(' checked') : ''}><span>J’accepte de recevoir sur WhatsApp les prochaines actualités du Club. Facultatif, sans effet sur votre inscription.</span></label>
 <button class="bouton bouton-large">${payant ? `Continuer vers le paiement · ${prix(ev)}` : 'Valider mon inscription'}</button>
-${payant && html`<p class="aide">Vous réglez sur la page sécurisée de notre prestataire, qui peut demander votre e-mail pour le reçu. Votre place est tenue 30 minutes. <a href="/conditions">Conditions et remboursement</a></p>`}</form>`;
+
+${payant && html`<p class="securise">${icone('cadenas')}<span><b>Paiement sécurisé.</b> Vous réglez sur la page de notre prestataire, qui peut demander votre e-mail pour le reçu. Votre place est tenue 30 minutes. <a href="/conditions">Conditions et remboursement</a></span></p>`}</form>`;
 }
 
 export function fiche({ ev, reglages: r, valeurs = {}, erreurs = {}, mienne, abandon, apercu, lienMien }) {
@@ -153,7 +164,7 @@ export function fiche({ ev, reglages: r, valeurs = {}, erreurs = {}, mienne, aba
   return page({
     reglages: r, chemin: `/evenements/${ev.slug}`, titre: ev.titre, description, image: visuel(ev), donnees, indexer: !apercu && ev.statut !== 'archive', actif: '/evenements',
     contenu: html`${apercu && html`<p class="bandeau-apercu">Aperçu : ce brouillon n’est visible que depuis l’administration.</p>`}
-<section class="titre-page titre-fiche"><div class="cadre"><p class="fil"><a href="/evenements">Événements</a></p><h1>${ev.titre}</h1>${ev.accroche && html`<p class="chapo">${ev.accroche}</p>`}</div></section>
+<section class="titre-page titre-fiche"><div class="cadre"><p class="fil"><a href="/evenements">Événements</a></p><h1>${ev.titre}</h1>${ev.accroche && html`<p class="chapo">${ev.accroche}</p>`}<p class="puces"><span>${icone(ev.type)}${TYPES[ev.type]}</span><span>${icone(ev.format === 'en_ligne' ? 'en_ligne' : 'lieu')}${FORMATS[ev.format]}</span></p></div></section>
 <div class="cadre fiche"><div class="fiche-corps"><img class="fiche-visuel" src="${visuel(ev)}" alt="" width="1200" height="675">
 <div class="texte">${texteMisEnForme(ev.description)}</div>
 ${objectifs.length > 0 && html`<h2>Ce que vous allez en retirer</h2><ul class="objectifs">${objectifs.map((o) => html`<li>${o}</li>`)}</ul>`}</div>
@@ -162,7 +173,7 @@ ${objectifs.length > 0 && html`<h2>Ce que vous allez en retirer</h2><ul class="o
 ${q.heures && html`<div><dt>Horaires</dt><dd>${q.heures}${ev.debut && html`<span class="heure-locale" data-debut="${ev.debut.toISOString()}" data-fuseau="${ev.fuseau}" hidden></span>`}</dd></div>`}
 <div><dt>Format</dt><dd>${ou(ev)}</dd></div><div><dt>Places</dt><dd>${places(ev)}${limite && html`<br><small>${limite}</small>`}</dd></div></dl>
 <div class="billet-bas"><b class="prix">${prix(ev)}</b>${etat === 'ouvert' && !mienne && html`<a class="bouton" href="#inscription">Je m’inscris</a>`}<button class="bouton bouton-contour" type="button" data-partager="${url}" data-titre="${ev.titre}">Partager</button></div></aside></div>
-<section class="bande bande-claire" id="inscription"><div class="cadre cadre-etroit">
+<section class="bande bande-inscription" id="inscription"><div class="cadre cadre-etroit panneau">
 ${mienne && mienne.statut === 'confirmee' ? html`<h2>Vous êtes déjà inscrit(e)</h2><p>Votre place est confirmée. Votre page personnelle contient votre référence et l’accès au groupe WhatsApp.</p><p><a class="bouton" href="${lienMien}">Voir mon inscription</a></p>`
     : reprise && (etat === 'ouvert' || reservationActive(mienne)) ? html`<h2>${reservationActive(mienne) ? 'Votre place vous attend' : 'Votre réservation a expiré'}</h2><p>${abandon ? 'Le paiement n’a pas été finalisé : rien n’a été débité. ' : ''}${reservationActive(mienne) ? 'Terminez le paiement pour confirmer votre inscription.' : 'Des places sont encore disponibles, vous pouvez relancer le paiement.'}</p>${repriseBouton(lienMien)}`
     : etat === 'ouvert' ? html`<h2>Inscription</h2>${abandon && html`<p class="alerte" role="status">Le paiement n’a pas été finalisé : rien n’a été débité. Pour reprendre, remplissez le formulaire avec le même numéro.</p>`}${formulaire(ev, valeurs, erreurs)}`
@@ -226,7 +237,7 @@ export const desinscription = ({ fait, valeurs = {}, erreurs = {}, reglages: r }
 
 export const simple = ({ titre, onglet, corps, r, actif, classe = '', chemin, description, indexer = false }) => page({
   reglages: r, titre: onglet ?? titre, actif, chemin, description, indexer,
-  contenu: html`<section class="titre-page"><div class="cadre cadre-etroit"><h1>${titre}</h1></div></section><section class="bande"><div class="cadre cadre-etroit texte ${classe}">${corps}</div></section>`,
+  contenu: html`<section class="titre-page titre-simple"><div class="cadre cadre-etroit"><h1>${titre}</h1></div></section><section class="bande bande-panneau"><div class="cadre cadre-etroit panneau texte ${classe}">${corps}</div></section>`,
 });
 export const erreurPage = ({ titre, texte, r }) => simple({ titre, r, corps: html`<p>${texte}</p><p><a class="bouton" href="/evenements">Voir les événements</a></p>` });
 
@@ -238,11 +249,32 @@ export const simulationPage = ({ p, ev, r }) => simple({
 
 export const aPropos = ({ reglages: r }) => page({
   reglages: r, titre: 'À propos', chemin: '/a-propos', actif: '/a-propos', description: `La vision du Club des Productifs et sa fondatrice, ${r.fondatrice_nom}.`,
-  contenu: html`<section class="hero hero-apropos">${arc()}<div class="cadre hero-grille"><div><h1>Un temps pour chaque chose</h1><p class="chapo">Le Club des Productifs accompagne les personnes qui souhaitent mieux gérer leur temps, augmenter leur productivité, prendre soin de leur repos et concrétiser leurs projets.</p></div><img src="/img/logo.webp" alt="" width="420" height="381"></div></section>
-<section class="bande"><div class="cadre deux"><div class="texte"><h2>Ce que le Club organise</h2><p>Des masterclass, des ateliers, des challenges et des formations. Certains rendez-vous sont gratuits, d’autres payants ; ils ont lieu en ligne ou en présentiel.</p><p>Entre deux événements, tout se passe sur WhatsApp : informations pratiques, rappels, ressources et échanges entre participants.</p></div>
-<dl class="mots"><div><dt>Organisation</dt><dd>Voir clair dans sa semaine avant qu’elle ne commence.</dd></div><div><dt>Discipline</dt><dd>Tenir ce que l’on a décidé, un jour après l’autre.</dd></div><div><dt>Efficacité</dt><dd>Mettre l’énergie là où elle compte.</dd></div><div><dt>Impact</dt><dd>Mener ses projets jusqu’au résultat.</dd></div></dl></div></section>
-<section class="bande bande-claire"><div class="cadre ${r.fondatrice_photo ? 'deux fondatrice' : 'cadre-etroit'}">${r.fondatrice_photo && html`<img src="${r.fondatrice_photo}" alt="${r.fondatrice_nom}" loading="lazy">`}<div class="texte"><h2>${r.fondatrice_nom}</h2><p class="role">Fondatrice du Club des Productifs</p>${r.fondatrice_texte ? texteMisEnForme(r.fondatrice_texte) : html`<p>${r.fondatrice_nom} porte le projet du Club des Productifs : un espace permanent où se retrouvent celles et ceux qui veulent mieux gérer leur temps, sans sacrifier leur repos.</p>`}<p><a class="bouton" href="/evenements">Voir les événements</a></p></div></div></section>`,
+  contenu: html`<section class="titre-page titre-programme"><div class="cadre"><h1>Un temps pour <em>chaque chose</em></h1><p class="chapo">Le Club des Productifs accompagne les personnes qui souhaitent mieux gérer leur temps, augmenter leur productivité, prendre soin de leur repos et concrétiser leurs projets.</p></div></section>
+<section class="bande bande-blanche"><div class="cadre deux fondatrice"><div class="texte"><h2>${r.fondatrice_nom}</h2><p class="role">Fondatrice du Club des Productifs</p>${r.fondatrice_texte ? texteMisEnForme(r.fondatrice_texte) : html`<p>${r.fondatrice_nom} porte le projet du Club des Productifs : un espace permanent où se retrouvent celles et ceux qui veulent mieux gérer leur temps, sans sacrifier leur repos.</p>`}</div>
+${r.fondatrice_photo ? html`<img class="portrait" src="${r.fondatrice_photo}" alt="${r.fondatrice_nom}" loading="lazy">` : html`<div class="portrait portrait-logo"><img src="/img/logo.webp" alt="" width="340" height="307" loading="lazy"></div>`}</div></section>
+<section class="bande bande-or"><div class="cadre"><h2>Quatre mots, un cap</h2><p class="chapo">Ceux du logo. Ils guident chaque rendez-vous du Club.</p><dl class="mots">
+<div>${icone('organisation')}<dt>Organisation</dt><dd>Voir clair dans sa semaine avant qu’elle ne commence.</dd></div><div>${icone('discipline')}<dt>Discipline</dt><dd>Tenir ce que l’on a décidé, un jour après l’autre.</dd></div><div>${icone('cible')}<dt>Efficacité</dt><dd>Mettre l’énergie là où elle compte.</dd></div><div>${icone('impact')}<dt>Impact</dt><dd>Mener ses projets jusqu’au résultat.</dd></div></dl></div></section>
+<section class="bande bande-blanche"><div class="cadre cadre-etroit texte centre"><h2>Ce que le Club organise</h2><p>Des masterclass, des ateliers, des challenges et des formations. Certains rendez-vous sont gratuits, d’autres payants ; ils ont lieu en ligne ou en présentiel.</p><p>Entre deux événements, tout se passe sur WhatsApp : informations pratiques, rappels, ressources et échanges entre participants.</p><p><a class="bouton bouton-marine" href="/evenements">Voir les événements${icone('fleche')}</a></p></div></section>`,
 });
+
+export function contact({ reglages: r }) {
+  const wa = lienAssistance(r, 'Bonjour, j’ai une question sur le Club des Productifs.');
+  const question = (q, rep) => html`<details><summary>${q}</summary><p>${rep}</p></details>`;
+  return page({
+    reglages: r, titre: 'Contact', chemin: '/contact', actif: '/contact', description: 'Une question sur un événement, une inscription ou un paiement ? Contactez le Club des Productifs.',
+    contenu: html`<section class="titre-page titre-programme"><div class="cadre"><h1>Une question ? <em>Parlons-en</em></h1><p class="chapo">Sur un événement, une inscription ou un paiement.</p></div></section>
+<section class="bande"><div class="cadre programme"><div class="panneau questions"><h2>Questions fréquentes</h2>
+${question('Comment rejoindre le groupe WhatsApp ?', 'Le bouton apparaît sur votre page de confirmation, une fois l’inscription validée. Il ouvre WhatsApp, et c’est vous qui confirmez votre entrée dans le groupe.')}
+${question('J’ai fermé la page avant de rejoindre le groupe.', html`Votre référence et votre numéro suffisent pour <a href="/mon-inscription">retrouver votre inscription</a>.`)}
+${question('Le paiement est-il sécurisé ?', 'Oui. Vous payez sur la page d’un prestataire spécialisé. Le Club ne reçoit et ne conserve aucune donnée de carte bancaire.')}
+${question('Mon paiement a échoué. Ma place est-elle perdue ?', 'Elle reste tenue une trentaine de minutes. Reprenez le paiement depuis la page de votre inscription, sans remplir le formulaire à nouveau.')}
+${question('Puis-je être remboursé(e) ?', html`Les règles d’annulation et de remboursement sont sur la page <a href="/conditions">Conditions</a>.`)}
+${question('Faut-il une adresse e-mail ?', 'Non, le Club ne vous la demande pas. Pour un événement payant, le prestataire de paiement peut en demander une pour envoyer le reçu.')}</div>
+<aside class="encart-dore"><h2>${icone('message')}Contact direct</h2>
+${wa && html`<a class="bouton" href="${wa}" target="_blank" rel="noopener">Écrire sur WhatsApp</a>`}${r.contact_email && html`<a class="bouton ${wa ? 'bouton-discret' : ''}" href="mailto:${r.contact_email}">${icone('courrier')}Envoyer un e-mail</a>`}${!wa && !r.contact_email && html`<p>Les coordonnées du Club seront affichées ici très bientôt.</p>`}
+<a class="bouton bouton-discret" href="/mon-inscription">${icone('ticket')}Retrouver mon inscription</a></aside></div></section>`,
+  });
+}
 
 const info = (v) => v || html`<mark>À compléter</mark>`;
 const legale = (r, titre, chemin, corps) => simple({ titre, r, chemin, indexer: true, description: `${titre} du site ${NOM}.`, corps });

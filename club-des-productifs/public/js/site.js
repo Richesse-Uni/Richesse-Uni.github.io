@@ -1,9 +1,19 @@
 // Améliorations facultatives : sans JavaScript, le site reste entièrement utilisable.
 document.documentElement.classList.add('js');
 
-const bouton = document.querySelector('.menu-bouton'), menu = document.getElementById('menu');
-bouton?.addEventListener('click', () => bouton.setAttribute('aria-expanded', String(menu.classList.toggle('ouvert'))));
-menu?.addEventListener('keydown', (e) => { if (e.key === 'Escape') { menu.classList.remove('ouvert'); bouton.setAttribute('aria-expanded', 'false'); bouton.focus(); } });
+const bouton = document.querySelector('.menu-bouton'), menu = document.getElementById('menu'), voile = document.querySelector('.menu-voile');
+const derriere = document.querySelectorAll('main, .pied, .marque, .menu-bouton');
+function basculer(ouvert) {
+  menu.classList.toggle('ouvert', ouvert); voile.classList.toggle('ouvert', ouvert);
+  bouton.setAttribute('aria-expanded', String(ouvert));
+  for (const el of derriere) el.inert = ouvert; // le clavier reste dans le menu
+  if (ouvert) menu.querySelector('.menu-fermer').focus(); else bouton.focus();
+}
+bouton?.addEventListener('click', () => basculer(true));
+voile?.addEventListener('click', () => basculer(false));
+menu?.querySelector('.menu-fermer').addEventListener('click', () => basculer(false));
+menu?.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.classList.contains('ouvert')) basculer(false); });
+matchMedia('(min-width: 1041px)').addEventListener('change', (e) => { if (e.matches && menu?.classList.contains('ouvert')) basculer(false); });
 
 const dire = (b, texte) => { const avant = b.textContent; b.textContent = texte; setTimeout(() => { b.textContent = avant; }, 2200); };
 async function copier(b, texte) {

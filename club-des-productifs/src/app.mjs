@@ -173,7 +173,7 @@ async function media(id) {
 }
 async function planDuSite() {
   const u = config().urlSite, es = await ev.catalogue();
-  const l = ['/', '/evenements', '/a-propos', '/mentions-legales', '/conditions', '/confidentialite', ...es.map((e) => `/evenements/${e.slug}`)];
+  const l = ['/', '/evenements', '/a-propos', '/contact', '/mentions-legales', '/conditions', '/confidentialite', ...es.map((e) => `/evenements/${e.slug}`)];
   return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${l.map((c) => `<url><loc>${u}${c}</loc></url>`).join('')}</urlset>`, { headers: { 'content-type': 'application/xml' } });
 }
 
@@ -201,6 +201,7 @@ async function router(req, ip) {
         filtres: { type: q('type', Object.keys(ev.TYPES)), tarif: q('tarif', ['gratuit', 'payant']), format: q('format', ['en_ligne', 'presentiel']) } }));
     }
     case '/a-propos': return pageHtml(vue.aPropos({ reglages: await lireReglages() }));
+    case '/contact': return pageHtml(vue.contact({ reglages: await lireReglages() }));
     case '/mentions-legales': return pageHtml(vue.mentions({ reglages: await lireReglages() }));
     case '/conditions': return pageHtml(vue.conditions({ reglages: await lireReglages() }));
     case '/confidentialite': return pageHtml(vue.confidentialite({ reglages: await lireReglages() }));
