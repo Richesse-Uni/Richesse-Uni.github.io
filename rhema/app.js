@@ -158,7 +158,7 @@ const CONSEILS = [
 ];
 const tour = l => l[S.lectures.length % l.length];
 const guide = {
-  fin: null, page: null, ou: null, // d'où elle parle : la page, et le bouton
+  fin: null, page: null, ou: null, bulle: null, mots: '', // d'où elle parle : la page, et le bouton ; la bulle de la page, et son texte
   /** fin : appelé quand elle a terminé, ou qu'on la fait taire. */
   dire(t, fin) {
     this.finir();
@@ -175,11 +175,22 @@ const guide = {
   verrou: () => Mascotte.phrase('verrou', enDetresse() ? { ...S.profil, ton: 'doux' } : S.profil, etatRhema(), etatRhema().jour + S.lectures.length),
   accueil: c => c.verrou ? `${guide.verrou()} Aujourd’hui, on lit ${resume(c.ch)}. Lis à voix haute, à ton rythme : je t’écoute. À la fin, ton téléphone se débloque.` : `${S.nom ? S.nom + ', c' : 'C'}’est ton temps de lecture. Aujourd’hui : ${resume(c.ch)}. ${tour(CONSEILS)}`,
   /** Peut-elle parler sans qu'on le lui demande ? Un navigateur l'interdit tant qu'on n'a pas touché la page. */
-  libre: () => S.guide !== false && (N ? !!N.peutParler() : touche),
+  libre: () => S.guide !== false && (N ? !!N.peutParler() : touche && !voix.active),
+  /** Elle parle d'elle-même par ce bouton, une seule fois. Le micro ou sa phrase d'avant mettent parfois un instant à s'arrêter : elle attend un peu. */
+  desQue(b, n = 10) {
+    if (!b || !b.isConnected || b.dataset.dit || this.fin || S.guide === false) return;
+    if (this.libre()) b.click(); else if (n) setTimeout(() => this.desQue(b, n - 1), 300);
+  },
+  /** La page montre une bulle avec son bouton : elle la dit d'elle-même. seule = false : seulement si on le lui demande. */
+  presenter(texte, seule = true) {
+    const b = this.bulle = $('[data-r=redire]'), meme = this.fin && this.ou === location.hash + 'redire' && this.mots === texte;
+    if (this.fin && !meme) this.taire();
+    this.mots = texte; this.bouton(b, () => texte); if (seule && !meme) this.desQue(b);
+  },
   /** Un bouton qui la fait parler, se taire, puis répéter. seule : elle commence d'elle-même. */
   bouton(b, texte, seule) {
     if (!b) return; const nom = b.textContent, ou = location.hash + b.dataset.r; let joue = false;
-    const debut = () => { joue = true; b.textContent = 'Arrêter'; }, fin = () => { joue = false; b.textContent = 'Répéter'; };
+    const debut = () => { joue = true; b.dataset.dit = 1; b.textContent = 'Arrêter'; }, fin = () => { joue = false; b.textContent = 'Répéter'; };
     const parler = async () => {
       const p0 = passage; parole.arreter(); debut();
       const t = await texte(); if (!joue || p0 !== passage) return;
@@ -198,7 +209,7 @@ if (!N) document.addEventListener('click', () => {
 let voixPrete = null; // redessine le bloc quand le téléchargement avance
 function blocGuide(el) {
   const lire = () => N?.voixRhema ? JSON.parse(N.voixRhema()) : null;
-  el.innerHTML = `<label class="bascule"><span><strong>Rhema te parle</strong><span class="aide">Elle t’accueille à l’heure de lire, te donne un conseil et t’encourage à la fin. Le volume est celui de la musique.</span></span><input type="checkbox" role="switch" id="g-parle" ${S.guide === false ? '' : 'checked'}></label><div id="g-voix" class="pile"></div><button class="large" id="g-essai">Écouter un exemple</button>`;
+  el.innerHTML = `<label class="bascule"><span><strong>Rhema te parle</strong><span class="aide">Elle parle d’elle-même dès qu’elle a quelque chose à te dire. Elle attend que tu le lui demandes si ton téléphone est en silencieux ou si une musique joue. Le volume est celui de la musique.</span></span><input type="checkbox" role="switch" id="g-parle" ${S.guide === false ? '' : 'checked'}></label><div id="g-voix" class="pile"></div><button class="large" id="g-essai">Écouter un exemple</button>`;
   $('#g-parle', el).onchange = e => { S.guide = e.target.checked; sauver(); if (!S.guide) guide.taire(); };
   guide.bouton($('#g-essai', el), () => guide.accueil({ ch: prochains(3) }));
   const dessiner = () => {
@@ -453,7 +464,7 @@ const VUES = {
   bienvenue() {
     let e = 0;
     const etapes = [
-      () => `${bulle({ pose: 'accueil', texte: 'Coucou ! Moi, c’est Rhema. Je suis ravie de faire ta connaissance. Comment t’appelles-tu ?' })}<h1>Lis la Bible à voix haute, avant tout le reste</h1>
+      () => `${bulle({ pose: 'accueil', texte: 'Coucou ! Moi, c’est Rhema. Je suis ravie de faire ta connaissance. Comment t’appelles-tu ?' }, ECOUTER)}<h1>Lis la Bible à voix haute, avant tout le reste</h1>
         <p>À l’heure que tu choisis, ${N ? 'ton téléphone se bloque. Il se débloque' : 'Rhema t’attend. Ta lecture est validée'} quand tu as lu tes chapitres à voix haute : l’application écoute et suit chaque mot.</p>
         <label><span>Ton prénom</span><input type="text" id="nom" autocomplete="given-name" value="${esc(S.nom)}"></label>
         ${Compte.ouvert() && !Compte.lire() ? '<a class="bouton large" href="#/compte">J’ai un compte, ou je veux en créer un</a>' : ''}`,
@@ -465,7 +476,7 @@ const VUES = {
     const montrer = () => {
       poser(`<div class="pile-l">${`<div class="pile">${etapes[e]()}</div>`}
         <div class="rang">${e ? '<button data-a="retour">Retour</button>' : ''}<button class="principal grandir" data-a="suite">${e === etapes.length - 1 ? 'Commencer' : 'Continuer'}</button></div></div>`);
-      if ($('#b-rdv')) blocRdv($('#b-rdv'));
+      direBulle(); if ($('#b-rdv')) blocRdv($('#b-rdv'));
       if ($('#b-parcours')) blocParcours($('#b-parcours'));
       if ($('#b-blocage')) blocBlocage($('#b-blocage'));
       if (e) $('[data-a=retour]').onclick = () => { QUESTIONNAIRE[e - 1]?.lire(); e--; montrer(); };

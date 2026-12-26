@@ -278,17 +278,20 @@ assert.equal((await voixRhema()).possible, true, 'voix de Rhema indisponible'); 
 await js('Natif.voixChercher()'); await attendre('un fichier de voix abîmé est refusé', async () => { const v = await voixRhema(); return v.etat === 'erreur' && !v.prete; }, 60);
 voixAbimee = false; await js('Natif.voixChercher()'); await attendre('la voix de Rhema est téléchargée', async () => (await voixRhema()).prete, 120);
 sh(`am start -n ${APP}/.MainActivity`); await pause(1500);
+await js('S.guide = false; guide.taire()'); await pause(500); // elle ne parle que sur commande, pour mesurer
 await js('window.__v = []; parole.recu = (r => function (e, t) { __v.push([Date.now(), e, t]); return r.call(this, e, t); })(parole.recu); guide.dire("Coucou ! Moi, c’est Rhema. On lit ensemble ?", () => {})');
 await attendre('Rhema parle avec sa voix', async () => await js('__v.some(x => x[1] === "fini") && !guide.fin'), 120);
 const duree = await js('__v.find(x => x[1] === "fini")[0] - __v.find(x => x[1] === "verset")[0]'); assert(duree > 1500 && duree < 60000, `durée ${duree}`);
 assert.match(await js('Natif.journal()'), /Voix de Rhema : prête en/); assert.doesNotMatch(await js('Natif.journal()'), /Voix de Rhema impossible/); console.log('✓ elle a parlé', duree / 1000, 's :', JSON.stringify(await voixRhema()));
 await js('__v = []; window.__t = Date.now(); guide.dire("Coucou ! Moi, c’est Rhema. On lit ensemble ?", () => {})'); await attendre('elle répète', async () => await js('__v.some(x => x[1] === "verset")'), 30);
 const attente = await js('__v[0][0] - __t'); assert(attente < 4000, `elle répète après ${attente} ms`); console.log('✓ elle répète sans recalculer, après', attente, 'ms, roucoulement compris'); await js('guide.taire()');
+await js('__v = []; guide.dire("Ta parole est une lampe à mes pieds, et une lumière sur mon sentier.", () => {})'); await attendre('(elle parle encore)', async () => await js('__v.some(x => x[1] === "verset")'), 30);
+await js('__v = []; S.guide = true; location.hash = "#/versets"'); await attendre('page vide : elle parle d’elle-même, même si on lui coupe la parole', async () => await js('!!guide.fin && guide.bulle.textContent === "Arrêter" && __v.some(x => x[1] === "verset")'), 30); await js('S.guide = false; location.hash = "#/"'); await pause(1000);
 await js('__v = []; Natif.lire(JSON.stringify(["Louez l’Éternel, vous toutes les nations.", "", "Louez l’Éternel !"]), 1.25)');
 if (!(await voixRhema()).lente) await attendre('elle lit les versets l’un après l’autre', async () => (await js('__v.map(x => x[1] + x[2]).join(" ")')) === 'verset0 fini0 verset1 fini1 verset2 fini2', 120);
 await js('__v = []; Natif.lire(JSON.stringify(Array(8).fill("Ta parole est une lampe à mes pieds, et une lumière sur mon sentier.")), 1)'); await attendre('(elle commence)', async () => await js('__v.length > 0'), 60);
 await js('Natif.seTaire()'); await pause(1000); const tu = await js('__v.length'); await pause(9000); assert.equal(await js('__v.length'), tu); console.log('✓ elle se tait aussitôt');
-await js('Natif.voixVouloir(false)'); await attendre('sa voix peut être retirée', async () => !(await voixRhema()).prete && !/voix-voix1/.test(sh(`run-as ${APP} ls no_backup`)), 20);
+await js('S.guide = true; Natif.voixVouloir(false)'); await attendre('sa voix peut être retirée', async () => !(await voixRhema()).prete && !/voix-voix1/.test(sh(`run-as ${APP} ls no_backup`)), 20);
 serveurVoix.close(); sh(`run-as ${APP} rm files/maj-source.txt`);
 console.log('Journal du téléphone :\n' + await js('Natif.journal()'));
 
