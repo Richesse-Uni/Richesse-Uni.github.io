@@ -84,7 +84,6 @@ def dire(m):
     r=tts.generate(m,g); return np.array(r.samples,dtype=np.float32),r.sample_rate
 def prise(t):
     y=[]
-    t=t.replace('ta face comme','ta face, comme') # sans la virgule, « face » s'entend mal
     for m in groupes(t): x,hz=dire(m); y.append(ponctuer(finir(x,hz),m,hz*LEGER))
     return np.concatenate(y),hz
 def ecrire(nom,x,hz):

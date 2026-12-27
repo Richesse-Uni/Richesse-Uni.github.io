@@ -41,7 +41,7 @@ test('hors de la Bible aussi, la ponctuation touche le mot et ouvre une phrase',
 
 test('la voix de Rhema reçoit les mots comme ils se prononcent', () => {
   for (const [a, b] of [['Jean 8.18', 'Jean, chapitre huite, verset dizuite'], ['Psaumes 98.17', 'Psaume quatre-vint-dizuite, verset disse-sept'], ['À 18h, puis à 6h', 'À dizuite heures, puis à size heures'], ['80 ans', 'quatre-vingts ans'], ['Le huitième jour', 'Le huitième jour'],
-    ['Achab et Ézéchias, à Jéricho', 'Akab et Ézékiasse, à Jériko'], ['Achetez du vin, Hélas', 'Achetez du vin, Hélas'], ['Ses filles tirèrent au sort le lot de Lot', 'Ses fiyes tirère au sort le lot de Lotte'], ['Abner, Éliézer, Esther', 'Abnère, Éliézère, Estère'], ['Premier. Dernier. Aimer', 'Premier. Dernier. Aimer']]) assert.equal(rhema(a), b);
+    ['Achab et Ézéchias, à Jéricho', 'Akab et Ézékiasse, à Jériko'], ['Achetez du vin, Hélas', 'Achetez du vin, Hélas'], ['Ses filles tirèrent au sort le lot de Lot', 'Ses fiyes tirère au sort le lot de Lotte'], ['Abner, Éliézer, Esther', 'Abnère, Éliézère, Estère'], ['1 Rois 8.2, sa face, la surface', 'premier Roi, chapitre huite, verset deux, sa façe, la surface'], ['Premier. Dernier. Aimer', 'Premier. Dernier. Aimer']]) assert.equal(rhema(a), b);
   assert.equal(dire('Jean 8.18'), 'Jean, chapitre huit, verset dix-huit'); // la voix du téléphone, elle, lit le vrai mot
 });
 test('dans toute la Bible, seule l’écriture change, jamais le nombre de mots', () => {

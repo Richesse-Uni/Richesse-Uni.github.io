@@ -59,7 +59,7 @@ const Diction = (() => {
   /* La voix de Rhema se trompe sur certains mots : « huit » s'entend « oui », « Jéricho » finit par « chaud ». On les lui écrit comme ils se prononcent.
      Chaque écriture a été choisie en la faisant lire puis réécouter par deux modèles (donnees/voix-mots.py). La voix du téléphone, elle, reçoit le texte de « dire ». */
   const SONS = Object.assign(Object.create(null), {
-    chœur: 'cœur', chœurs: 'cœurs', écho: 'éko', échos: 'ékos', chaos: 'kao', outil: 'outi', outils: 'outis', torrent: 'torrant', torrents: 'torrants', éphod: 'éfode', amer: 'amère', amers: 'amères', festin: 'festain', festins: 'festains',
+    face: 'façe', faces: 'façes', chœur: 'cœur', chœurs: 'cœurs', écho: 'éko', échos: 'ékos', chaos: 'kao', outil: 'outi', outils: 'outis', torrent: 'torrant', torrents: 'torrants', éphod: 'éfode', amer: 'amère', amers: 'amères', festin: 'festain', festins: 'festains',
     fille: 'fiye', filles: 'fiyes', coqs: 'coq', satan: 'satant', jéricho: 'jériko', canaan: 'cana-an', baal: 'bahale', baals: 'bahales', antioche: 'enntioche', achaïe: 'akaï', roboam: 'roboâme', jéroboam: 'jéroboâme', ésaü: 'ésa-u', esther: 'estère', ather: 'atère', jéther: 'jétère', hépher: 'héfère', épher: 'éfère', sépher: 'séfère', nun: 'noune', lot: 'lotte', ézéchiel: 'ézékiel', ézéchias: 'ézékiasse', barnabas: 'barnabasse', joas: 'joasse', naaman: 'nahaman', nachor: 'nakor', jochanan: 'jokanan',
   });
   const NOM_ER = /(^|[^\p{L}])(Abn|As|Hé?b|Éb|Éliéz|Guéz|Jaez|Hadaréz|Hadadéz|Abiéz|Ahiéz|Éz|Guéb|Imm|Gom|Scharets|Kedorlaom|Éd|Éts|Bék|Bets|Schém|Pilnés|Pilés|An|Jets)er(?!\p{L})/gu; // sinon : « gommé », « abné »
@@ -67,7 +67,7 @@ const Diction = (() => {
   const rhema = t => sons(dire(t));
   function sons(t) {
     return t
-      .replace(/quatre-vingt-/g, 'quatre-vint-')
+      .replace(/(^|[^\p{L}])Rois(?!\p{L})/gu, '$1Roi').replace(/quatre-vingt-/g, 'quatre-vint-')
       .replace(/\p{L}+/gu, m => { const s = SONS[m.toLowerCase()]; return s && (m !== 'lot') ? COMME(m, s) : m; })
       .replace(/(\p{L}+[iï])as(?!\p{L})/gu, (m, a) => /^\p{Lu}/u.test(m) ? a + 'asse' : m)
       .replace(/(^|[^\p{L}])(Jo)?([Aa])ch(?=(?:ab|az|azia|ija|itophel|ikam|imaats|imélec|ithub|inoam)(?!\p{L}))/gu, '$1$2$3k')
