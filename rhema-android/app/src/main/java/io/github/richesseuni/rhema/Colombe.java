@@ -206,7 +206,7 @@ final class Colombe {
         g.setExtra(new HashMap<>(Collections.singletonMap("lang", "fr")));
         g.setNumSteps(presse ? PAS_VITE : PAS);
         float[] brut = null;
-        if (ponctue || !presse) brut = sansElan(voix.generateWithConfig(ELAN + t, g).getSamples(), hz, vitesse);
+        if ((ponctue || !presse) && (vitesse <= 1 || t.length() > 25)) brut = sansElan(voix.generateWithConfig(ELAN + t, g).getSamples(), hz, vitesse);
         if (brut == null) brut = voix.generateWithConfig(t, g).getSamples();
         long mis = SystemClock.elapsedRealtime() - t1;
         float[] x = ponctue ? ponctuer(finir(brut, hz, 0), t, hz * LEGER) : finir(brut, hz, fin ? .45f : .3f);
