@@ -331,6 +331,11 @@ await attendre('un fichier modifié en route est refusé', async () => JSON.pars
 empreinte = createHash('sha256').update(MAJ).digest('hex');
 if (+sh('getprop ro.build.version.sdk') >= 31) {
   touche(3); await pause(3000);
+  // Seule, la mise à jour attend le Wi-Fi. Sur un émulateur, Android ne valide pas toujours ce Wi-Fi et reste sur les données mobiles : on les coupe, comme chez quelqu'un qui est en Wi-Fi.
+  const reseau = () => { const d = sh('dumpsys connectivity'), n = (d.match(/Active default network: (\d+)/) || [])[1]; return (d.match(new RegExp(`network\\{${n}\\}.*?ni\\{(\\w+)`)) || [])[1] || 'aucun'; };
+  console.log('(réseau avant)', reseau()); sh('svc data disable; svc wifi enable');
+  for (let i = 0; i < 40 && reseau() !== 'WIFI'; i++) { if (i === 15) { sh('svc wifi disable'); await pause(2000); sh('svc wifi enable'); } await pause(1000); }
+  console.log('(réseau pour la mise à jour)', reseau());
   // Android fait cette vérification deux fois par jour. Ici on la demande ; s'il ne la lance pas, ou sans réseau, on relève pourquoi et on la redemande, comme le ferait la suivante.
   const verifier = () => { try { return sh(`cmd jobscheduler run -f ${APP} 1 2>&1`).trim(); } catch (e) { return `refusée : ${e.stdout || ''}${e.stderr || e.message}`.trim(); } };
   let demande = Date.now(); console.log('(vérification demandée)', verifier());
@@ -341,6 +346,7 @@ if (+sh('getprop ro.build.version.sdk') >= 31) {
       demande = Date.now(); console.log('(vérification redemandée)', verifier());
     }
   }, 120);
+  sh('svc data enable');
   // Retour à l'ancienne version, puis mise à jour voulue, par le bouton.
   adb(['install', '-r', '-d', process.argv[2]]); await pause(4000); assert.equal(code(), avant);
   sh(`appops set ${APP} REQUEST_INSTALL_PACKAGES allow`); sh(`am start -n ${APP}/.MainActivity`);
