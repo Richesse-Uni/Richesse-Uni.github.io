@@ -68,18 +68,18 @@ def debut(ecoute):
     m=so.OfflineTtsSupertonicModelConfig(duration_predictor=A+'duree.onnx',text_encoder=A+'texte.onnx',vector_estimator=A+'estimateur.onnx',vocoder=A+'vocodeur.onnx',tts_json=A+'reglages.json',unicode_indexer=A+'caracteres.bin',voice_style=T+'rhema.bin')
     tts=so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(supertonic=m,num_threads=1)))
     oreille=ecoute and so.OfflineRecognizer.from_transducer(encoder=ecoute+'/encoder.int8.onnx',decoder=ecoute+'/decoder.int8.onnx',joiner=ecoute+'/joiner.int8.onnx',tokens=ecoute+'/tokens.txt',num_threads=1,model_type='nemo_transducer')
-ELAN='Écoute bien ce que je veux te lire.'
+ELAN='Écoute bien.'
 def dire(m):
     "La voix articule mal ses premiers mots : elle dit d'abord une phrase d'élan, coupée ensuite au silence qui la suit."
     import sherpa_onnx as so
     g=so.GenerationConfig(); g.sid=0; g.num_steps=8; g.speed=.92; g.extra['lang']='fr'
     for _ in range(4):
         r=tts.generate(ELAN+' '+m,g); x=np.array(r.samples,dtype=np.float32); hz=r.sample_rate; w=hz//100; n=len(x)//w
-        calme=np.abs(x[:n*w]).reshape(n,w).max(1)<.016; i=100
-        while i<n:
+        calme=np.abs(x[:n*w]).reshape(n,w).max(1)<.016; deb=int(np.argmin(calme)); i=deb+45
+        while i<min(n,deb+150):
             j=i
             while j<n and calme[j]: j+=1
-            if j-i>=30 and j<n-20: return x[(j-3)*w:],hz
+            if j-i>=18 and j<n-20: return x[(j-3)*w:],hz
             i=j+1
     r=tts.generate(m,g); return np.array(r.samples,dtype=np.float32),r.sample_rate
 def prise(t):

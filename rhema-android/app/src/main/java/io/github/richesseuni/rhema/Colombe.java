@@ -10,7 +10,6 @@ import android.os.Process;
 import android.os.SystemClock;
 import android.util.Log;
 
-import com.k2fsa.sherpa.onnx.GeneratedAudio;
 import com.k2fsa.sherpa.onnx.GenerationConfig;
 import com.k2fsa.sherpa.onnx.OfflineTts;
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig;
@@ -43,6 +42,7 @@ final class Colombe {
     private static final float DEBIT = .92f; // plus lent, elle avale ou répète des mots
     private static final int PAS = 8, PAS_VITE = 5, SOUFFLE = 190, GROUPE = 110;
     private static final float SEUIL = .012f;
+    private static final String ELAN = "Écoute bien. ";
 
     /** Prévenue si la voix ne marche pas sur ce téléphone : la voix d'Android dit alors le texte à sa place. */
     interface Panne { void remplacer(); }
@@ -205,9 +205,11 @@ final class Colombe {
         g.setSpeed(DEBIT * vitesse);
         g.setExtra(new HashMap<>(Collections.singletonMap("lang", "fr")));
         g.setNumSteps(presse ? PAS_VITE : PAS);
-        GeneratedAudio a = voix.generateWithConfig(t, g);
+        float[] brut = null;
+        if (ponctue || !presse) brut = sansElan(voix.generateWithConfig(ELAN + t, g).getSamples(), hz, vitesse);
+        if (brut == null) brut = voix.generateWithConfig(t, g).getSamples();
         long mis = SystemClock.elapsedRealtime() - t1;
-        float[] x = ponctue ? ponctuer(finir(a.getSamples(), hz, 0), t, hz * LEGER) : finir(a.getSamples(), hz, fin ? .45f : .3f);
+        float[] x = ponctue ? ponctuer(finir(brut, hz, 0), t, hz * LEGER) : finir(brut, hz, fin ? .45f : .3f);
         double duree = x.length / (hz * LEGER);
         if (neuve) Etat.noter(c, String.format(Locale.FRANCE, "Voix de Rhema : prête en %.1f s, %.1f s de parole composées en %.1f s", (t1 - t0) / 1000f, duree, mis / 1000f));
         else mesurer(mis / 1000.0 / duree, presse); // la première fois ne compte pas : l'application est encore en train de s'ouvrir
@@ -275,6 +277,20 @@ final class Colombe {
         List<String> r = new ArrayList<>();
         for (String x : l) r.addAll(phrases(x));
         return r;
+    }
+
+    /** La voix articule mal ses tout premiers mots (« Allez » devient « Alice »). Elle dit donc d'abord ELAN, que l'on coupe au silence qui le suit. Rien si ce silence est introuvable. */
+    static float[] sansElan(float[] x, int hz, float vitesse) {
+        int w = hz / 100, n = x.length / w, i = 0, vide = Math.round(18 / vitesse);
+        while (i < n && calme(x, i * w, w)) i++;
+        int debut = i, trop = debut + Math.round(150 / vitesse);
+        for (i += Math.round(45 / vitesse); i < Math.min(n, trop); i++) {
+            int j = i;
+            while (j < n && calme(x, j * w, w)) j++;
+            if (j - i >= vide) return j < n - 20 ? Arrays.copyOfRange(x, (j - 3) * w, x.length) : null;
+            i = j;
+        }
+        return null;
     }
 
     /** Enlève les blancs du début et de la fin, égalise le volume, puis ajoute une vraie pause. */
