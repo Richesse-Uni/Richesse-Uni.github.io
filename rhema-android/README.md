@@ -71,7 +71,15 @@ Sa mémoire (`S.coeur`) n'est pas synchronisée. Si les mots confiés expriment 
 
 Règles : ni honte, ni peur, ni promesse au nom de Dieu ; ce que la personne lui confie par écrit n'apparaît jamais dans un rappel.
 
-Les images sont dans `rhema/mascotte/`, toujours posées sur un fond sombre. `logo-rhema.webp` ajoute la colombe derrière le H sans toucher aux lettres du logo.
+Les images sont dans `rhema/mascotte/`, toujours posées sur un fond sombre. `logo-rhema.webp` et `icone-*.png` sont le logo entier (Rhema tient sa Bible). Pour l'icône Android, le logo fait 294 px sur 432, un peu plus que la partie visible (288) : le cadre doré du bord disparaît et l'anneau reste entier, quelle que soit la forme choisie par le téléphone.
+
+## Chercher par situation
+
+`rhema/sujets.js` contient les sujets (la honte, la pureté, le mariage…), leurs versets avec les mots de Rhema, les grandes histoires de la Bible, et les mots qui permettent de comprendre une demande (`trouver`). Les pages sont dans `compagne.js` (`#/sujet/…`, `#/histoires`) et `etude.js` (`#/chercher`).
+
+- Pour ajouter un verset ou un sujet : l'écrire dans `NOUVEAUX`, ranger le sujet dans `FAMILLES`, ajouter ses mots dans `MOTS`, lancer les tests, puis enregistrer la voix (`donnees/voix-site.py`).
+- Ce que la personne cherche n'est ni gardé, ni utilisé dans les rappels.
+- Si elle décrit des violences ou une envie de mourir, une vraie aide passe avant les versets.
 
 ## La voix de Rhema
 
@@ -89,6 +97,8 @@ Rhema parle avec sa propre voix, composée **dans le téléphone** au moment où
 - Il faut environ 500 Mo de mémoire, donc un téléphone de 4 Go ou plus. Sinon, ou si la voix échoue, celle d'Android la remplace. Sur un téléphone lent, elle simplifie son calcul, puis laisse la lecture de la Bible à la voix d'Android.
 - La licence demande de dire que c'est une voix de synthèse : garder cette mention dans les réglages.
 - Changer de modèle ou de fichiers demande de changer `ID` dans `VoixRhema.java` et dans `voix.sh`. Le site garde la voix du navigateur.
+- **Prononciation** : `Diction.rhema` lui écrit certains mots comme ils se prononcent (« huite », « Jériko », « Akab »), car elle les lit mal autrement. La voix du téléphone reçoit le texte normal. Pour corriger un mot, l'ajouter à `SONS` dans `rhema/diction.js`, puis comparer avant et après avec `donnees/voix-mots.js` et `donnees/voix-mots.py`.
+- **Premiers mots** : elle les articule mal. Elle dit donc d'abord « Écoute bien. », coupé avant qu'on l'entende (`Colombe.sansElan`, et `ELAN` dans `donnees/voix-site.py`).
 - **Sur le site** : un navigateur est trop lent pour ce calcul. Ses phrases et ses versets sont donc enregistrés d'avance dans `rhema/voix` (`donnees/voix-site.js` les liste, `donnees/voix-site.py` les enregistre puis les réécoute), et `rhema/plume.js` les enchaîne. Son nom de fichier vient du texte : après avoir changé une phrase, relancer les deux scripts. Le test `plume.test.js` le rappelle. Le prénom et les chapitres du jour restent écrits ; la Bible est lue par la voix du navigateur.
 
 ## Développer

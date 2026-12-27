@@ -245,6 +245,8 @@ public class BlocageService extends Service {
         if (app == null || pause && t - pauseDebut < 2500) return true; // le temps que l'écran demandé s'ouvre
         // Téléphone lent : l'écran demandé a remplacé la lecture, mais Android n'a encore annoncé personne.
         if (pause && telephoneVu == 0 && !autreVue && !MainActivity.devant && t - pauseDebut < 10_000) return true;
+        // Le téléphone est ouvert et la lecture n'est pas à l'écran : cette annonce de Rhema date d'avant lui, elle ne termine pas la pause.
+        if (pause && telephoneVu != 0 && !MainActivity.devant && app.equals(getPackageName())) return true;
         // Revenu à la lecture : la pause est finie. Pendant un appel, on laisse voir de quoi répondre ou raccrocher.
         if (app.equals(getPackageName())) return enAppel || sonne;
         if (telephone(this, app) || (pause || enAppel) && app.equals(SYSTEME)) return true;

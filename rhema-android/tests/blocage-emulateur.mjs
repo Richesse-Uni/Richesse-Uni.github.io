@@ -12,8 +12,8 @@ mkdirSync(DOSSIER, { recursive: true });
 const adb = (args, o = {}) => {
   for (let i = 0; ; i++) try { return execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 64e6, stdio: ['pipe', 'pipe', 'pipe'], ...o }); }
   catch (e) { // la liaison avec l'émulateur saute parfois : la commande n'est pas partie, on la renvoie
-    if (i > 2 || !/device offline|no devices/.test(e.message)) throw e;
-    console.log('(liaison adb perdue, nouvel essai)', args.join(' ').slice(0, 60)); execFileSync('adb', ['wait-for-device'], { timeout: 60000 });
+    if (i > 2 || !/device offline|no devices|unable to connect for root: closed/.test(e.message)) throw e;
+    console.log('(liaison adb perdue, nouvel essai)', args.join(' ').slice(0, 60)); execFileSync('sleep', ['3']); execFileSync('adb', ['wait-for-device'], { timeout: 60000 });
   }
 };
 const sh = c => adb(['shell', c], { timeout: 60000 }); // un téléphone figé ne doit pas figer l'essai
@@ -330,8 +330,23 @@ await js('document.querySelector("#maj-b").click()');
 await attendre('un fichier modifié en route est refusé', async () => JSON.parse(await js('Natif.maj()')).etat === 'erreur' && !JSON.parse(await js('Natif.maj()')).prete, 60);
 empreinte = createHash('sha256').update(MAJ).digest('hex');
 if (+sh('getprop ro.build.version.sdk') >= 31) {
-  touche(3); await pause(3000); sh(`cmd jobscheduler run -f ${APP} 1`);
-  await attendre('la mise à jour s’installe seule, sans ouvrir l’application', () => code() === avant + 1, 120);
+  touche(3); await pause(3000);
+  // Seule, la mise à jour attend le Wi-Fi. Sur un émulateur, Android ne valide pas toujours ce Wi-Fi et reste sur les données mobiles : on les coupe, comme chez quelqu'un qui est en Wi-Fi.
+  const reseau = () => { const d = sh('dumpsys connectivity'), n = (d.match(/Active default network: (\d+)/) || [])[1]; return (d.match(new RegExp(`network\\{${n}\\}.*?ni\\{(\\w+)`)) || [])[1] || 'aucun'; };
+  console.log('(réseau avant)', reseau()); sh('svc data disable; svc wifi enable');
+  for (let i = 0; i < 40 && reseau() !== 'WIFI'; i++) { if (i === 15) { sh('svc wifi disable'); await pause(2000); sh('svc wifi enable'); } await pause(1000); }
+  console.log('(réseau pour la mise à jour)', reseau());
+  // Android fait cette vérification deux fois par jour. Ici on la demande ; s'il ne la lance pas, ou sans réseau, on relève pourquoi et on la redemande, comme le ferait la suivante.
+  const verifier = () => { try { return sh(`cmd jobscheduler run -f ${APP} 1 2>&1`).trim(); } catch (e) { return `refusée : ${e.stdout || ''}${e.stderr || e.message}`.trim(); } };
+  let demande = Date.now(); console.log('(vérification demandée)', verifier());
+  await attendre('la mise à jour s’installe seule, sans ouvrir l’application', () => {
+    if (code() === avant + 1) return true;
+    if (Date.now() - demande > 35000) {
+      console.log(sh(`logcat -d -v time -s Rhema:* | tail -5; dumpsys jobscheduler ${APP} | grep -E "JOB #|Required constraints|Satisfied constraints|Unsatisfied constraints|Ready:|Stop|START|Last successful" | head -30; dumpsys connectivity | grep -E "Active default network|NetworkAgentInfo" | cut -c1-300 | head -4`));
+      demande = Date.now(); console.log('(vérification redemandée)', verifier());
+    }
+  }, 120);
+  sh('svc data enable');
   // Retour à l'ancienne version, puis mise à jour voulue, par le bouton.
   adb(['install', '-r', '-d', process.argv[2]]); await pause(4000); assert.equal(code(), avant);
   sh(`appops set ${APP} REQUEST_INSTALL_PACKAGES allow`); sh(`am start -n ${APP}/.MainActivity`);

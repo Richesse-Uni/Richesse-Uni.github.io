@@ -147,12 +147,15 @@ final class Pont {
 
     @JavascriptInterface public void preparerEcoute() { h.post(ecran::preparerEcoute); }
 
+    @JavascriptInterface public void lire(String versets, double vitesse) { lire(versets, vitesse, versets); }
+
+    /** secours : les mêmes versets, écrits pour la voix du téléphone. */
     @JavascriptInterface
-    public void lire(String versets, double vitesse) {
+    public void lire(String versets, double vitesse, String secours) {
         h.post(() -> {
             if (Etat.verrou(c)) return; // pendant le blocage, c'est à l'utilisateur de lire
             try {
-                if (ecran.parole.lire(new JSONArray(versets), (float) vitesse, false)) ecran.web.setKeepScreenOn(true); // écran éteint, Android pourrait couper sa voix
+                if (ecran.parole.lire(new JSONArray(versets), new JSONArray(secours), (float) vitesse, false)) ecran.web.setKeepScreenOn(true); // écran éteint, Android pourrait couper sa voix
             } catch (JSONException e) {
                 Log.e(Etat.TAG, "lire", e);
             }
@@ -160,14 +163,18 @@ final class Pont {
     }
 
     /** Une phrase d'accueil ou d'encouragement, même pendant le blocage. Trop court pour lire un chapitre à la place de l'utilisateur. */
+    @JavascriptInterface public void parler(String texte) { parler(texte, texte); }
+
+    /** secours : la même phrase, écrite pour la voix du téléphone. */
     @JavascriptInterface
-    public void parler(String texte) {
+    public void parler(String texte, String secours) {
         h.post(() -> {
             if (ecran.enEcoute() || c.getSystemService(AudioManager.class).getMode() != AudioManager.MODE_NORMAL) { // ni dans le micro, ni pendant un appel
                 ecran.dire("parole", "fini", "0");
                 return;
             }
-            ecran.parole.lire(new JSONArray().put(texte.substring(0, Math.min(Etat.verrou(c) ? 500 : 1500, texte.length()))), 1, true);
+            int max = Etat.verrou(c) ? 500 : 1500;
+            ecran.parole.lire(new JSONArray().put(texte.substring(0, Math.min(max, texte.length()))), new JSONArray().put(secours.substring(0, Math.min(max, secours.length()))), 1, true);
         });
     }
 

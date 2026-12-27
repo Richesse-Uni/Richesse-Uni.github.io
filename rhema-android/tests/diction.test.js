@@ -1,6 +1,6 @@
 /* La diction : ce qui est écrit doit être dit comme une personne le dirait. */
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
-const { dire, nombre } = require('../../rhema/diction.js');
+const { dire, rhema, nombre } = require('../../rhema/diction.js');
 const R = path.join(__dirname, '../../rhema');
 
 test('les nombres s’écrivent comme on les dit', () => {
@@ -37,4 +37,13 @@ test('la majuscule au milieu d’un verset n’est pas un nom propre', () => {
 
 test('hors de la Bible aussi, la ponctuation touche le mot et ouvre une phrase', () => {
   assert.equal(dire('Et toi\u00a0? Écoute\u00a0: c’est beau\u00a0! je cours\u00a0; il vient…'), 'Et toi? Écoute: c’est beau! Je cours; il vient.');
+});
+
+test('la voix de Rhema reçoit les mots comme ils se prononcent', () => {
+  for (const [a, b] of [['Jean 8.18', 'Jean, chapitre huite, verset dizuite'], ['Psaumes 98.17', 'Psaume quatre-vint-dizuite, verset disse-sept'], ['À 18h, puis à 6h', 'À dizuite heures, puis à size heures'], ['80 ans', 'quatre-vingts ans'], ['Le huitième jour', 'Le huitième jour'],
+    ['Achab et Ézéchias, à Jéricho', 'Akab et Ézékiasse, à Jériko'], ['Achetez du vin, Hélas', 'Achetez du vin, Hélas'], ['Ses filles tirèrent au sort le lot de Lot', 'Ses fiyes tirère au sort le lot de Lotte'], ['Abner, Éliézer, Esther', 'Abnère, Éliézère, Estère'], ['1 Rois 8.2, sa face, la surface', 'premier Roi, chapitre huite, verset deux, sa façe, la surface'], ['Premier. Dernier. Aimer', 'Premier. Dernier. Aimer']]) assert.equal(rhema(a), b);
+  assert.equal(dire('Jean 8.18'), 'Jean, chapitre huit, verset dix-huit'); // la voix du téléphone, elle, lit le vrai mot
+});
+test('dans toute la Bible, seule l’écriture change, jamais le nombre de mots', () => {
+  for (let l = 1; l <= 66; l++) for (const c of JSON.parse(fs.readFileSync(path.join(R, 'bible', `${l}.json`)))) for (const v of c) assert.equal(rhema(v).split(' ').length, dire(v).split(' ').length, v);
 });

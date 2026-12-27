@@ -1,7 +1,7 @@
 # Enregistre les phrases de Rhema pour le site (rhema/voix), avec la voix et les réglages de l'application (Colombe.java).
 #   pip install sherpa-onnx soundfile numpy ; ffmpeg ; ../voix.sh pour le modèle
 #   node voix-site.js > phrases.json ; python3 voix-site.py phrases.json [dossier d'un modèle d'écoute Parakeet]
-# Ce qui est déjà enregistré est gardé ; ce qui ne sert plus est retiré. Avec un modèle d'écoute, chaque phrase est réécoutée, et redite si un mot est mal passé.
+# Ce qui est déjà enregistré est gardé (pour redire une phrase, supprimer son fichier) ; ce qui ne sert plus est retiré. Avec un modèle d'écoute, chaque phrase est réécoutée, et redite si un mot est mal passé.
 import json,os,re,subprocess,sys,unicodedata
 from multiprocessing import Pool
 import numpy as np
@@ -68,38 +68,37 @@ def debut(ecoute):
     m=so.OfflineTtsSupertonicModelConfig(duration_predictor=A+'duree.onnx',text_encoder=A+'texte.onnx',vector_estimator=A+'estimateur.onnx',vocoder=A+'vocodeur.onnx',tts_json=A+'reglages.json',unicode_indexer=A+'caracteres.bin',voice_style=T+'rhema.bin')
     tts=so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(supertonic=m,num_threads=1)))
     oreille=ecoute and so.OfflineRecognizer.from_transducer(encoder=ecoute+'/encoder.int8.onnx',decoder=ecoute+'/decoder.int8.onnx',joiner=ecoute+'/joiner.int8.onnx',tokens=ecoute+'/tokens.txt',num_threads=1,model_type='nemo_transducer')
-ELAN='Écoute bien ce que je veux te lire.'
+ELAN='Écoute bien.'
 def dire(m):
     "La voix articule mal ses premiers mots : elle dit d'abord une phrase d'élan, coupée ensuite au silence qui la suit."
     import sherpa_onnx as so
     g=so.GenerationConfig(); g.sid=0; g.num_steps=8; g.speed=.92; g.extra['lang']='fr'
     for _ in range(4):
         r=tts.generate(ELAN+' '+m,g); x=np.array(r.samples,dtype=np.float32); hz=r.sample_rate; w=hz//100; n=len(x)//w
-        calme=np.abs(x[:n*w]).reshape(n,w).max(1)<.016; i=100
-        while i<n:
+        calme=np.abs(x[:n*w]).reshape(n,w).max(1)<.016; deb=int(np.argmin(calme)); i=deb+45
+        while i<min(n,deb+150):
             j=i
             while j<n and calme[j]: j+=1
-            if j-i>=30 and j<n-20: return x[(j-3)*w:],hz
+            if j-i>=18 and j<n-20: return x[(j-3)*w:],hz
             i=j+1
     r=tts.generate(m,g); return np.array(r.samples,dtype=np.float32),r.sample_rate
 def prise(t):
     y=[]
-    t=t.replace('ta face comme','ta face, comme') # sans la virgule, « face » s'entend mal
     for m in groupes(t): x,hz=dire(m); y.append(ponctuer(finir(x,hz),m,hz*LEGER))
     return np.concatenate(y),hz
 def ecrire(nom,x,hz):
     subprocess.run(['ffmpeg','-loglevel','error','-y','-f','f32le','-ar',str(round(hz*LEGER)),'-ac','1','-i','-','-ar','24000','-c:a','libmp3lame','-b:a','32k','-map_metadata','-1','-write_xing','0',V+nom+'.tmp.mp3'],input=x.astype(np.float32).tobytes(),check=True); os.replace(V+nom+'.tmp.mp3',V+nom+'.mp3')
 def faire(p):
-    nom,t=p; mieux=None
+    nom,t,ecrit=p; mieux=None
     for essai in range(4 if oreille else 1):
-        x,hz=prise(t); e=0; h=''
+        x,hz=prise(ecrit); e=0; h=''
         if oreille:
             s=oreille.create_stream(); s.accept_waveform(hz,x); oreille.decode_stream(s); h=s.result.text; e=faute(t,h)
         if mieux is None or e<mieux[0]: mieux=(e,x,h)
         if e<.015: break
     ecrire(nom,mieux[1],hz); return nom,t,round(float(mieux[0]),3),mieux[2],essai+1,len(mieux[1])/hz/LEGER
 if __name__=='__main__':
-    P=json.load(open(sys.argv[1])); os.makedirs(V,exist_ok=True); noms={n for n,_ in P}
+    P=json.load(open(sys.argv[1])); os.makedirs(V,exist_ok=True); noms={p[0] for p in P}
     for f in os.listdir(V):
         if f.endswith('.mp3') and f[:-4] not in noms|{'roucoule'}: os.remove(V+f)
     ecrire('roucoule',np.frombuffer(open(T+'roucoule.pcm','rb').read(),'<i2').astype(np.float32)/32768,44100)

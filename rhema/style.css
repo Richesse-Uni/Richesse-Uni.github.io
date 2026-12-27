@@ -255,7 +255,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace,
 /* Tutoriel */
 .tuto { gap: 1.25rem; }
 .demo { background: #0b0b0d; color: #a3a09a; border-radius: 1rem; padding: 1.75rem 1.25rem; font: 400 1.5rem/1.7 Literata, Georgia, serif; }
-.tuto .logo { width: 14rem; height: auto; align-self: center; margin: 0 auto; display: block; border-radius: 17%; }
+.tuto .logo { width: 14rem; height: auto; align-self: center; margin: 0 auto; display: block; border-radius: 20%; }
 .demo .lu { color: #ffe9bd; }
 .demo .manque { color: #ffb4a0; text-decoration: underline dotted 2px; text-underline-offset: .3em; }
 .points { margin: 0; padding: 0; list-style: none; display: grid; gap: 1rem; }
@@ -332,6 +332,10 @@ main .redit a:not(.bouton):not(.ligne):not(.bloc) { min-height: 2.75rem; display
 a.ligne-rhema { color: var(--encre); display: flex; align-items: center; gap: .875rem; text-align: left; padding: .75rem 1rem; }
 .ligne-rhema > * + * { margin-top: 0; }
 .ligne-rhema strong, .ligne-rhema .petit { display: block; }
+h3 + .puces { margin-top: .5rem; }
+.sujet { list-style: none; padding: 0; display: grid; gap: 1.5rem; }
+.sujet .redit::before { display: none; }
+.sujet .puces { margin-top: .625rem; }
 .choix { display: grid; gap: .5rem; }
 .choix label { position: relative; }
 .choix input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; min-height: 0; pointer-events: none; }
