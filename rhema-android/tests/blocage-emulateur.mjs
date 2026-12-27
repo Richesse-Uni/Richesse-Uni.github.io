@@ -12,8 +12,8 @@ mkdirSync(DOSSIER, { recursive: true });
 const adb = (args, o = {}) => {
   for (let i = 0; ; i++) try { return execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 64e6, stdio: ['pipe', 'pipe', 'pipe'], ...o }); }
   catch (e) { // la liaison avec l'émulateur saute parfois : la commande n'est pas partie, on la renvoie
-    if (i > 2 || !/device offline|no devices/.test(e.message)) throw e;
-    console.log('(liaison adb perdue, nouvel essai)', args.join(' ').slice(0, 60)); execFileSync('adb', ['wait-for-device'], { timeout: 60000 });
+    if (i > 2 || !/device offline|no devices|unable to connect for root: closed/.test(e.message)) throw e;
+    console.log('(liaison adb perdue, nouvel essai)', args.join(' ').slice(0, 60)); execFileSync('sleep', ['3']); execFileSync('adb', ['wait-for-device'], { timeout: 60000 });
   }
 };
 const sh = c => adb(['shell', c], { timeout: 60000 }); // un téléphone figé ne doit pas figer l'essai
