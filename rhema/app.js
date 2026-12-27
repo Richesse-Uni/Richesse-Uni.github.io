@@ -164,7 +164,7 @@ const guide = {
     this.finir();
     if (S.guide === false && !fin) return;
     this.fin = fin || null;
-    if (N) return N.parler(this.diction()(t));
+    if (N) return N.parler(this.diction()(t), Diction.dire(t)); // le second texte : pour la voix du téléphone, si celle de Rhema s'arrête
     if (window.speechSynthesis) speechSynthesis.cancel();
     if (!Plume.dire(t, { nom: S.nom, livres: LIVRES.map(x => x[0]), fin: () => this.finir(), autrement: () => this.navigateur(t) })) this.navigateur(t);
   },

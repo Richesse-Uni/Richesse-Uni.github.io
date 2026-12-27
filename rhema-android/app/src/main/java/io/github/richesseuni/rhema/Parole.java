@@ -50,19 +50,20 @@ final class Parole {
     }
 
     /**
+     * @param secours les mêmes textes, écrits pour la voix du téléphone : elle prend la suite si celle de Rhema tombe en panne.
      * @param elle Rhema parle pour elle-même ; sinon, elle lit la Bible.
      * @return vrai si c'est sa voix, et non celle du téléphone.
      */
-    boolean lire(JSONArray textes, float vitesse, boolean elle) {
+    boolean lire(JSONArray textes, JSONArray secours, float vitesse, boolean elle) {
         interrompre();
         couperMusique(elle);
         if (!VoixRhema.active(c) || !elle && VoixRhema.prefs(c).getBoolean("lente", false)) {
-            telephone(textes, elle ? .95f * vitesse : vitesse);
+            telephone(secours, elle ? .95f * vitesse : vitesse);
             return false;
         }
         List<String> l = new ArrayList<>();
         for (int i = 0; i < textes.length(); i++) l.add(textes.optString(i));
-        colombe.lire(l, vitesse, elle, () -> new Handler(Looper.getMainLooper()).post(() -> telephone(textes, vitesse)));
+        colombe.lire(l, vitesse, elle, () -> new Handler(Looper.getMainLooper()).post(() -> telephone(secours, vitesse)));
         return true;
     }
 

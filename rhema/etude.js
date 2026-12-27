@@ -340,9 +340,9 @@ const parole = {
   suite: null, i: 0, joue: false,
   async lancer(l, c, de = 0) {
     guide.finir(); if (!N) Plume.taire(); this.suite = { l, c, de }; this.joue = true; this.montrer(); if (!S.vue.ecoute) { S.vue.ecoute = true; sauver(); }
-    const vs = (await chapVersion(S.vue.version, l, c)).slice(de).map(guide.diction(true));
+    const brut = (await chapVersion(S.vue.version, l, c)).slice(de), vs = brut.map(guide.diction(true));
     if (!this.suite) return;
-    if (N) return N.lire(JSON.stringify(vs), S.vue.vitesse);
+    if (N) return N.lire(JSON.stringify(vs), S.vue.vitesse, JSON.stringify(brut.map(Diction.dire)));
     if (!window.speechSynthesis) return this.recu('erreur', 'Ce navigateur ne sait pas lire à voix haute.');
     speechSynthesis.cancel(); const n = this.n = {};
     vs.forEach((t, i) => {
