@@ -330,8 +330,17 @@ await js('document.querySelector("#maj-b").click()');
 await attendre('un fichier modifié en route est refusé', async () => JSON.parse(await js('Natif.maj()')).etat === 'erreur' && !JSON.parse(await js('Natif.maj()')).prete, 60);
 empreinte = createHash('sha256').update(MAJ).digest('hex');
 if (+sh('getprop ro.build.version.sdk') >= 31) {
-  touche(3); await pause(3000); sh(`cmd jobscheduler run -f ${APP} 1`);
-  await attendre('la mise à jour s’installe seule, sans ouvrir l’application', () => code() === avant + 1, 120);
+  touche(3); await pause(3000);
+  // Android fait cette vérification deux fois par jour. Ici on la demande ; s'il ne la lance pas, ou sans réseau, on relève pourquoi et on la redemande, comme le ferait la suivante.
+  const verifier = () => { try { return sh(`cmd jobscheduler run -f ${APP} 1 2>&1`).trim(); } catch (e) { return `refusée : ${e.stdout || ''}${e.stderr || e.message}`.trim(); } };
+  let demande = Date.now(); console.log('(vérification demandée)', verifier());
+  await attendre('la mise à jour s’installe seule, sans ouvrir l’application', () => {
+    if (code() === avant + 1) return true;
+    if (Date.now() - demande > 35000) {
+      console.log(sh(`logcat -d -v time -s Rhema:* | tail -5; dumpsys jobscheduler ${APP} | grep -E "JOB #|Required constraints|Satisfied constraints|Unsatisfied constraints|Ready:|Stop|START|Last successful" | head -30; dumpsys connectivity | grep -E "Active default network|NetworkAgentInfo" | cut -c1-300 | head -4`));
+      demande = Date.now(); console.log('(vérification redemandée)', verifier());
+    }
+  }, 120);
   // Retour à l'ancienne version, puis mise à jour voulue, par le bouton.
   adb(['install', '-r', '-d', process.argv[2]]); await pause(4000); assert.equal(code(), avant);
   sh(`appops set ${APP} REQUEST_INSTALL_PACKAGES allow`); sh(`am start -n ${APP}/.MainActivity`);

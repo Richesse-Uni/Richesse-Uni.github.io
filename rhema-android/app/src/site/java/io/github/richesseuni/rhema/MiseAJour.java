@@ -115,6 +115,7 @@ public class MiseAJour extends BroadcastReceiver {
 
     private static void travailler(Context c, boolean voulue) throws IOException, JSONException, NoSuchAlgorithmException {
         if (voulue) dire("cherche", "");
+        else Log.i(Etat.TAG, "Mise à jour : vérification régulière");
         HttpURLConnection h = Telechargement.ouvrir(c, "version.json", 0);
         ByteArrayOutputStream o = new ByteArrayOutputStream();
         try (InputStream i = h.getInputStream()) { Moteur.copier(i, o, new byte[8192]); }
@@ -130,6 +131,7 @@ public class MiseAJour extends BroadcastReceiver {
         }
         if (prefs(c).getInt("prete", 0) != code || !fichier(c).exists()) {
             if (!voulue && c.getSystemService(ConnectivityManager.class).isActiveNetworkMetered()) {
+                Log.i(Etat.TAG, "Mise à jour : en attente du Wi-Fi");
                 dire("", ""); // les données mobiles se paient : on attend le Wi-Fi ou ton accord
                 return;
             }
