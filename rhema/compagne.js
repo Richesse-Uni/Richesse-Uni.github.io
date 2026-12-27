@@ -54,8 +54,8 @@ const VIDES = {
   notes: 'Tes notes arriveront ici. Dans la Bible, touche un verset, puis « Note ».',
   tags: 'Ici, tu pourras ranger tes versets par thème. Dans la Bible, touche un verset, puis « Étiquettes ».',
   marques: 'Tes versets surlignés arriveront ici. Touche un verset, puis une couleur. Pour n’en prendre qu’une partie, touche « Choisir les mots ».',
-  chercher: 'Que cherches-tu dans la Bible ? Écris un mot, ou une référence comme Jean 3.16.',
-  introuvable: 'Je n’ai rien trouvé. Essaie un seul mot, ou juste le début du mot.',
+  chercher: 'Que cherches-tu ? Un mot, une référence comme Jean 3.16, ou ce que tu vis en ce moment : la peur, la honte, le mariage.',
+  introuvable: 'Je n’ai rien trouvé. Essaie un seul mot, ou choisis une situation ci-dessous.',
   progres: 'Ta Bible de l’année commence ici. Chaque chapitre lu allumera une petite case.',
 };
 const bulleVide = k => bulle({ pose: k === 'chercher' || k === 'introuvable' ? 'question' : 'invite', texte: VIDES[k] }, ECOUTER);
@@ -106,6 +106,52 @@ function brancherFin(e) {
     carte.querySelector('img').src = `mascotte/${pose}.webp`; carte.querySelector('.bulle').textContent = insecable(t);
     z.innerHTML = `<p class="petit doux">Tu as répondu : ${dit}.</p>${suite === 'chapitres' ? `<div class="puces">${e.ch.map(c => `<a class="bouton" href="#/bible/${c.replace('.', '/')}">${titreChap(c)}</a>`).join('')}</div>` : ''}`;
     const r = $('[data-r=redire]'); delete r.dataset.dit; guide.desQue(r); // elle répond à voix haute
+  };
+}
+
+/* ---------- Un verset pour une situation ---------- */
+const versetsDe = k => (Sujets.TOUS[k] || { versets: Coeur.THEMES[k][1] }).versets, titreSujet = k => (Sujets.TOUS[k] || { titre: Coeur.THEMES[k][0] }).titre;
+/** Des sujets qu'on ne veut pas entendre à voix haute sans l'avoir demandé. */
+const DISCRETS = ['purete', 'masturbation', 'pornographie', 'avantmariage', 'adultere', 'honte', 'tentation', 'dependance'];
+const POSES = { joie: 'joie', tristesse: 'tendre', solitude: 'tendre', fatigue: 'tendre', peur: 'tendre', deuil: 'tendre', honte: 'tendre', maladie: 'tendre', epreuve: 'tendre', soir: 'repos', paix: 'repos' };
+const puceSujet = k => `<a class="bouton" href="#/sujet/${k}">${titreSujet(k)}</a>`;
+const blocSujets = () => `<section class="pile"><h2>Choisir une situation</h2>${Sujets.FAMILLES.map(([t, l]) => `<div><h3>${t}</h3><div class="puces">${l.map(puceSujet).join('')}</div></div>`).join('')}</section>
+  <section class="pile"><h2>Les histoires de la Bible</h2><p class="doux">David et Goliath, Noé, Joseph, le fils prodigue…</p><a class="bouton large" href="#/histoires">Voir les ${Sujets.HISTOIRES.length} histoires</a></section>`;
+const ligneHistoire = h => `<li><a class="ligne" href="#/bible/${h.de.replace('.', '/')}"><strong>${h.titre}</strong><br><span>${esc(insecable(h.parole))}</span><br><span class="doux petit">${titreChap(h.de)}${h.a !== h.de ? ` à ${h.a.split('.')[1]}` : ''}</span></a></li>`;
+
+const NOTE_DETRESSE = debut => `<section class="note pile" role="note"><p><strong>${debut} compte beaucoup.</strong> Je suis une petite colombe dans une application : tu mérites une vraie voix. Parle dès maintenant à quelqu’un en qui tu as confiance.</p><p>En France, le <a href="tel:3114">3114</a> répond jour et nuit, gratuitement. Si tu es en danger, ou ailleurs dans le monde, appelle les secours de ton pays.</p></section>`;
+const NOTE_VIOLENCE = `<section class="note pile" role="note"><p><strong>Ce que tu décris n’est pas normal, et ce n’est pas ta faute.</strong> Aucun verset ne te demande de le supporter. Mets-toi à l’abri, et parles-en à quelqu’un de confiance.</p><p>En France, gratuitement, jour et nuit : le <a href="tel:3919">3919</a> pour les violences faites aux femmes, le <a href="tel:119">119</a> pour les enfants et les adolescents. En danger maintenant : le <a href="tel:17">17</a> ou le <a href="tel:112">112</a>. Ailleurs dans le monde, appelle les secours de ton pays.</p></section>`;
+/** Une vraie aide passe avant les versets. */
+const aideDe = q => Coeur.detresse(q) ? NOTE_DETRESSE('Ce que tu viens d’écrire') : Sujets.violence(q) ? NOTE_VIOLENCE : '';
+
+const boutonRetenir = r => { const g = S.retenus.some(x => x.r === r); return `<button data-retenir="${r}" ${g ? 'disabled' : ''}>${g ? 'Retenu' : 'Retenir'}</button>`; };
+const brancherRetenir = el => el.querySelectorAll('[data-retenir]').forEach(b => b.onclick = () => { S.retenus.push({ r: b.dataset.retenir, d: jour(), b: 0, p: jour() }); sauver(); b.disabled = true; b.textContent = 'Retenu'; dire('Verset retenu. Tu peux le réciter dans Versets'); });
+/** Dans z : Rhema donne un verset sur ce sujet, puis un autre si on le demande. seule : elle le dit d'elle-même. */
+async function donnerVerset(z, k, n, { seule = true, texte } = {}) {
+  const l = versetsDe(k), m = { ...l[((n % l.length) + l.length) % l.length], pose: POSES[k] || 'priere', texte: texte || Sujets.TOUS[k]?.accueil || 'J’ai cherché dans la Bible, et j’ai trouvé ceci pour toi.' };
+  const demande = z.dataset.demande = `${k}|${n}`, mot = await motRhema(m); if (!z.isConnected || z.dataset.demande !== demande) return;
+  const [li, ch] = m.ref.split('.');
+  z.innerHTML = bulle(m, `${mot}<div class="puces"><button data-r="dire">Écouter</button><button data-r="autre">Un autre verset</button>${boutonRetenir(m.ref)}<a class="bouton" href="#/bible/${li}/${ch}">Lire le chapitre</a></div>${Sujets.TOUS[k] ? `<a class="bouton large" href="#/sujet/${k}">Voir les ${l.length} versets : ${titreSujet(k)}</a>` : ''}`);
+  if (guide.fin) guide.taire(); const b = $('[data-r=dire]', z); guide.bouton(b, () => aVoix(texte ? { ...m, texte: '' } : m), false); if (seule) guide.desQue(b);
+  $('[data-r=autre]', z).onclick = () => { if (guide.fin) guide.taire(); donnerVerset(z, k, n + 1, { seule, texte: 'En voici un autre.' }); };
+  brancherRetenir(z);
+}
+
+/** Le champ où l'on écrit, ou dit, ce que l'on cherche. */
+const champDemande = (q = '', aide = 'J’ai peur, Jean 3.16') => `<form class="pile demande"><div class="rang"><input type="search" id="q" class="grandir" value="${esc(q)}" placeholder="${aide}" aria-label="Un mot, une référence ou une situation" enterkeyhint="search" maxlength="200"><button class="principal">Chercher</button></div>${voix.possible() ? '<button type="button" class="large" data-r="parler">Le dire à voix haute</button>' : ''}</form>`;
+function brancherDemande(lancer) {
+  const f = $('.demande'), q = $('#q'), b = $('[data-r=parler]', f), fini = () => { if (b) b.textContent = 'Le dire à voix haute'; };
+  f.onsubmit = e => { e.preventDefault(); if (voix.active) voix.arreter(); fini(); const t = q.value.trim(); if (t) lancer(t); };
+  if (!b) return;
+  const stop = () => { voix.arreter(); fini(); };
+  b.onclick = () => {
+    if (voix.active) { stop(); if (q.value.trim()) lancer(q.value.trim()); return; }
+    if (N && !etatNatif().micro) return N.demander('micro');
+    if (guide.fin) guide.taire(); q.value = ''; b.textContent = 'J’écoute… Touche quand tu as fini';
+    voix.demarrer({
+      entendu(t, sur) { if (!q.isConnected) return; q.value = t.trim(); if (sur && q.value) { stop(); lancer(q.value); } },
+      message: dire, arret: fini,
+    });
   };
 }
 
@@ -185,6 +231,22 @@ function bilan() {
 }
 
 Object.assign(VUES, {
+  /** Tous les versets d'un sujet. */
+  async sujet(k) {
+    const s = Sujets.TOUS[k]; if (!s) return aller('#/chercher');
+    const p0 = passage, l = s.versets, mots = await Promise.all(l.map(motRhema)), famille = Sujets.FAMILLES.find(x => x[1].includes(k)); if (p0 !== passage) return;
+    poser(`<div class="pile-l"><h1>${s.titre}</h1>${bulle({ pose: POSES[k] || 'priere', texte: s.accueil }, ECOUTER)}
+      <ul class="sujet">${l.map((m, i) => `<li>${mots[i]}<div class="puces"><button data-r="v${i}">Écouter</button>${boutonRetenir(m.ref)}</div></li>`).join('')}</ul>
+      <section class="pile"><h2>${famille[0]}</h2><div class="puces">${famille[1].filter(x => x !== k).map(puceSujet).join('')}</div><a class="bouton large" href="#/chercher">Chercher une autre situation</a></section>
+      <p class="doux petit">Les mots de Rhema sont les siens. Le texte de la Bible est toujours entre guillemets, avec sa référence.</p></div>`, { actif: 'bible' });
+    direBulle(!DISCRETS.includes(k)); brancherRetenir(vue);
+    l.forEach((m, i) => guide.bouton($(`[data-r=v${i}]`), () => aVoix({ ...m, texte: '' })));
+  },
+  histoires() {
+    const at = Sujets.HISTOIRES.filter(h => +h.de.split('.')[0] < 40), nt = Sujets.HISTOIRES.filter(h => +h.de.split('.')[0] > 39);
+    poser(`<div class="pile-l"><h1>Les histoires de la Bible</h1><p class="doux">Touche une histoire pour la lire, ou pour l’écouter avec le bouton du chapitre.</p>
+      <section class="pile"><h2>Ancien Testament</h2><ul class="liste">${at.map(ligneHistoire).join('')}</ul></section><section class="pile"><h2>Nouveau Testament</h2><ul class="liste">${nt.map(ligneHistoire).join('')}</ul></section></div>`, { actif: 'bible' });
+  },
   async rhema(quoi) {
     const p = S.profil;
     if (quoi === 'questions') {
@@ -202,10 +264,11 @@ Object.assign(VUES, {
     if (m0.pourquoi) vu.push(`Pourquoi ${titreVerset(m0.ref)} aujourd’hui ? ${m0.pourquoi}`);
     const connu = Mascotte.connu(p), recap = [['Ce qui me motive', (p.but || []).filter(k => Mascotte.MOTIFS[k]).map(k => Mascotte.MOTIFS[k][0])], ['Ce qui me freine', [...(p.frein || []).filter(k => Mascotte.FREINS[k]).map(k => Mascotte.FREINS[k][0]), ...(p.autre ? [p.autre] : [])]], ['Sa façon de me parler', p.ton ? [Mascotte.TONS[p.ton]] : []]].filter(x => x[1].length);
     poser(`<div class="pile-l"><h1>Rhema et moi</h1>
-      ${grave ? `<section class="note pile" role="note"><p><strong>Ce que tu m’as confié compte beaucoup.</strong> Je suis une petite colombe dans une application : tu mérites une vraie voix. Parle dès maintenant à quelqu’un en qui tu as confiance.</p><p>En France, le <a href="tel:3114">3114</a> répond jour et nuit, gratuitement. Si tu es en danger, ou ailleurs dans le monde, appelle les secours de ton pays.</p></section>` : ''}
+      ${grave ? NOTE_DETRESSE('Ce que tu m’as confié') : ''}
+      <section class="pile"><h2>Demande-moi un verset</h2><p class="doux">Dis-moi ce que tu vis, avec tes mots. Je n’en garde aucune trace.</p>${champDemande('', 'J’ai besoin de force')}<div id="r-demande" class="pile" aria-live="polite"></div></section>
       <section class="pile">${bilan()}</section>
       ${vu.length ? `<section class="pile"><h2>Ce que je remarque</h2><ul class="liste">${vu.map(t => `<li>${esc(insecable(t))}</li>`).join('')}</ul><p class="doux petit">Rhema regarde tes lectures, directement sur ce téléphone, pour choisir ses versets.</p></section>` : ''}
-      <section class="pile"><h2>Qu’est-ce qui t’aiderait aujourd’hui ?</h2><div class="puces">${Coeur.PROPOSES.map(k => `<button data-theme-r="${k}" aria-pressed="false">${Coeur.THEMES[k][0]}</button>`).join('')}</div><div id="r-verset" aria-live="polite"></div></section>
+      <section class="pile"><h2>Qu’est-ce qui t’aiderait aujourd’hui ?</h2><div class="puces">${Coeur.PROPOSES.map(k => `<button data-theme-r="${k}" aria-pressed="false">${Coeur.THEMES[k][0]}</button>`).join('')}</div><div id="r-verset" aria-live="polite"></div><a class="bouton large" href="#/chercher">Toutes les situations</a></section>
       <section class="pile"><h2>Ses rappels</h2><div id="r-rappels" class="pile"></div></section>
       <section class="pile"><h2>Ce que Rhema sait de moi</h2>${connu ? recap.map(([t, l]) => `<div><h3>${t}</h3><p>${esc(l.join(', '))}</p></div>`).join('') : '<p class="doux">Rien pour l’instant. Réponds à trois questions pour qu’elle t’encourage selon tes motivations.</p>'}
         <a class="bouton large ${connu ? '' : 'principal'}" href="#/rhema/questions">${connu ? 'Changer mes réponses' : 'Répondre aux questions'}</a>${connu ? '<button class="nu" data-r="effacer">Effacer mes réponses</button>' : ''}
@@ -213,16 +276,14 @@ Object.assign(VUES, {
       <p class="doux petit">Rhema est une aide de lecture. Elle ne remplace ni Dieu, ni la prière, ni ton église, ni les personnes qui t’accompagnent. Ses mots sont les siens. Le texte de la Bible est toujours entre guillemets, avec sa référence.</p></div>`, { actif: 'reglages' });
     direBulle(!grave); // ce que la personne a confié ne regarde pas ses voisins
     blocRappels($('#r-rappels')); blocage = () => $('#r-rappels') && blocRappels($('#r-rappels'));
-    let k = c0.jour;
-    const montrer = async theme => {
-      const m = { ...Coeur.pour(theme, k), pose: { soir: 'repos', joie: 'joie', tristesse: 'tendre', solitude: 'tendre', fatigue: 'tendre', peur: 'tendre' }[theme] || 'priere', texte: 'J’ai cherché dans la Bible, et j’ai trouvé ceci pour toi.' }, mot = await motRhema(m), z = $('#r-verset');
-      if (!z || $('[data-theme-r][aria-pressed=true]')?.dataset.themeR !== theme) return;
-      const garde = S.retenus.some(x => x.r === m.ref), [l, ch] = m.ref.split('.');
-      z.innerHTML = bulle(m, `${mot}<div class="puces"><button data-r="dire">Écouter</button><a class="bouton" href="#/bible/${l}/${ch}">Lire le chapitre</a><button data-r="autre">Un autre verset</button><button data-r="retenir" ${garde ? 'disabled' : ''}>${garde ? 'Retenu' : 'Retenir'}</button></div>`);
-      if (guide.fin) guide.taire(); guide.bouton($('[data-r=dire]', z), () => aVoix({ ...m, texte: '' })); guide.desQue($('[data-r=dire]', z)); // on vient de le lui demander
-      $('[data-r=autre]', z).onclick = () => { if (guide.fin) guide.taire(); k++; montrer(theme); };
-      $('[data-r=retenir]', z).onclick = ev => { S.retenus.push({ r: m.ref, d: jour(), b: 0, p: jour() }); sauver(); ev.target.disabled = true; ev.target.textContent = 'Retenu'; dire('Verset retenu. Tu peux le réciter dans Versets'); };
-    };
+    brancherDemande(q => {
+      const z = $('#r-demande'), l = Sujets.proposer(q), aide = aideDe(q), h = Sujets.histoires(q);
+      if (guide.fin) guide.taire();
+      z.innerHTML = `${aide}<div id="r-reponse"></div>${l.length > 1 ? `<div><h3>Voir aussi</h3><div class="puces">${l.slice(1).map(puceSujet).join('')}</div></div>` : ''}${h.length ? `<ul class="liste">${h.map(ligneHistoire).join('')}</ul>` : ''}`;
+      if (l.length) return donnerVerset($('#r-reponse'), l[0], c0.jour, { seule: !aide && !DISCRETS.includes(l[0]) });
+      if (!aide && !h.length) $('#r-reponse').innerHTML = bulle({ pose: 'question', texte: 'Je n’ai pas bien compris. Dis-le autrement, avec un seul mot, ou choisis dans la liste.' }, `<a class="bouton principal large" href="#/chercher/${encodeURIComponent(q)}/tout">Chercher « ${esc(q)} » dans la Bible</a><a class="bouton large" href="#/chercher">Voir toutes les situations</a>`);
+    });
+    const montrer = theme => donnerVerset($('#r-verset'), theme, c0.jour, { texte: 'J’ai cherché dans la Bible, et j’ai trouvé ceci pour toi.' });
     vue.querySelectorAll('[data-theme-r]').forEach(b => b.onclick = () => { vue.querySelectorAll('[data-theme-r]').forEach(x => x.setAttribute('aria-pressed', x === b)); S.coeur.aide = { ...S.coeur.aide, [b.dataset.themeR]: c0.jour }; ecrireEtat(); montrer(b.dataset.themeR); });
     if ($('[data-r=effacer]')) $('[data-r=effacer]').onclick = async () => {
       if (!await confirmer('Effacer mes réponses', 'Rhema oublie tes motivations, tes difficultés, ce que tu lui as confié et ce qu’elle a remarqué. Tes lectures et tes notes restent. Ses rappels gardent leurs réglages.', 'Effacer')) return;

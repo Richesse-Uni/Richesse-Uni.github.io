@@ -1,7 +1,7 @@
 // Tout ce que Rhema peut dire sur le site : la liste des enregistrements à faire, pour voix.py.
 //   node voix-site.js > phrases.json     [[nom du fichier, texte, texte écrit comme il se prononce], …]
 const fs = require('fs'), path = require('path'), R = path.join(__dirname, '../../rhema');
-const M = require(R + '/mascotte.js'), C = require(R + '/coeur.js'), D = require(R + '/diction.js'), P = require(R + '/plume.js');
+const M = require(R + '/mascotte.js'), C = require(R + '/coeur.js'), D = require(R + '/diction.js'), P = require(R + '/plume.js'), SU = require(R + '/sujets.js');
 const lire = f => JSON.parse(fs.readFileSync(`${R}/${f}`)), LIVRES = lire('bible/index.json'), CLES = lire('bible/cles.json'), memo = {};
 const VIDE = '§'; // ce qui dépend de la personne : la phrase entière est laissée de côté
 const textes = new Set();
@@ -39,6 +39,7 @@ const verset = r => { const [l, c, v] = r.split('.').map(Number); return (memo[l
 const fini = x => /[.!?…]\s*»?$/.test(x.trim()) ? x : x.replace(/[\s,;:]+$/, '') + '.'; // comme aVoix, dans compagne.js
 const refs = new Set(Object.values(CLES).flatMap((l, i) => l.map((v, c) => v && `${Object.keys(CLES)[i]}.${c + 1}.${v}`)).filter(Boolean));
 for (const [, l] of Object.values(C.THEMES)) for (const f of l) { ajouter(f.parole); refs.add(f.ref); }
+for (const s of Object.values(SU.TOUS)) { ajouter(s.accueil); for (const f of s.versets) { ajouter(f.parole); refs.add(f.ref); } }
 for (const r of refs) { const [l, c, v] = r.split('.').map(Number); ajouter(fini(`${l === 19 ? 'Psaume' : LIVRES[l - 1][0]} ${c}.${v}. ${verset(r)}`)); }
 
 // Seuls, des mots trop courts (« Tu viens ? ») sont mal articulés : ils restent écrits.

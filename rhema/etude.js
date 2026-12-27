@@ -426,7 +426,7 @@ Object.assign(VUES, {
       const lus = chapitresLus(), part = i => suite(1, nbChap(i)).filter(c => lus.has(`${i}.${c}`)).length / nbChap(i);
       const bloc = ([t, a, b]) => `<section class="pile"><h3>${t}</h3><div class="etagere">${suite(a, b).map(i => couverture(i, 0, part(i))).join('')}</div></section>`;
       const testament = (id, t, n, f) => `<section class="pile-l testament" id="${id}" tabindex="-1"><header><h2>${t}</h2><p class="doux petit">${n} livres</p></header>${f.map(bloc).join('')}</section>`;
-      poser(`<div class="pile-l"><h1>Bible</h1><a class="bouton large champ" href="#/chercher">Chercher un mot ou « Jean 3.16 »</a>
+      poser(`<div class="pile-l"><h1>Bible</h1><a class="bouton large champ" href="#/chercher">Chercher un mot, « Jean 3.16 », une situation</a>
         ${S.histo.length ? `<section class="pile"><h2>Ouverts récemment</h2><div class="rayon">${S.histo.slice(0, 8).map(r => couverture(...r.split('.').map(Number))).join('')}</div></section>` : ''}
         <div class="rang deux"><button data-vers="ancien">Ancien Testament</button><button data-vers="nouveau">Nouveau Testament</button></div>
         ${testament('ancien', 'Ancien Testament', 39, FAMILLES.slice(0, 4))}${testament('nouveau', 'Nouveau Testament', 27, FAMILLES.slice(4))}</div>`, { actif: 'bible' });
@@ -486,20 +486,25 @@ Object.assign(VUES, {
 
   async chercher(q = '', ou = 'tout') {
     const p0 = passage;
-    poser(`<div class="pile"><h1>Chercher</h1><form class="rang"><input type="search" id="q" class="grandir" value="${esc(q)}" placeholder="grâce, « Jean 3.16 »" aria-label="Mot ou référence" enterkeyhint="search"><button class="principal">Chercher</button></form>
+    poser(`<div class="pile"><h1>Chercher</h1>${champDemande(q)}
       <div class="onglets" role="group" aria-label="Où chercher">${[['tout', 'Toute la Bible'], ['at', 'Ancien'], ['nt', 'Nouveau']].map(([k, t]) => `<button data-q="${k}" aria-pressed="${k === ou}">${t}</button>`).join('')}</div><div id="res"></div></div>`, { actif: 'bible' });
     const lancer = o => { const t = $('#q').value.trim(); if (t) aller(`#/chercher/${encodeURIComponent(t)}/${o}`); };
-    $('form').onsubmit = e => { e.preventDefault(); lancer(ou); };
+    brancherDemande(() => lancer(ou));
     vue.querySelectorAll('[data-q]').forEach(b => b.onclick = () => $('#q').value.trim() ? lancer(b.dataset.q) : VUES.chercher('', b.dataset.q));
-    if (!q) { $('#res').innerHTML = bulleVide('chercher'); direBulle(); return $('#q').focus({ preventScroll: true }); }
-    const el = $('#res'), ref = trouverRef(q);
+    if (!q) { $('#res').innerHTML = `<div class="pile-l">${bulleVide('chercher')}${blocSujets()}</div>`; return direBulle(); }
+    const el = $('#res'), ref = trouverRef(q), sujets = Sujets.proposer(q), hist = Sujets.histoires(q), aide = aideDe(q);
     el.innerHTML = '<p class="doux">Recherche…</p>';
+    const textes = sujets.length ? await Promise.all(versetsDe(sujets[0]).map(async v => [v.ref, await texteVerset(v.ref)])) : [];
     const { rs, ms } = plat(q) ? await chercher(q, ou) : { rs: [], ms: [] };
     if (p0 !== passage) return;
     if (!el.isConnected) return;
     const lien = ref ? `<a class="bouton principal large" href="#/bible/${[ref.l, ref.c, ref.v].filter(Boolean).join('/')}">Ouvrir ${ref.v ? titreVerset(`${ref.l}.${ref.c}.${ref.v}`) : ref.c ? titreChap(`${ref.l}.${ref.c}`) : nomLivre(ref.l)}</a>` : '';
-    el.innerHTML = `<div class="pile">${lien}${rs.length ? `<p class="doux">${pluriel(rs.length, 'verset')}</p>` : lien ? '' : bulleVide('introuvable')}<div id="liste"></div></div>`;
-    direBulle();
+    el.innerHTML = `<div class="pile">${lien}${aide}<div id="r-reponse"></div>
+      ${sujets.length ? `<section class="pile"><h2>${titreSujet(sujets[0])} : ${versetsDe(sujets[0]).length} versets</h2><ul class="liste">${textes.map(([r, x]) => `<li><a class="ligne" href="${lienVerset(r)}"><strong>${titreVerset(r)}</strong><br><span class="bible">${esc(x)}</span></a></li>`).join('')}</ul></section>` : ''}
+      ${sujets.length > 1 ? `<div><h3>Voir aussi</h3><div class="puces">${sujets.slice(1).map(puceSujet).join('')}</div></div>` : ''}${hist.length ? `<section class="pile"><h2>${hist.length > 1 ? 'Des histoires' : 'Une histoire'} à lire</h2><ul class="liste">${hist.map(ligneHistoire).join('')}</ul></section>` : ''}
+      ${rs.length ? `${sujets.length || hist.length ? '<h2>Ces mots dans la Bible</h2>' : ''}<p class="doux">${pluriel(rs.length, 'verset')}</p>` : lien || sujets.length || hist.length || aide ? '' : bulleVide('introuvable') + blocSujets()}<div id="liste"></div></div>`;
+    if (sujets.length) await donnerVerset($('#r-reponse'), sujets[0], Coeur.numJour(jour()), { seule: !aide && !DISCRETS.includes(sujets[0]) }); else direBulle();
+    if (p0 !== passage) return;
     if (rs.length) await parPaquets($('#liste'), rs, async r => `<li><a class="ligne" href="${lienVerset(r)}"><strong>${titreVerset(r)}</strong><br><span class="bible">${surligner(await texteVerset(r), ms)}</span></a></li>`);
   },
 

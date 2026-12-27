@@ -73,6 +73,14 @@ Règles : ni honte, ni peur, ni promesse au nom de Dieu ; ce que la personne lui
 
 Les images sont dans `rhema/mascotte/`, toujours posées sur un fond sombre. `logo-rhema.webp` ajoute la colombe derrière le H sans toucher aux lettres du logo.
 
+## Chercher par situation
+
+`rhema/sujets.js` contient les sujets (la honte, la pureté, le mariage…), leurs versets avec les mots de Rhema, les grandes histoires de la Bible, et les mots qui permettent de comprendre une demande (`trouver`). Les pages sont dans `compagne.js` (`#/sujet/…`, `#/histoires`) et `etude.js` (`#/chercher`).
+
+- Pour ajouter un verset ou un sujet : l'écrire dans `NOUVEAUX`, ranger le sujet dans `FAMILLES`, ajouter ses mots dans `MOTS`, lancer les tests, puis enregistrer la voix (`donnees/voix-site.py`).
+- Ce que la personne cherche n'est ni gardé, ni utilisé dans les rappels.
+- Si elle décrit des violences ou une envie de mourir, une vraie aide passe avant les versets.
+
 ## La voix de Rhema
 
 Rhema parle avec sa propre voix, composée **dans le téléphone** au moment où elle parle : elle peut lire n'importe quel texte, sans Internet. Rien n'est enregistré d'avance, sauf son petit roucoulement.
