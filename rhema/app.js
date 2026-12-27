@@ -449,7 +449,7 @@ const VUES = {
   tutoriel() {
     const demo = (t, manque = -1) => { let k = 0; return `<p class="demo${manque < 0 ? ' anime' : ''}" aria-hidden="true">${t.split(' ').map(m => `<span class="${k === manque ? 'manque' : 'lu'}" style="--k:${k++}">${m}</span>`).join(' ')}</p>`; };
     const pages = [
-      `<img class="logo" src="logo-rhema.webp" width="220" height="220" alt="Rhéma Bible : une colombe blanche sort du H"><h1>Bienvenue dans Rhema Bible</h1>
+      `<img class="logo" src="logo-rhema.webp" width="220" height="220" alt="Rhéma Bible : Rhema, la colombe blanche, tient sa Bible"><h1>Bienvenue dans Rhema Bible</h1>
         <p>${N ? 'Une ou plusieurs fois par jour, aux heures que tu choisis, ton téléphone se bloque. Il se débloque quand tu as lu tes chapitres à voix haute.' : 'À l’heure que tu choisis, tu lis tes chapitres à voix haute. Ta lecture est validée quand tout est lu.'}</p><p>Rhema, la petite colombe, t’accompagne : elle t’accueille, t’encourage et te rappelle pourquoi tu as commencé.</p>`,
       `<h1>Lis à voix haute, chaque mot s’allume</h1>${demo('Ta parole est une lampe à mes pieds')}
         <p>Touche « Lire à voix haute », puis lis normalement. Les mots s’allument après une petite pause, quand Rhema les a compris.</p><p>Lire dans sa tête ne compte pas.</p>`,

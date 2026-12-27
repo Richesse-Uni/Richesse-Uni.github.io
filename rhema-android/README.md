@@ -71,7 +71,7 @@ Sa mémoire (`S.coeur`) n'est pas synchronisée. Si les mots confiés expriment 
 
 Règles : ni honte, ni peur, ni promesse au nom de Dieu ; ce que la personne lui confie par écrit n'apparaît jamais dans un rappel.
 
-Les images sont dans `rhema/mascotte/`, toujours posées sur un fond sombre. `logo-rhema.webp` ajoute la colombe derrière le H sans toucher aux lettres du logo.
+Les images sont dans `rhema/mascotte/`, toujours posées sur un fond sombre. `logo-rhema.webp` et `icone-*.png` sont le logo entier (Rhema tient sa Bible). Pour l'icône Android, le logo fait 294 px sur 432, un peu plus que la partie visible (288) : le cadre doré du bord disparaît et l'anneau reste entier, quelle que soit la forme choisie par le téléphone.
 
 ## Chercher par situation
 
