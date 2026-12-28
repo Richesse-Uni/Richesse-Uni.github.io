@@ -15,7 +15,7 @@ const Compte = (() => {
     retenus: [x => x.r, (a, b) => (a.d || '').localeCompare(b.d || '')],
   };
   const OBJETS = ['marques', 'traits', 'tags', 'vue', 'profil'];
-  const VALEURS = ['nom', 'photo', 'pret', 'exiger3', 'guide', 'rdvs', 'parcours', 'pos', 'histo', 'courriel']; // le reste dépend du téléphone (autorisations, lecture en cours)
+  const VALEURS = ['nom', 'photo', 'pret', 'exiger3', 'guide', 'rdvs', 'parcours', 'pos', 'histo', 'courriel', 'courrielVu']; // le reste dépend du téléphone (autorisations, lecture en cours)
   const objet = x => x && typeof x === 'object' && !Array.isArray(x);
   const canon = x => Array.isArray(x) ? x.map(canon) : objet(x) ? Object.fromEntries(Object.keys(x).sort().filter(k => x[k] !== undefined).map(k => [k, canon(x[k])])) : x;
   const pareil = (a, b) => a === b || JSON.stringify(canon(a)) === JSON.stringify(canon(b));
@@ -213,13 +213,33 @@ const compte = {
     } catch (e) { console.info('Compte', e.code || e.message); this.etat = e.message; return false; }
     finally { this.montrer(); }
   },
-  /** S.courriel : le jour où la personne a demandé les encouragements par e-mail, ou ''. */
+  /** Rhema écrit par e-mail à qui a un compte. S.courriel : '' = pas encore commencé, le jour où elle a commencé, ou 'non' si la personne n'en veut plus. */
+  ecrit: () => !!S.courriel && S.courriel !== 'non',
   async courrier(neuf) {
     if (!Compte.config.courriel) return;
-    const dernier = [...joursLus()].sort().pop() || '', x = S.courriel ? { jour: dernier > S.courriel ? dernier : S.courriel, serie: assiduite(), prenom: [...S.nom].slice(0, 40).join('').slice(0, 40) } : null;
-    if (!await Compte.courrier(x, neuf)) { S.courriel = ''; sauver(); }
+    if (!S.courriel) { S.courriel = jour(); sauver(); }
+    const dernier = [...joursLus()].sort().pop() || '', x = this.ecrit() ? { jour: dernier > S.courriel ? dernier : S.courriel, serie: assiduite(), prenom: [...S.nom].slice(0, 40).join('').slice(0, 40) } : null;
+    if (!await Compte.courrier(x, neuf)) { S.courriel = 'non'; sauver(); }
   },
-  montrer() { const el = $('#b-compte'); if (el) blocCompte(el); },
+  /** @param oui les reprendre, ou les arrêter. Lève une erreur sans Internet : le choix d'avant reste. */
+  async choisirCourrier(oui) {
+    const avant = S.courriel; S.courriel = oui ? jour() : 'non';
+    try { await this.courrier(oui); } catch (e) { S.courriel = avant; throw e; }
+    S.courrielVu = true; sauver(); dire(oui ? 'Rhema t’écrira' : 'Rhema ne t’écrira plus');
+  },
+  /** Sur l'accueil, une seule fois : personne ne doit découvrir ces messages dans sa boîte. */
+  prevenir(el) {
+    if (!el) return;
+    if (!Compte.config.courriel || !this.actif() || !this.ecrit() || S.courrielVu) return el.replaceChildren();
+    el.innerHTML = `<section class="carte pile"><p><strong>Rhema t’écrira aussi par e-mail</strong><br>Un verset pour t’encourager, de temps en temps. Tu peux changer d’avis dans les réglages.</p><p class="note" role="alert" hidden></p><div class="rang"><button class="grandir" data-c="non">Ne pas m’écrire</button><button class="grandir" data-c="oui">D’accord</button></div></section>`;
+    el.onclick = async e => {
+      const b = e.target.closest('[data-c]'); if (!b) return;
+      if (b.dataset.c === 'non') { b.disabled = true; try { await this.choisirCourrier(false); } catch (x) { b.disabled = false; const p = $('.note', el); p.textContent = x.message; p.hidden = false; return; } }
+      else { S.courrielVu = true; sauver(); }
+      el.replaceChildren();
+    };
+  },
+  montrer() { const el = $('#b-compte'); if (el) blocCompte(el); this.prevenir($('#courriel-accueil')); },
   /** Après une connexion : le premier échange ajoute au compte ce que ce téléphone contient déjà. */
   async entre() {
     if (this.actif()) { await this.synchroniser(true); if (!S.nom && Compte.lire().prenom) { S.nom = Compte.lire().prenom; sauver(); } if (!this.etat) dire('Compte connecté'); }
@@ -261,8 +281,14 @@ function blocPhoto(el) {
 }
 function blocCompte(el) {
   const c = Compte.lire();
-  el.innerHTML = c ? `<p><strong>${esc(c.email)}</strong><br><span class="${c.expire || compte.etat ? 'note' : 'doux'}">${esc(etatCompte(c))}</span></p><a class="bouton large" href="#/compte">Gérer mon compte</a>`
+  el.innerHTML = c ? `<p><strong>${esc(c.email)}</strong><br><span class="${c.expire || compte.etat ? 'note' : 'doux'}">${esc(etatCompte(c))}</span></p><a class="bouton large" href="#/compte">Gérer mon compte</a>${Compte.config.courriel && c.verifie && !c.expire ? `
+      <label class="bascule"><span><strong>Rhema m’écrit par e-mail</strong><span class="aide">Un verset pour t’encourager après quelques jours sans lecture, et un bravo pour 7 jours d’affilée, 30 jours ou plus.</span></span><input type="checkbox" role="switch" id="c-courriel" ${S.courriel === 'non' ? '' : 'checked'}></label><p class="note" id="c-courriel-souci" role="alert" hidden></p>` : ''}`
     : '<p>Avec un compte, tes notes, tes versets et ta progression te suivent si tu changes de téléphone.</p><a class="bouton principal large" href="#/compte">Créer mon compte ou me connecter</a>';
+  if ($('#c-courriel', el)) $('#c-courriel', el).onchange = async e => {
+    const b = e.target, p = $('#c-courriel-souci', el); b.disabled = true; p.hidden = true;
+    try { await compte.choisirCourrier(b.checked); } catch (x) { b.checked = !b.checked; p.textContent = x.message; p.hidden = false; }
+    b.disabled = false;
+  };
 }
 const etatCompte = c => c.expire ? 'Reconnecte-toi pour continuer à synchroniser.' : !c.verifie ? 'Ton adresse e-mail reste à vérifier.' : compte.etat || (c.vu ? `Synchronisé le ${new Date(c.vu).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}` : 'Pas encore synchronisé.');
 
@@ -286,14 +312,8 @@ function vueCompte(mode = 'entrer') {
   if (c && !c.expire && mode !== 'reconnecter') {
     cadre(`<div class="pile"><h1>Mon compte</h1>${avatar()}<p><strong>${esc(c.email)}</strong><br><span class="${compte.etat ? 'note' : 'doux'}">${esc(etatCompte(c))}</span></p></div>
       <div class="pile"><button class="large" data-a="maintenant">Synchroniser maintenant</button><button class="large" data-a="quitter">Me déconnecter de ce téléphone</button></div>
-      ${Compte.config.courriel ? `<label class="bascule"><span><strong>Rhema m’écrit par e-mail</strong><span class="aide">Un verset pour t’encourager quand tu n’as pas lu depuis quelques jours, et un bravo quand tu tiens 7 jours, 30 jours ou plus. Tu arrêtes quand tu veux, ici ou depuis un message.</span></span><input type="checkbox" role="switch" id="c-courriel" ${S.courriel ? 'checked' : ''}></label>` : ''}
       ${blocVie()}<div class="pile"><button class="nu" data-a="supprimer">Supprimer mon compte</button></div>`);
     sur('maintenant', async () => { if (await compte.synchroniser(true)) { dire('Compte à jour'); vueCompte(); } else throw new Error(compte.etat || 'Réessaie dans un instant.'); });
-    if ($('#c-courriel')) $('#c-courriel').onchange = async e => {
-      const b = e.target, avant = S.courriel; b.disabled = true; souci(''); S.courriel = b.checked ? jour() : '';
-      try { await compte.courrier(!!S.courriel); sauver(); dire(S.courriel ? 'Rhema t’écrira' : 'Rhema ne t’écrira plus'); } catch (x) { S.courriel = avant; b.checked = !!avant; souci(x.message); }
-      b.disabled = false;
-    };
     sur('quitter', async () => {
       if (!await confirmer('Me déconnecter', 'Tes notes restent dans ton compte et s’effacent de ce téléphone. Le blocage s’arrête aussi.', 'Me déconnecter')) return;
       if (!await compte.synchroniser(true)) throw new Error('Tes dernières notes ne sont pas encore dans ton compte. Vérifie Internet, puis réessaie.');
@@ -308,7 +328,7 @@ function vueCompte(mode = 'entrer') {
   }
   const creer = mode === 'creer' && !c;
   cadre(`<div class="pile"><h1>${c ? 'Reconnecte-toi' : creer ? 'Crée ton compte' : 'Ton compte'}</h1>
-      <p>${c ? `Ce téléphone garde les notes de <strong>${esc(c.email)}</strong>.` : 'Tes notes, tes versets et ta progression te suivent si tu changes de téléphone. Ce qui est déjà ici sera ajouté à ton compte.'}</p></div>
+      <p>${c ? `Ce téléphone garde les notes de <strong>${esc(c.email)}</strong>.` : 'Tes notes, tes versets et ta progression te suivent si tu changes de téléphone. Ce qui est déjà ici sera ajouté à ton compte.'}</p>${Compte.config.courriel && !c ? '<p class="aide">Rhema t’écrira de temps en temps par e-mail pour t’encourager. Tu peux l’arrêter à tout moment dans les réglages.</p>' : ''}</div>
     ${Compte.config.google ? `<div class="pile">${N ? '<button class="principal large" data-a="google">Continuer avec Google</button>' : '<div id="c-google"></div>'}<p class="doux petit">Ou avec une adresse e-mail :</p></div>` : ''}
     <form class="pile" id="c-form"><label><span>Adresse e-mail</span><input type="email" id="c-email" autocomplete="email" required value="${esc(c?.email || '')}" ${c ? 'readonly' : ''}></label>
       <label><span>Mot de passe</span>${creer ? '<span class="aide">8 caractères au moins.</span>' : ''}<input type="password" id="c-mdp" autocomplete="${creer ? 'new-password' : 'current-password'}" required></label>

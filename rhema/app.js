@@ -11,7 +11,7 @@ const OBJECTIF = 3, CHAPITRES = 1189, VERSETS_JOUR = 3;
 
 /* ---------- État ---------- */
 const DEFAUT = {
-  nom: '', photo: '', courriel: '', pret: false, arme: false, voixOk: false, exiger3: false,
+  nom: '', photo: '', courriel: '', courrielVu: false, pret: false, arme: false, voixOk: false, exiger3: false,
   rdvs: [{ id: 'r1', h: '06:00', n: 3, j: [1, 2, 3, 4, 5, 6, 0] }],
   parcours: 'bible', pos: [1, 1], encours: null,
   lectures: [], journal: [], marques: {}, traits: {}, retenus: [], notes: [], tags: {}, histo: [],
@@ -411,6 +411,7 @@ const VUES = {
         <a class="bloc" href="#/reglages" aria-label="Mon profil">${avatar()}</a></header>
       ${N ? '<div id="maj-accueil"></div>' : ''}
       ${rhema}
+      <div id="courriel-accueil"></div>
       <section class="phare">
         ${anneau(crens.map(x => fait(x.id, jour())), `<p class="doux">${quand}</p>${r ? `<p class="heure">${heure(r.h)}</p>` : ''}${N && r ? `<p class="etat ${S.arme ? 'ok' : ''}">${S.arme ? 'Blocage actif' : '<a href="#/reglages">Blocage inactif</a>'}</p>` : ''}`)}
         <p>${pluriel(ch.length, 'chapitre')} : <strong>${esc(resume(ch))}</strong></p>
@@ -443,6 +444,7 @@ const VUES = {
       </section>
     </div>`, { actif: 'jour' });
     if (N) annonceMaj($('#maj-accueil'));
+    compte.prevenir($('#courriel-accueil'));
     brancherCarte();
     $('[data-c=ecouter]').onclick = () => { parole.voulu = { r: ch[0] }; };
     $('[data-a=lire]').onclick = () => { if (!S.encours) nouvelleSession(r && r.k === 0 ? r.id : null, false); aller('#/lecture'); };

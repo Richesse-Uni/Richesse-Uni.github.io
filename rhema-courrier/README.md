@@ -1,6 +1,7 @@
 # Les e-mails de Rhema
 
-Une fois par jour, `.github/workflows/rhema-courrier.yml` envoie un encouragement et un verset aux personnes qui l'ont demandé dans « Mon compte » :
+Une fois par jour, `.github/workflows/rhema-courrier.yml` envoie un encouragement et un verset aux personnes qui ont un compte. C'est activé par défaut : l'accueil les prévient une fois, et elles arrêtent dans les réglages ou depuis un message.
+
 
 - après 3, 7, 14 et 30 jours sans lecture, puis plus rien ;
 - à 7, 30, 100 et 365 jours de suite.
@@ -14,7 +15,7 @@ Jamais deux jours de suite. Les textes sont dans `messages.js`, les versets vien
 3. GitHub, Settings, Secrets and variables, Actions : ajouter `RHEMA_COURRIEL` (l'adresse), `RHEMA_COURRIEL_MDP` (le mot de passe d'application) et `FIREBASE_COMPTE` (tout le contenu du fichier JSON). Ces trois valeurs ne vont jamais ailleurs.
 4. Firebase, Firestore, Règles : coller `rhema-android/firestore.rules`.
 5. Actions, « E-mails de Rhema », Run workflow, essai « oui » : deux messages arrivent à l'adresse de Rhema.
-6. Dans `rhema/compte.js`, passer `courriel` à `true` : la case apparaît dans « Mon compte ».
+6. Dans `rhema/compte.js`, passer `courriel` à `true` : les personnes qui ont un compte sont prévenues sur l'accueil, et la case apparaît dans les réglages.
 
 ## Ce qui est gardé
 
