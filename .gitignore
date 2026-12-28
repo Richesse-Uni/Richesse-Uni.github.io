@@ -5,3 +5,4 @@ vendor/
 .bundle/
 __pycache__/
 rhema/voix/*.tmp.mp3
+node_modules/

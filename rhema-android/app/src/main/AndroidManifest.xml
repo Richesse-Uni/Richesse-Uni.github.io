@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -49,6 +51,9 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Garde l'écran bloqué jusqu'à la fin de la lecture choisie par l'utilisateur" />
         </service>
+
+        <!-- L'écoute de la Bible, écran éteint. -->
+        <service android:name=".Lecteur" android:exported="false" android:foregroundServiceType="mediaPlayback" />
 
         <!-- Tient l'écran pendant la lecture. Ne lit pas le contenu des autres applications. -->
         <service

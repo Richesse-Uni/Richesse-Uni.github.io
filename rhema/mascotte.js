@@ -202,7 +202,7 @@ const Mascotte = (() => {
       doux: ['C’est ton temps de lecture : {ch}. On prend un moment ensemble ?'], direct: ['C’est l’heure de ta lecture : {ch}. On y va !'], taquin: ['Ding dong ! {ch}, c’est maintenant. Tu viens ?'],
     },
   };
-  const POSES = { jour: 'accueil', commence: 'lecture', verrou: 'lecture', premiere: 'invite', retour: 'tendre', fini: 'celebre', lu: 'joie', livre: 'celebre', parcours: 'celebre', serie: 'clin', soir: 'repos', memoire: 'clin', bientot: 'rappel', maintenant: 'rappel', invite: 'invite', connaissance: 'accueil' };
+  const POSES = { jour: 'accueil', commence: 'lecture', verrou: 'lecture', premiere: 'invite', retour: 'tendre', fini: 'celebre', lu: 'joie', livre: 'celebre', parcours: 'celebre', serie: 'celebre', soir: 'repos', memoire: 'clin', bientot: 'rappel', maintenant: 'rappel', invite: 'invite', connaissance: 'accueil' };
   const ETAPES = [3, 7, 14, 21, 30, 50, 75, 100, 150, 200, 250, 300, 365];
   const PAUSE = 3; // jours sans lecture avant de parler d'un retour
 

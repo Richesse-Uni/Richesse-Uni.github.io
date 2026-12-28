@@ -10,5 +10,25 @@ service cloud.firestore {
         && request.resource.data.d is bytes && request.resource.data.d.size() < 1000000
         && request.resource.data.v is int;
     }
+    // Encouragements par e-mail (rhema-courrier) : seulement ce qu'il faut pour choisir le message. L'adresse n'y est pas.
+    match /courriers/{uid} {
+      function moi() { return request.auth != null && request.auth.uid == uid && request.auth.token.email_verified == true; }
+      allow get, delete: if moi();
+      allow create, update: if moi()
+        && request.resource.data.keys().hasOnly(['jour', 'serie', 'prenom']) && request.resource.data.keys().hasAll(['jour', 'serie', 'prenom'])
+        && request.resource.data.jour is string && request.resource.data.jour.size() == 10
+        && request.resource.data.serie is int && request.resource.data.serie >= 0 && request.resource.data.serie < 100000
+        && request.resource.data.prenom is string && request.resource.data.prenom.size() <= 40;
+    }
+    // Ce qui est déjà parti : écrit par le service d'envoi seulement.
+    match /envois/{uid} {
+      allow delete: if request.auth != null && request.auth.uid == uid;
+    }
+    // Le lien d'arrêt marche sans se connecter, avec le secret reçu dans le message.
+    match /arrets/{uid} {
+      allow get, delete: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.resource.data.keys().hasOnly(['j'])
+        && request.resource.data.j == get(/databases/$(base)/documents/envois/$(uid)).data.j;
+    }
   }
 }
