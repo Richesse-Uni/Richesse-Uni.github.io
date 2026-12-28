@@ -338,10 +338,13 @@ async function imageVerset(t, o) {
 /* ---------- Écouter un chapitre ---------- */
 const parole = {
   suite: null, i: 0, joue: false,
-  async lancer(l, c, de = 0) {
-    guide.finir(); if (!N) Plume.taire(); this.suite = { l, c, de }; this.joue = true; this.montrer(); if (!S.vue.ecoute) { S.vue.ecoute = true; sauver(); }
-    const brut = (await chapVersion(S.vue.version, l, c)).slice(de), vs = brut.map(guide.diction(true));
-    if (!this.suite) return;
+  voulu: null, // ce qu'il faut lire à l'ouverture du chapitre : { r, de, fin, a, avant }
+  /** fin : s'arrêter après ce verset. a : le dernier chapitre à lire (« 1.9 »). avant : ce que Rhema dit d'abord. */
+  async lancer(l, c, de = 0, { fin, a, avant } = {}) {
+    guide.finir(); if (!N) Plume.taire(); const s = this.suite = { l, c, de, fin, a }; this.joue = true; this.montrer(); if (!fin && !S.vue.ecoute) { S.vue.ecoute = true; sauver(); }
+    const brut = (await chapVersion(S.vue.version, l, c)).slice(de, fin); if (avant) brut[0] = `${avant} ${brut[0]}`;
+    if (this.suite !== s) return;
+    const vs = brut.map(guide.diction(true));
     if (N) return N.lire(JSON.stringify(vs), S.vue.vitesse, JSON.stringify(brut.map(Diction.dire)));
     if (!window.speechSynthesis) return this.recu('erreur', 'Ce navigateur ne sait pas lire à voix haute.');
     speechSynthesis.cancel(); const n = this.n = {};
@@ -358,16 +361,17 @@ const parole = {
     if (e === 'erreur') { this.arreter(); return dire(t); }
     const i = s.de + +t;
     if (e === 'verset') { this.i = i; vue.querySelector('.parle')?.classList.remove('parle'); const p = enVue(`${s.l}.${s.c}.${i + 1}`); if (p) { p.classList.add('parle'); p.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }
-    if (e === 'fini' && this.joue && i + 1 >= (await chapVersion(S.vue.version, s.l, s.c)).length) {
-      if (s.c >= nbChap(s.l)) return this.arreter();
-      this.suite = null; const p0 = passage; await VUES.bible(s.l, s.c + 1); if (p0 !== passage) return; history.replaceState(null, '', `#/bible/${s.l}/${s.c + 1}`); this.lancer(s.l, s.c + 1);
+    if (e === 'fini' && this.joue && i + 1 >= (s.fin || (await chapVersion(S.vue.version, s.l, s.c)).length)) {
+      if (this.suite !== s) return;
+      if (s.fin || s.a === `${s.l}.${s.c}` || s.c >= nbChap(s.l)) return this.arreter();
+      this.suite = null; const p0 = passage; await VUES.bible(s.l, s.c + 1); if (p0 !== passage) return; history.replaceState(null, '', `#/bible/${s.l}/${s.c + 1}`); this.lancer(s.l, s.c + 1, 0, s);
     }
   },
   montrer() {
     const el = $('#lecteur'), s = this.suite; el.hidden = !s; if (!s) return;
     el.innerHTML = `${pochette(s.l)}<span class="grandir petit"><strong>${titreChap(`${s.l}.${s.c}`)}</strong><span class="doux">${VERSIONS[S.vue.version][1].split(',')[0]}</span></span><button data-e="joue" class="principal rond" aria-label="${this.joue ? 'Pause' : 'Reprendre l’écoute'}">${icone(this.joue ? 'pause' : 'jouer')}</button><button data-e="vite" aria-label="Vitesse">${String(S.vue.vitesse).replace('.', ',')} ×</button><button class="nu" data-e="fin" aria-label="Arrêter l’écoute">✕</button>`;
-    $('[data-e=joue]', el).onclick = () => { if (this.joue) { this.joue = false; this.taire(); this.montrer(); } else this.lancer(s.l, s.c, this.i); };
-    $('[data-e=vite]', el).onclick = () => { const v = [.75, 1, 1.25, 1.5]; S.vue.vitesse = v[(v.indexOf(S.vue.vitesse) + 1) % v.length]; sauver(); if (this.joue) { this.taire(); this.lancer(s.l, s.c, this.i); } else this.montrer(); };
+    $('[data-e=joue]', el).onclick = () => { if (this.joue) { this.joue = false; this.taire(); this.montrer(); } else this.lancer(s.l, s.c, this.i, s); };
+    $('[data-e=vite]', el).onclick = () => { const v = [.75, 1, 1.25, 1.5]; S.vue.vitesse = v[(v.indexOf(S.vue.vitesse) + 1) % v.length]; sauver(); if (this.joue) { this.taire(); this.lancer(s.l, s.c, this.i, s); } else this.montrer(); };
     $('[data-e=fin]', el).onclick = () => this.arreter();
   },
 };
@@ -463,7 +467,7 @@ Object.assign(VUES, {
       feuille.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { S.vue.version = b.dataset.v; sauver(); feuille.close(); parole.arreter(); revoir(); });
     };
     $('[data-b=mots]').onclick = () => { S.vue.mots = !S.vue.mots; if (S.vue.mots) { S.vue.version = 'lsg'; dire('Touche un mot souligné pour voir son origine'); } sauver(); revoir(); };
-    if (parole.voulu === r) parole.lancer(l, c);
+    const voulu = parole.voulu; if (voulu?.r === r) parole.lancer(l, c, voulu.de, voulu);
     else if (N && S.vue.ecoute && !choix) setTimeout(() => { if (p0 === passage && !parole.suite) N.preparer(guide.diction(true)(vs[0] || ''), S.vue.vitesse); }, 600); // qui écoute souvent n'attend pas
     parole.voulu = null;
     $('[data-b=ecouter]').onclick = () => parole.suite ? parole.arreter() : parole.lancer(l, c);
@@ -503,7 +507,13 @@ Object.assign(VUES, {
       ${sujets.length ? `<section class="pile"><h2>${titreSujet(sujets[0])} : ${versetsDe(sujets[0]).length} versets</h2><ul class="liste">${textes.map(([r, x]) => `<li><a class="ligne" href="${lienVerset(r)}"><strong>${titreVerset(r)}</strong><br><span class="bible">${esc(x)}</span></a></li>`).join('')}</ul></section>` : ''}
       ${sujets.length > 1 ? `<div><h3>Voir aussi</h3><div class="puces">${sujets.slice(1).map(puceSujet).join('')}</div></div>` : ''}${hist.length ? `<section class="pile"><h2>${hist.length > 1 ? 'Des histoires' : 'Une histoire'} à lire</h2><ul class="liste">${hist.map(ligneHistoire).join('')}</ul></section>` : ''}
       ${rs.length ? `${sujets.length || hist.length ? '<h2>Ces mots dans la Bible</h2>' : ''}<p class="doux">${pluriel(rs.length, 'verset')}</p>` : lien || sujets.length || hist.length || aide ? '' : bulleVide('introuvable') + blocSujets()}<div id="liste"></div></div>`;
-    if (sujets.length) await donnerVerset($('#r-reponse'), sujets[0], Coeur.numJour(jour()), { seule: !aide && !DISCRETS.includes(sujets[0]) }); else direBulle();
+    // Elle parle aussitôt : ses mots, puis le texte. Après une violence ou une détresse, seulement si on le lui demande : l'entendre pourrait mettre en danger.
+    const z = $('#r-reponse'), seule = !aide;
+    if (ref?.c) await donnerMot(z, ref.v ? { pose: 'joie', texte: 'Voici le verset que tu cherches.', ref: `${ref.l}.${ref.c}.${ref.v}` } : { pose: 'joie', texte: 'Voici un verset de ce chapitre, pour commencer.', ref: `${ref.l}.${ref.c}.${CLES[ref.l]?.[ref.c - 1] || 1}` }, { seule });
+    else if (sujets.length) await donnerVerset(z, sujets[0], Coeur.numJour(jour()), { seule });
+    else if (hist.length) await donnerMot(z, motHistoire(hist[0]), { seule });
+    else if (rs.length) await donnerMot(z, { pose: 'joie', texte: 'J’ai trouvé cela dans la Bible. Écoute ce premier verset.', ref: rs[0] }, { seule });
+    else direBulle();
     if (p0 !== passage) return;
     if (rs.length) await parPaquets($('#liste'), rs, async r => `<li><a class="ligne" href="${lienVerset(r)}"><strong>${titreVerset(r)}</strong><br><span class="bible">${surligner(await texteVerset(r), ms)}</span></a></li>`);
   },

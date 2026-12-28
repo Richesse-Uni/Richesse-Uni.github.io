@@ -159,14 +159,14 @@ const CONSEILS = [
 const tour = l => l[S.lectures.length % l.length];
 const guide = {
   fin: null, page: null, ou: null, bulle: null, mots: '', // d'où elle parle : la page, et le bouton ; la bulle de la page, et son texte
-  /** fin : appelé quand elle a terminé, ou qu'on la fait taire. */
-  dire(t, fin) {
+  /** fin : appelé quand elle a terminé, ou qu'on la fait taire. entier : sur le site, rien ne doit manquer ; ce qui n'est pas enregistré en entier est dit par le navigateur. */
+  dire(t, fin, entier) {
     this.finir();
     if (S.guide === false && !fin) return;
     this.fin = fin || null;
     if (N) return N.parler(this.diction()(t), Diction.dire(t)); // le second texte : pour la voix du téléphone, si celle de Rhema s'arrête
     if (window.speechSynthesis) speechSynthesis.cancel();
-    if (!Plume.dire(t, { nom: S.nom, livres: LIVRES.map(x => x[0]), fin: () => this.finir(), autrement: () => this.navigateur(t) })) this.navigateur(t);
+    if (!Plume.dire(t, { nom: S.nom, livres: LIVRES.map(x => x[0]), entier, fin: () => this.finir(), autrement: () => this.navigateur(t) })) this.navigateur(t);
   },
   /** La façon d'écrire pour la voix qui va parler sur Android : celle de Rhema, ou celle du téléphone. */
   diction(bible) {
@@ -199,13 +199,13 @@ const guide = {
     this.mots = texte; this.bouton(b, () => texte); if (seule && !meme) this.desQue(b);
   },
   /** Un bouton qui la fait parler, se taire, puis répéter. seule : elle commence d'elle-même. */
-  bouton(b, texte, seule) {
+  bouton(b, texte, seule, entier) {
     if (!b) return; const nom = b.textContent, ou = location.hash + b.dataset.r; let joue = false;
     const debut = () => { joue = true; b.dataset.dit = 1; b.textContent = 'Arrêter'; }, fin = () => { joue = false; b.textContent = 'Répéter'; };
     const parler = async () => {
       const p0 = passage; parole.arreter(); debut();
       const t = await texte(); if (!joue || p0 !== passage) return;
-      this.dire(t, fin); if (this.fin) { this.ou = ou; this.page = location.hash; }
+      this.dire(t, fin, entier); if (this.fin) { this.ou = ou; this.page = location.hash; }
     };
     b.onclick = () => { if (!joue) return parler(); if (this.fin) return this.taire(); joue = false; b.textContent = nom; };
     if (!seule && this.fin && this.ou === ou) { debut(); this.fin = fin; } // la page a été redessinée pendant qu'elle parle
@@ -442,7 +442,7 @@ const VUES = {
     </div>`, { actif: 'jour' });
     if (N) annonceMaj($('#maj-accueil'));
     brancherCarte();
-    $('[data-c=ecouter]').onclick = () => { parole.voulu = ch[0]; };
+    $('[data-c=ecouter]').onclick = () => { parole.voulu = { r: ch[0] }; };
     $('[data-a=lire]').onclick = () => { if (!S.encours) nouvelleSession(r && r.k === 0 ? r.id : null, false); aller('#/lecture'); };
   },
 

@@ -79,6 +79,8 @@ Les images sont dans `rhema/mascotte/`, toujours posées sur un fond sombre. `lo
 
 - Pour ajouter un verset ou un sujet : l'écrire dans `NOUVEAUX`, ranger le sujet dans `FAMILLES`, ajouter ses mots dans `MOTS`, lancer les tests, puis enregistrer la voix (`donnees/voix-site.py`).
 - Ce que la personne cherche n'est ni gardé, ni utilisé dans les rappels.
+- Elle parle dès qu'on touche une situation ou qu'on cherche un mot, sujets intimes compris : ses mots, puis le texte (`donnerVerset`, `donnerMot`). Un verset touché s'ouvre et elle le lit ; une histoire touchée est présentée, puis lue jusqu'à son dernier chapitre (`parole.voulu`). « Rhema te parle » coupe tout cela.
+- Exception : après des mots qui disent une violence ou une détresse, elle ne parle que si on le lui demande. L'entendre pourrait mettre la personne en danger.
 - Si elle décrit des violences ou une envie de mourir, une vraie aide passe avant les versets.
 
 ## La voix de Rhema

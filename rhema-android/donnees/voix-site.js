@@ -40,6 +40,7 @@ const fini = x => /[.!?…]\s*»?$/.test(x.trim()) ? x : x.replace(/[\s,;:]+$/, 
 const refs = new Set(Object.values(CLES).flatMap((l, i) => l.map((v, c) => v && `${Object.keys(CLES)[i]}.${c + 1}.${v}`)).filter(Boolean));
 for (const [, l] of Object.values(C.THEMES)) for (const f of l) { ajouter(f.parole); refs.add(f.ref); }
 for (const s of Object.values(SU.TOUS)) { ajouter(s.accueil); for (const f of s.versets) { ajouter(f.parole); refs.add(f.ref); } }
+for (const h of SU.HISTOIRES) ajouter(`${h.titre}. ${h.parole}`);
 for (const r of refs) { const [l, c, v] = r.split('.').map(Number); ajouter(fini(`${l === 19 ? 'Psaume' : LIVRES[l - 1][0]} ${c}.${v}. ${verset(r)}`)); }
 
 // Seuls, des mots trop courts (« Tu viens ? ») sont mal articulés : ils restent écrits.

@@ -49,9 +49,9 @@ const Plume = (() => {
     /** Pendant le premier toucher : les navigateurs n'autorisent le son qu'à partir de là, et pour ce lecteur seulement. */
     ouvrir() { son = son || new Audio(); son.src = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA='; son.play().catch(() => {}); },
     /** @returns faux si aucune phrase n'est enregistrée : la voix du navigateur prend le relais. autrement : le relais, si le son ne vient pas. */
-    dire(t, { nom, livres, fin, autrement }) {
+    dire(t, { nom, livres, fin, autrement, entier }) {
       if (!index || typeof Audio === 'undefined') return false;
-      const { cles } = composer(t, index, nom, livres); if (!cles.length) return false;
+      const { cles, tues } = composer(t, index, nom, livres); if (!cles.length || entier && tues.length) return false;
       const n = ++tour; son = son || new Audio(); son.pause(); cles.slice(0, 2).forEach(k => charger(k).catch(() => {}));
       (async () => {
         let dit = false;
