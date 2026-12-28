@@ -196,7 +196,7 @@ final class Pont {
     @JavascriptInterface
     public void preparer(String texte, double vitesse) {
         h.post(() -> {
-            if (MainActivity.devant && !Etat.verrou(c) && !ecran.enEcoute()) ecran.parole.preparer(texte, (float) vitesse);
+            if (MainActivity.devant && !Etat.verrou(c) && !ecran.enEcoute()) ecran.parole.preparer(texte);
         });
     }
 

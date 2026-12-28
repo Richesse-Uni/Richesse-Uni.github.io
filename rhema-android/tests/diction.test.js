@@ -47,3 +47,16 @@ test('la voix de Rhema reçoit les mots comme ils se prononcent', () => {
 test('dans toute la Bible, seule l’écriture change, jamais le nombre de mots', () => {
   for (let l = 1; l <= 66; l++) for (const c of JSON.parse(fs.readFileSync(path.join(R, 'bible', `${l}.json`)))) for (const v of c) assert.equal(rhema(v).split(' ').length, dire(v).split(' ').length, v);
 });
+
+test('ce qui est abrégé se dit en entier', () => {
+  for (const [a, b] of [['M. Paul et Mme Anne, etc. Voir Ex. 3.14', 'monsieur Paul et madame Anne, et cétéra. Voir Exode, chapitre trois, verset quatorze'], ['Rom 8:28 et 1 Co 13.4-7', 'Romains, chapitre huit, verset vingt-huit et première aux Corinthiens, chapitre treize, versets quatre à sept'],
+    ['Jean 3.16,18', 'Jean, chapitre trois, versets seize et dix-huit'], ['v. 5-7, ch. 3, n° 2', 'versets cinq à sept, chapitre trois, numéro deux'], ['le 3e jour, la 1re fois, le 21e, le XIXe siècle', 'le troisième jour, la première fois, le vingt et unième, le dix-neuvième siècle'], ['Le matin, Ce soir, De jour', 'Le matin, ce soir, de jour'],
+    ['Louis XIV, 12/05/2024', 'Louis quatorze, douze mai deux mille vingt-quatre'], ['5 km, 20 %, 12,50 €', 'cinq kilomètres, vingt pour cent, douze virgule cinquante euros'], ['1 000 000 de gens et 21 semaines', 'un million de gens et vingt et une semaines'], ['et/ou, foi & paix 😀', 'et ou, foi et paix'], ['JESUS', 'Jesus']]) assert.equal(dire(a), b);
+});
+test('un retour à la ligne est une vraie pause', () => {
+  assert.equal(dire('Bonjour\nTon verset du jour :\n- Psaumes 23\n- Jean 1'), 'Bonjour. Ton verset du jour: Psaume vingt-trois. Jean un');
+  assert.equal(dire('Tu viens ???\n\nOui !!!'), 'Tu viens? Oui!');
+});
+test('« conscient » garde sa fin, « ils filment » la perd', () => {
+  assert.equal(dire('Vincent est conscient du récipient. Ils filment, ils assument, ils convergent vers un avis convergent.'), 'Vincent est conscient du récipient. Ils filme, ils assume, ils converge vers un avis convergent.');
+});

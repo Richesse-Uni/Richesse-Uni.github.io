@@ -68,8 +68,8 @@ final class Parole {
     }
 
     /** Rend la voix prête à lire ce verset sans attendre ; vide : prête à parler. */
-    void preparer(String texte, float vitesse) {
-        if (VoixRhema.active(c) && (texte.isEmpty() || !VoixRhema.prefs(c).getBoolean("lente", false))) colombe.preparer(texte, vitesse);
+    void preparer(String texte) {
+        if (VoixRhema.active(c) && (texte.isEmpty() || !VoixRhema.prefs(c).getBoolean("lente", false))) colombe.preparer(texte);
     }
 
     private void telephone(JSONArray versets, float vitesse) {

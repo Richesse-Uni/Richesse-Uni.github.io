@@ -4,6 +4,7 @@ import android.content.Context;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioTrack;
+import android.media.PlaybackParams;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
@@ -39,10 +40,10 @@ import java.util.concurrent.TimeUnit;
 final class Colombe {
     /** Ce qui la rend légère : dite plus lentement, puis jouée plus vite, trois demi-tons plus haut. Comme dans donnees/voix.py. */
     private static final double LEGER = Math.pow(2, 3 / 12.0);
-    private static final float DEBIT = .92f; // plus lent, elle avale ou répète des mots
+    private static final float DEBIT = 1; // plus lent, elle bégaie (« je peux je peux ») ; plus vite, elle avale des mots
     private static final int PAS = 8, PAS_VITE = 5, SOUFFLE = 190, GROUPE = 110;
     private static final float SEUIL = .012f;
-    private static final String ELAN = "Écoute bien. ";
+    private static final String ELAN = "Écoute bien. . "; // le second point rend le silence net
 
     /** Prévenue si la voix ne marche pas sur ce téléphone : la voix d'Android dit alors le texte à sa place. */
     interface Panne { void remplacer(); }
@@ -74,24 +75,24 @@ final class Colombe {
         this.sortie = s;
     }
 
-    /** @param roucoule elle parle en son nom : un petit roucoulement d'abord, et des pauses réglées sur la ponctuation. */
+    /** @param roucoule elle parle en son nom : un petit roucoulement d'abord, et ses phrases par petits groupes. */
     void lire(List<String> textes, float vitesse, boolean roucoule, Panne panne) {
         int n = ++tour;
         h.removeCallbacks(repos);
         BlockingQueue<Son> file = new ArrayBlockingQueue<>(4);
         tete.execute(() -> composer(n, textes, vitesse, roucoule, file, panne));
-        bec.execute(() -> chanter(n, file, roucoule));
+        bec.execute(() -> chanter(n, file, vitesse, roucoule));
     }
 
     /** Se tient prête : charge la voix et compose d'avance le début du texte, s'il y en a un. */
-    void preparer(String texte, float vitesse) {
+    void preparer(String texte) {
         int n = ++prevu;
         h.removeCallbacks(repos);
         tete.execute(() -> {
             if (n != prevu) return;
             try {
                 List<String> l = phrases(texte);
-                if (!l.isEmpty()) composer(l.get(0), vitesse, false, l.size() == 1);
+                if (!l.isEmpty()) composer(l.get(0), 1, false, l.size() == 1);
                 charger();
                 VoixRhema.innocenter(c);
             } catch (RuntimeException | UnsatisfiedLinkError e) {
@@ -190,7 +191,7 @@ final class Colombe {
 
     /** Un morceau de texte, prêt à être entendu ; repris de sa mémoire si elle vient de le composer. */
     private float[] composer(String t, float vitesse, boolean ponctue, boolean fin) {
-        String cle = vitesse + (ponctue ? "p" : "") + (fin ? "f" : "") + t;
+        String cle = (ponctue ? "p" : "") + (fin ? "f" : "") + '|' + t;
         short[] su = memoire.get(cle);
         if (su != null) {
             float[] x = new float[su.length];
@@ -202,17 +203,17 @@ final class Colombe {
         charger();
         long t1 = SystemClock.elapsedRealtime();
         GenerationConfig g = new GenerationConfig();
-        g.setSpeed(DEBIT * vitesse);
+        g.setSpeed(DEBIT); // la vitesse choisie s'applique au son, dans « chanter » : lui demander un autre débit abîme les mots
         g.setExtra(new HashMap<>(Collections.singletonMap("lang", "fr")));
         g.setNumSteps(presse ? PAS_VITE : PAS);
         float[] brut = null;
-        if ((ponctue || !presse) && (vitesse <= 1 || t.length() > 25)) brut = sansElan(voix.generateWithConfig(ELAN + t, g).getSamples(), hz, vitesse);
+        if (ponctue || !presse) brut = sansElan(voix.generateWithConfig(ELAN + t, g).getSamples(), hz);
         if (brut == null) brut = voix.generateWithConfig(t, g).getSamples();
         long mis = SystemClock.elapsedRealtime() - t1;
-        float[] x = ponctue ? ponctuer(finir(brut, hz, 0), t, hz * LEGER) : finir(brut, hz, fin ? .45f : .3f);
+        float[] x = ponctuer(finir(brut, hz), t, hz * LEGER, fin && !ponctue ? .6 : 0);
         double duree = x.length / (hz * LEGER);
         if (neuve) Etat.noter(c, String.format(Locale.FRANCE, "Voix de Rhema : prête en %.1f s, %.1f s de parole composées en %.1f s", (t1 - t0) / 1000f, duree, mis / 1000f));
-        else mesurer(mis / 1000.0 / duree, presse); // la première fois ne compte pas : l'application est encore en train de s'ouvrir
+        else mesurer(mis / 1000.0 * vitesse / duree, presse); // la première fois ne compte pas : l'application est encore en train de s'ouvrir
         su = new short[x.length];
         for (int i = 0; i < x.length; i++) su[i] = (short) (Math.max(-1, Math.min(1, x[i])) * 32767);
         memoire.put(cle, su);
@@ -280,24 +281,24 @@ final class Colombe {
     }
 
     /** La voix articule mal ses tout premiers mots (« Allez » devient « Alice »). Elle dit donc d'abord ELAN, que l'on coupe au silence qui le suit. Rien si ce silence est introuvable. */
-    static float[] sansElan(float[] x, int hz, float vitesse) {
-        int w = hz / 100, n = x.length / w, i = 0, vide = Math.round(18 / vitesse);
+    static float[] sansElan(float[] x, int hz) {
+        int w = hz / 100, n = x.length / w, i = 0;
         while (i < n && calme(x, i * w, w)) i++;
-        int debut = i, trop = debut + Math.round(150 / vitesse);
-        for (i += Math.round(45 / vitesse); i < Math.min(n, trop); i++) {
+        int debut = i, trop = debut + 85; // plus loin, ce serait un silence du texte, et son premier mot serait perdu
+        for (i += 45; i < Math.min(n, trop); i++) {
             int j = i;
             while (j < n && calme(x, j * w, w)) j++;
-            if (j - i >= vide) return j < n - 20 ? Arrays.copyOfRange(x, (j - 3) * w, x.length) : null;
+            if (j - i >= 15) return j < n - 20 ? Arrays.copyOfRange(x, (j - 3) * w, x.length) : null;
             i = j;
         }
         return null;
     }
 
-    /** Enlève les blancs du début et de la fin, égalise le volume, puis ajoute une vraie pause. */
-    static float[] finir(float[] x, int hz, float pause) {
+    /** Enlève les blancs du début et de la fin, égalise le volume. */
+    static float[] finir(float[] x, int hz) {
         float max = 0;
         for (float v : x) max = Math.max(max, Math.abs(v));
-        if (max == 0) return new float[(int) (hz * pause)];
+        if (max == 0) return new float[hz / 10];
         float k = .8f / max;
         int a = 0, b = x.length - 1;
         while (a < b && Math.abs(x[a]) * k < SEUIL) a++;
@@ -305,7 +306,7 @@ final class Colombe {
         a = Math.max(0, a - hz / 55);
         b = Math.min(x.length, b + hz / 12);
         int fondu = Math.min(b - a, hz / 30);
-        float[] y = new float[b - a + (int) (hz * pause)];
+        float[] y = new float[b - a];
         for (int i = a; i < b; i++) y[i - a] = x[i] * k * (b - i < fondu ? (b - i) / (float) fondu : 1);
         return y;
     }
@@ -317,8 +318,9 @@ final class Colombe {
      * Livrée à elle-même, la voix s'arrête au hasard en fin de phrase, de rien du tout à plus d'une seconde. Chaque silence prend ici la durée du signe
      * le plus proche ; les points choisissent d'abord. Les phrases restent composées ensemble, car une phrase courte seule est mal articulée.
      * @param f échantillons par seconde, tels qu'on les entend.
+     * @param ligne la pause en fin de verset, comme à la ligne ; 0 sinon.
      */
-    static float[] ponctuer(float[] x, String t, double f) {
+    static float[] ponctuer(float[] x, String t, double f, double ligne) {
         int w = (int) (.01 * f), n = x.length / w;
         List<int[]> s = new ArrayList<>();
         for (int i = 6; i < n; i++) {
@@ -341,7 +343,7 @@ final class Colombe {
             }
             if (choix >= 0) veut[choix] = rang;
         }
-        double apres = Math.max(.35, pause(t.charAt(t.length() - 1)));
+        double fin = pause(t.charAt(t.length() - 1)), apres = Math.max(fin > 0 ? fin : .12, ligne); // coupé sans signe, un long verset s'enchaîne
         float[] y = new float[x.length + (int) ((s.size() * .5 + apres) * f)];
         int de = 0, a = 0;
         for (int k = 0; k < veut.length; k++) {
@@ -362,16 +364,17 @@ final class Colombe {
 
     // --- Faire entendre ---
 
-    private void chanter(int n, BlockingQueue<Son> file, boolean roucoule) {
+    private void chanter(int n, BlockingQueue<Son> file, float vitesse, boolean roucoule) {
         if (n != tour) return;
         Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
         AudioTrack p = null;
         try {
-            int f = (int) Math.round(44100 * LEGER), min = AudioTrack.getMinBufferSize(f, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT), tampon = Math.max(min, f); // un quart de seconde
+            int f = (int) Math.round(44100 * LEGER), min = AudioTrack.getMinBufferSize(f, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT), tampon = Math.max(2 * min, f); // un quart de seconde
             p = new AudioTrack.Builder()
                     .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                     .setAudioFormat(new AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setSampleRate(f).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
                     .setBufferSizeInBytes(tampon).setTransferMode(AudioTrack.MODE_STREAM).build();
+            if (vitesse != 1) ralentir(p, vitesse);
             Son s = null;
             p.play();
             if (roucoule) jouer(n, p, roucoulement()); // aussitôt, pendant qu'elle compose sa première phrase
@@ -409,6 +412,15 @@ final class Colombe {
                 }
                 p.release();
             }
+        }
+    }
+
+    /** Le son va plus ou moins vite, sans changer de hauteur. Refusé par le téléphone, elle lit à sa vitesse normale. */
+    private void ralentir(AudioTrack p, float vitesse) {
+        try {
+            p.setPlaybackParams(new PlaybackParams().allowDefaults().setPitch(1).setSpeed(vitesse));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            Etat.noter(c, "Vitesse de lecture refusée : " + vitesse);
         }
     }
 
