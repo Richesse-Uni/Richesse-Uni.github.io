@@ -183,6 +183,12 @@ adb(['emu', 'gsm', 'cancel', '5551234']);
 await attendre('le blocage reprend après l’appel', () => fenetre() && !couvert(), 30); await pause(1500);
 
 await attendre('page prête', async () => await js('document.readyState === "complete" && !!S.encours && S.encours.verrou && !!document.querySelector("[data-a=urgence]")'), 30);
+// Le téléphone vient de redémarrer : tant qu'il est saturé, c'est Android qui annonce l'accueil en retard, et les délais ci-dessous ne mesurent plus Rhema.
+for (let i = 0, libre = 0; i < 40 && libre < 2; i++) {
+  const lire = () => sh('head -1 /proc/stat').trim().split(/\s+/).slice(1).map(Number), a = lire(); await pause(3000); const d = lire().map((x, k) => x - a[k]), repos = Math.round(100 * (d[3] + d[4]) / d.slice(0, 8).reduce((x, y) => x + y, 0));
+  libre = repos >= 50 ? libre + 1 : 0; if (libre === 2 || i === 39) console.log(`(téléphone libre à ${repos} %, après ${(i + 1) * 3} s)`);
+}
+await attendre('le blocage a tenu pendant ce temps', () => fenetre() && !couvert(), 10);
 // Trois fois : Android peut annoncer le téléphone en retard, après le retour à l'accueil. La dernière fois, on y reste un moment.
 for (const reste of [800, 1200, 5000]) {
   await toucher('Appel d’urgence');
