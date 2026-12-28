@@ -54,7 +54,7 @@ async function tournee(o) {
 function facteur(adresse, mdp) {
   const t = require('nodemailer').createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: adresse, pass: mdp.replace(/\s/g, '') } });
   return m => t.sendMail({ from: { name: 'Rhema Bible', address: adresse }, to: m.a, subject: m.objet, text: m.texte, html: m.html, headers: m.stop ? { 'List-Unsubscribe': `<${m.stop}>` } : {},
-    attachments: [{ filename: 'rhema.jpg', content: fs.readFileSync(path.join(__dirname, m.image + '.jpg')), cid: 'rhema', contentDisposition: 'inline' }] });
+    attachments: [{ filename: 'rhema.gif', content: fs.readFileSync(path.join(__dirname, m.image)), cid: 'rhema', contentDisposition: 'inline' }] });
 }
 async function principal(env = process.env) {
   if (!env.RHEMA_COURRIEL || !env.RHEMA_COURRIEL_MDP || !env.FIREBASE_COMPTE) return console.log('Les e-mails ne sont pas encore réglés : voir rhema-courrier/README.md.');

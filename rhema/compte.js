@@ -4,7 +4,7 @@
 'use strict';
 
 const FIREBASE = { cle: 'AIzaSyCiK_OKF_HV0bX07SGcivKC0uz8cfQO7Vw', projet: 'rhema-bible-e704a', google: '1088203642929-q20k2o8fevi27oce28m08n30shpva8a5.apps.googleusercontent.com',
-  courriel: false }; // true quand l'envoi des e-mails est réglé : voir rhema-courrier/README.md
+  courriel: true }; // les e-mails de Rhema : voir rhema-courrier/README.md
 
 /** Abandonner une requête trop longue. (AbortSignal.timeout manque aux moteurs web d'avant 2022.) */
 const auBoutDe = ms => { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; };

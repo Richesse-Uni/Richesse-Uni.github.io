@@ -37,6 +37,12 @@ let n = 0;
 const photo = nom => writeFileSync(`${DOSSIER}/${String(++n).padStart(2, '0')}-${nom}.png`, adb(['exec-out', 'screencap', '-p'], { encoding: null }));
 // Le journal d'Android, recopié au fur et à mesure : il reste lisible même si le téléphone disparaît.
 const journal = () => { const f = openSync(`${DOSSIER}/logcat.txt`, 'a'); spawn('adb', ['logcat', '-v', 'time'], { stdio: ['ignore', f, f], detached: true }).unref(); };
+// Android lui-même a planté et s'est relancé ? La cause est dans son journal, même quand l'essai passe.
+function plantages() { // la mémoire « crash » du téléphone garde la pile ; le journal recopié s'arrête au redémarrage
+  for (const c of ['logcat -d -b crash -v time | grep -a -A45 "FATAL EXCEPTION IN SYSTEM PROCESS" | tail -100', 'logcat -d -v time | grep -a -B70 "FATAL EXCEPTION IN SYSTEM PROCESS" | tail -75'])
+    try { console.log('Plantages du système :\n' + adb(['shell', c], { timeout: 20000 }).split('\n').map(l => l.slice(0, 260)).join('\n')); } catch (e) { if (e.stderr || e.code) console.log('(aucun, ou journal illisible)', e.code || '', String(e.stderr || '').trim()); }
+}
+process.on('exit', plantages);
 function diagnostic() {
   try { console.log(execFileSync('sh', ['-c', `df -h / | tail -1; free -m | head -2; ps -eo pid,stat,%cpu,%mem,etime,args --sort=-%cpu | cut -c1-120 | head -6; tail -n 150 ${DOSSIER}/logcat.txt | cut -c1-240`], { encoding: 'utf8' })); } catch (e) { console.log(e.message); }
   const voir = c => { try { return adb(['shell', c], { timeout: 20000 }).trim(); } catch (e) { return `(${c.slice(0, 40)} : ${e.code || e.status} ${e.stderr || ''})`; } };
@@ -404,7 +410,14 @@ if (+sh('getprop ro.build.version.sdk') >= 31) {
   adb(['install', '-r', nouvelleCle]); console.log('✓ la nouvelle clé prend la suite de l’ancienne');
 }
 for (const [quoi, apk] of [['l’ancienne clé publique', process.argv[3]], ['la clé d’un imposteur', imposteur]]) {
-  let refus = ''; try { adb(['install', '-r', apk]); } catch (e) { refus = e.message + e.stderr + e.stdout; }
+  let refus = '';
+  for (let i = 0; i < 3; i++) {
+    refus = ''; try { adb(['install', '-r', apk]); } catch (e) { refus = e.message + e.stderr + e.stdout; }
+    // Android 11 plante parfois de lui-même après une installation (RoleControllerService, sans rapport avec Rhema) : il n'a alors rien répondu. On attend son retour et on repose la question.
+    if (!/Broken pipe|Can't find service|DeadSystem|DeadObject/.test(refus)) break;
+    console.log('(Android a redémarré pendant l’installation, on recommence)'); await pause(5000);
+    await attendre('(Android est revenu)', () => sh('getprop sys.boot_completed').trim() === '1' && /package:/.test(sh(`pm path ${APP}`)), 120); await pause(10000);
+  }
   assert.match(refus, /INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match/); console.log(`✓ une mise à jour signée par ${quoi} est refusée`);
 }
 serveur.close(); await pause(4000);
