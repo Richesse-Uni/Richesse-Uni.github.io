@@ -490,7 +490,7 @@ const surligner = (t, tous) => { const longs = tous.filter(m => m.length > 2), m
 function parPaquets(el, rs, ligne, n = 40) {
   let i = 0; const ul = document.createElement('ul'); ul.className = 'liste'; const b = document.createElement('button'); b.className = 'large'; b.textContent = 'Voir la suite';
   const plus = async () => { const h = (await Promise.all(rs.slice(i, i += n).map(ligne))).join(''); ul.insertAdjacentHTML('beforeend', h); b.hidden = i >= rs.length; };
-  el.replaceChildren(ul, b); b.onclick = plus; return plus();
+  el.innerHTML = ''; el.append(ul, b); b.onclick = plus; return plus();
 }
 
 /* ---------- Réciter ---------- */

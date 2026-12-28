@@ -6,6 +6,8 @@
 const FIREBASE = { cle: 'AIzaSyCiK_OKF_HV0bX07SGcivKC0uz8cfQO7Vw', projet: 'rhema-bible-e704a', google: '1088203642929-q20k2o8fevi27oce28m08n30shpva8a5.apps.googleusercontent.com',
   courriel: false }; // true quand l'envoi des e-mails est réglé : voir rhema-courrier/README.md
 
+/** Abandonner une requête trop longue. (AbortSignal.timeout manque aux moteurs web d'avant 2022.) */
+const auBoutDe = ms => { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; };
 const Compte = (() => {
   /* ---------- Fusion : ce qui a changé ici, ce qui a changé ailleurs, par rapport à la dernière synchronisation ---------- */
   const LISTES = {
@@ -79,7 +81,7 @@ const Compte = (() => {
   class Souci extends Error { constructor(code, statut) { super((MESSAGES.find(([r]) => r.test(code)) || [])[1] || 'Le compte ne répond pas. Vérifie Internet, puis réessaie.'); this.code = code; this.statut = statut; } }
   async function appeler(url, o = {}) {
     let r;
-    try { r = await fetch(url, { ...o, signal: AbortSignal.timeout(30000) }); } catch (e) { throw new Souci('RESEAU ' + e.message, 0); }
+    try { r = await fetch(url, { ...o, signal: auBoutDe(30000) }); } catch (e) { throw new Souci('RESEAU ' + e.message, 0); }
     const t = await r.text(); let d = null; try { d = JSON.parse(t); } catch (_) {}
     if (!r.ok) throw new Souci(d?.error?.message || d?.error?.status || 'HTTP ' + r.status, r.status);
     return d;
@@ -230,13 +232,13 @@ const compte = {
   /** Sur l'accueil, une seule fois : personne ne doit découvrir ces messages dans sa boîte. */
   prevenir(el) {
     if (!el) return;
-    if (!Compte.config.courriel || !this.actif() || !this.ecrit() || S.courrielVu) return el.replaceChildren();
+    if (!Compte.config.courriel || !this.actif() || !this.ecrit() || S.courrielVu) { el.innerHTML = ''; return; }
     el.innerHTML = `<section class="carte pile"><p><strong>Rhema t’écrira aussi par e-mail</strong><br>Un verset pour t’encourager, de temps en temps. Tu peux changer d’avis dans les réglages.</p><p class="note" role="alert" hidden></p><div class="rang"><button class="grandir" data-c="non">Ne pas m’écrire</button><button class="grandir" data-c="oui">D’accord</button></div></section>`;
     el.onclick = async e => {
       const b = e.target.closest('[data-c]'); if (!b) return;
       if (b.dataset.c === 'non') { b.disabled = true; try { await this.choisirCourrier(false); } catch (x) { b.disabled = false; const p = $('.note', el); p.textContent = x.message; p.hidden = false; return; } }
       else { S.courrielVu = true; sauver(); }
-      el.replaceChildren();
+      el.innerHTML = '';
     };
   },
   montrer() { const el = $('#b-compte'); if (el) blocCompte(el); this.prevenir($('#courriel-accueil')); },
@@ -264,7 +266,7 @@ async function enPhoto(blob) {
 async function photoGoogle() {
   const c = Compte.lire(); if (!c || (c.google || '') === (c.imageDe || '')) return;
   const url = c.google; let image = '';
-  if (url) try { const r = await fetch(url.replace(/=s\d+(-c)?$/, '=s256-c'), { referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error(r.status); image = await enPhoto(await r.blob()); } catch (e) { return console.info('Photo', e.message); } // au prochain échange
+  if (url) try { const r = await fetch(url.replace(/=s\d+(-c)?$/, '=s256-c'), { referrerPolicy: 'no-referrer', signal: auBoutDe(20000) }); if (!r.ok) throw new Error(r.status); image = await enPhoto(await r.blob()); } catch (e) { return console.info('Photo', e.message); } // au prochain échange
   if (Compte.lire()?.uid !== c.uid) return;
   Compte.noter({ image, imageDe: url }); montrerPhoto();
 }
@@ -341,7 +343,7 @@ function vueCompte(mode = 'entrer') {
   sur('oter', async () => { if (await confirmer('Déconnecter ce compte', 'Ce qui n’a pas encore été synchronisé sera perdu. Tu peux d’abord enregistrer une copie dans les réglages.', 'Déconnecter')) effacerIci(); });
   const avecGoogle = async j => { await Compte.google(j); await compte.entre(); };
   sur('google', async () => avecGoogle(await jetonGoogle()));
-  if ($('#c-google')) boutonGoogle($('#c-google'), j => faire(null, () => avecGoogle(j))).catch(() => { $('#c-google')?.replaceChildren('La connexion Google n’a pas pu se charger.'); });
+  if ($('#c-google')) boutonGoogle($('#c-google'), j => faire(null, () => avecGoogle(j))).catch(() => { if ($('#c-google')) $('#c-google').textContent = 'La connexion Google n’a pas pu se charger.'; });
 }
 const blocVie = () => '<details><summary>Où vont mes données ?</summary><p class="doux petit">Tes notes, ta progression, tes réponses à Rhema et la photo que tu choisis sont gardées en ligne par Google Firebase, en Europe. Les autres utilisateurs n’y ont pas accès. La personne qui gère Rhema pourrait techniquement les voir : n’y écris pas ce que tu ne confierais à personne. Le son de ta voix n’y est jamais. Tu peux tout supprimer quand tu veux. <a href="#/confidentialite">Tout lire sur la confidentialité</a></p></details>';
 function effacerIci() {
