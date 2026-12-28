@@ -170,6 +170,7 @@ function montrerOutils() {
   outils.hidden = false;
   outils.innerHTML = `<div><div class="rang entre"><strong>${titreSel(rs)}</strong><button class="nu" data-o="fermer" aria-label="Annuler le choix">✕</button></div>
     ${palette(commune, 'Surligner en')}
+    ${feuillet && !verrou && rs.every(r => r.startsWith(feuillet.r + '.')) ? `<div class="rang deux"><button data-o="ecouter">${rs.length > 1 ? 'Écouter' : 'Écouter d’ici'}</button><button data-o="boucle">Répéter en boucle</button></div>` : ''}
     <div class="rang">${feuillet ? '<button class="grandir" data-o="mots">Choisir les mots</button>' : ''}<button class="grandir ${tous ? '' : 'principal'}" data-o="retenir">${tous ? '★ Retenu' : 'Retenir'}</button></div>
     ${verrou ? '' : `<div class="actions">${[['note', 'Note'], ['tags', 'Étiquettes'], ['etudier', 'Étudier'], ['copier', 'Copier'], ['image', 'Image'], ['partager', 'Partager']].map(([k, t]) => `<button data-o="${k}">${t}</button>`).join('')}</div>`}</div>`;
   outils.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const k = +b.dataset.m; marquerVersets(rs, commune === k ? 0 : k); sauver(); deselectionner(); });
@@ -179,6 +180,8 @@ const rafraichirSignes = rs => rs.forEach(r => { const s = enVue(r)?.querySelect
 const ACTIONS = {
   fermer: deselectionner,
   mots: () => crayon.prendre(),
+  ecouter(rs, _, boucle = '') { const [l, c] = rs[0].split('.').map(Number), p = rs.map(r => r.split('.')[2] - 1); deselectionner(); parole.lancer(l, c, p[0], boucle || p.length > 1 ? { boucle, partie: p } : {}); },
+  boucle(rs) { ACTIONS.ecouter(rs, null, 'partie'); },
   retenir(rs, tous) {
     S.retenus = S.retenus.filter(x => !(tous && rs.includes(x.r)));
     if (!tous) for (const r of rs) if (!S.retenus.some(x => x.r === r)) S.retenus.push({ r, d: jour(), b: 0, p: jour() });
@@ -336,12 +339,20 @@ async function imageVerset(t, o) {
 }
 
 /* ---------- Écouter un chapitre ---------- */
+const MINUTEURS = [15, 30, 45, 60, 90, 120], duree = m => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''}`;
 const parole = {
-  suite: null, i: 0, joue: false,
-  async lancer(l, c, de = 0) {
-    guide.finir(); if (!N) Plume.taire(); this.suite = { l, c, de }; this.joue = true; this.montrer(); if (!S.vue.ecoute) { S.vue.ecoute = true; sauver(); }
-    const brut = (await chapVersion(S.vue.version, l, c)).slice(de), vs = brut.map(guide.diction(true));
-    if (!this.suite) return;
+  suite: null, i: 0, joue: false, // i : le verset en cours, à partir de 0
+  voulu: null, // ce qu'il faut lire à l'ouverture du chapitre : { r, partie, a, avant }
+  reste: 0, depuis: 0, horloge: null, // le minuteur : temps d'écoute restant, en ms ; il ne compte que pendant qu'elle lit
+  /** boucle : '' | 'verset' | 'chapitre' | 'partie'. partie : les seuls versets à lire, à partir de 0. a : le dernier chapitre à lire (« 1.9 »). avant : ce que Rhema dit d'abord. */
+  async lancer(l, c, de = 0, { boucle = '', partie, a, avant } = {}) {
+    guide.finir(); if (!N) Plume.taire(); this.compter(); this.i = de;
+    const s = this.suite = { l, c, boucle, partie, a, liste: this.numeros(l, c, de, boucle, partie, LIVRES[l - 1][1][c - 1]) }; this.joue = true; this.compter(); this.montrer();
+    if (!partie && !S.vue.ecoute) { S.vue.ecoute = true; sauver(); }
+    const tous = await chapVersion(S.vue.version, l, c); if (this.suite !== s || !this.joue) return;
+    s.liste = this.numeros(l, c, de, boucle, partie, tous.length);
+    const brut = s.liste.map(i => tous[i] || ''); if (avant) brut[0] = `${avant} ${brut[0]}`;
+    const vs = brut.map(guide.diction(true));
     if (N) return N.lire(JSON.stringify(vs), S.vue.vitesse, JSON.stringify(brut.map(Diction.dire)));
     if (!window.speechSynthesis) return this.recu('erreur', 'Ce navigateur ne sait pas lire à voix haute.');
     speechSynthesis.cancel(); const n = this.n = {};
@@ -351,26 +362,109 @@ const parole = {
       speechSynthesis.speak(u);
     });
   },
+  numeros: (l, c, de, boucle, partie, nb) => boucle === 'verset' ? [de] : partie ? partie.filter(i => i >= de) : Array.from({ length: nb - de }, (_, i) => de + i),
   taire() { this.n = null; if (N) N.seTaire(); else if (window.speechSynthesis) speechSynthesis.cancel(); },
-  arreter() { if (!this.suite) return; this.taire(); this.suite = null; this.joue = false; this.montrer(); vue.querySelector('.parle')?.classList.remove('parle'); },
+  arreter() { if (!this.suite) return; this.taire(); this.suite = null; this.joue = false; this.minuter(0); this.montrer(); this.annoncer(''); vue.querySelector('.parle')?.classList.remove('parle'); },
   async recu(e, t) {
     const s = this.suite; if (!s) return guide.recu(e, t);
     if (e === 'erreur') { this.arreter(); return dire(t); }
-    const i = s.de + +t;
-    if (e === 'verset') { this.i = i; vue.querySelector('.parle')?.classList.remove('parle'); const p = enVue(`${s.l}.${s.c}.${i + 1}`); if (p) { p.classList.add('parle'); p.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }
-    if (e === 'fini' && this.joue && i + 1 >= (await chapVersion(S.vue.version, s.l, s.c)).length) {
-      if (s.c >= nbChap(s.l)) return this.arreter();
-      this.suite = null; const p0 = passage; await VUES.bible(s.l, s.c + 1); if (p0 !== passage) return; history.replaceState(null, '', `#/bible/${s.l}/${s.c + 1}`); this.lancer(s.l, s.c + 1);
-    }
+    const i = s.liste[+t]; if (i === undefined) return;
+    if (e === 'verset') { this.i = i; s.vu = true; this.viser(); this.etat(); }
+    if (e !== 'fini' || !this.joue || N && !s.vu) return; // un « fini » en retard, de la lecture d'avant
+    if (this.fini()) return this.sonner();
+    if (+t + 1 < s.liste.length) return;
+    if (s.boucle) return void setTimeout(() => { if (this.suite === s && this.joue) this.lancer(s.l, s.c, s.boucle === 'verset' ? i : s.boucle === 'partie' ? s.partie[0] : 0, s); }, 500);
+    if (s.partie) return this.arreter();
+    // Avec un minuteur, elle continue d'un livre à l'autre jusqu'à l'heure choisie.
+    if (!this.minute() && (s.a === `${s.l}.${s.c}` || s.c >= nbChap(s.l)) || s.l === 66 && s.c >= nbChap(66)) return this.arreter();
+    this.tourner(1, 0);
+  },
+  viser() { const s = this.suite; vue.querySelector('.parle')?.classList.remove('parle'); const p = enVue(`${s.l}.${s.c}.${this.i + 1}`); if (p) { p.classList.add('parle'); p.scrollIntoView({ block: 'center', behavior: 'smooth' }); } },
+  /** Le chapitre d'avant (-1) ou d'après (1), à partir de ce verset ; -1 : le dernier. */
+  async tourner(sens, de) {
+    const s = this.suite; let l = s.l, c = s.c + sens;
+    if (c < 1) { if (--l < 1) return this.lancer(1, 1, 0, s); c = nbChap(l); } else if (c > nbChap(l)) { if (++l > 66) return; c = 1; }
+    this.compter(); this.taire(); this.suite = null; const p0 = passage; await VUES.bible(l, c); if (p0 !== passage) return;
+    history.replaceState(null, '', `#/bible/${l}/${c}`); const boucle = s.boucle === 'partie' ? '' : s.boucle;
+    this.lancer(l, c, de < 0 ? LIVRES[l - 1][1][c - 1] - 1 : de, { boucle, a: s.a });
+  },
+  /** Un verset en arrière (-1) ou en avant (1). Dans une partie répétée, on y reste. */
+  sauter(sens) {
+    const s = this.suite, k = s.boucle === 'partie' ? s.partie.indexOf(this.i) + sens : 0;
+    if (s.boucle === 'partie') return this.lancer(s.l, s.c, s.partie[(k + s.partie.length) % s.partie.length], s);
+    const i = this.i + sens, o = { boucle: s.boucle, a: s.a };
+    if (i < 0) return s.l === 1 && s.c === 1 ? this.lancer(1, 1, 0, o) : this.tourner(-1, -1);
+    if (i >= LIVRES[s.l - 1][1][s.c - 1]) return s.l === 66 && s.c === nbChap(66) ? undefined : this.tourner(1, 0);
+    this.lancer(s.l, s.c, i, o);
+  },
+  repeter(boucle, partie) { const s = this.suite; this.lancer(s.l, s.c, partie && !partie.includes(this.i) ? partie[0] : this.i, { boucle, partie, a: s.a }); },
+  // Le minuteur.
+  minute() { return this.reste !== 0; },
+  compter() { const t = Date.now(); if (this.reste && this.depuis) this.reste = this.reste - (t - this.depuis) || -1; this.depuis = this.joue && this.suite ? t : 0; },
+  fini() { if (this.reste) this.compter(); return this.reste < 0; },
+  minuter(ms) {
+    clearInterval(this.horloge); this.reste = ms; this.depuis = this.joue && this.suite ? Date.now() : 0; if (!ms) return;
+    this.horloge = setInterval(() => { this.compter(); this.etat(); if (this.reste < -45000) this.sonner(); }, 1000); // l'heure venue, elle finit d'abord son verset
+  },
+  sonner() { this.arreter(); dire('Le minuteur est terminé. L’écoute s’arrête.'); },
+  // La barre d'écoute.
+  etat() {
+    const s = this.suite, el = $('#lecteur [data-e=ou]'); if (!s || !el) return;
+    const m = Math.ceil(this.reste / 60000), mots = [{ verset: 'Répète ce verset', chapitre: 'Répète ce chapitre', partie: s.partie && `Répète ${titrePartie(s.partie)}` }[s.boucle], this.minute() && (m > 0 ? `encore ${duree(m)}` : 'bientôt fini')].filter(Boolean).join(', ');
+    const titre = titreVerset(`${s.l}.${s.c}.${this.i + 1}`), sous = mots ? mots[0].toUpperCase() + mots.slice(1) : VERSIONS[S.vue.version][1].split(',')[0];
+    el.innerHTML = `<strong>${titre}</strong><span class="doux">${sous}</span>`; this.annoncer(JSON.stringify({ titre, sous, joue: this.joue }));
+  },
+  vu: '', eveil: null,
+  /** Android garde l'écoute en vie, écran éteint, et montre ses commandes sur l'écran verrouillé (Lecteur.java). Un site ne le peut pas : l'écran reste allumé. */
+  annoncer(etat) {
+    if (etat === this.vu) return; this.vu = etat; Colombe.voix(etat && this.joue ? 'bible' : '');
+    if (N) return N.lecteur && N.lecteur(etat);
+    if (!navigator.wakeLock) return;
+    if (this.joue && !this.eveil) { const e = this.eveil = {}; navigator.wakeLock.request('screen').then(v => { if (this.eveil === e) { this.eveil = v; v.onrelease = () => { if (this.eveil === v) this.eveil = null; }; } else v.release(); }).catch(() => { if (this.eveil === e) this.eveil = null; }); }
+    else if (!this.joue && this.eveil) { const v = this.eveil; this.eveil = null; if (v.release) v.release(); }
+  },
+  /** Un bouton de l'écran verrouillé, les écouteurs, ou un appel. */
+  commander(ordre) {
+    const s = this.suite; if (!s) { this.vu = null; return this.annoncer(''); }
+    if (ordre === 'fin') this.arreter(); else if (ordre === 'suivant') this.sauter(1); else if (ordre === 'precedent') this.sauter(-1);
+    else if (this.joue === (ordre === 'pause')) $('#lecteur [data-e=joue]').onclick();
   },
   montrer() {
-    const el = $('#lecteur'), s = this.suite; el.hidden = !s; if (!s) return;
-    el.innerHTML = `${pochette(s.l)}<span class="grandir petit"><strong>${titreChap(`${s.l}.${s.c}`)}</strong><span class="doux">${VERSIONS[S.vue.version][1].split(',')[0]}</span></span><button data-e="joue" class="principal rond" aria-label="${this.joue ? 'Pause' : 'Reprendre l’écoute'}">${icone(this.joue ? 'pause' : 'jouer')}</button><button data-e="vite" aria-label="Vitesse">${String(S.vue.vitesse).replace('.', ',')} ×</button><button class="nu" data-e="fin" aria-label="Arrêter l’écoute">✕</button>`;
-    $('[data-e=joue]', el).onclick = () => { if (this.joue) { this.joue = false; this.taire(); this.montrer(); } else this.lancer(s.l, s.c, this.i); };
-    $('[data-e=vite]', el).onclick = () => { const v = [.75, 1, 1.25, 1.5]; S.vue.vitesse = v[(v.indexOf(S.vue.vitesse) + 1) % v.length]; sauver(); if (this.joue) { this.taire(); this.lancer(s.l, s.c, this.i); } else this.montrer(); };
-    $('[data-e=fin]', el).onclick = () => this.arreter();
+    const el = $('#lecteur'), s = this.suite; el.hidden = !s; document.body.classList.toggle('ecoute-ouverte', !!s); if (!s) return;
+    const b = (k, i, t, nom, actif) => `<button class="nu" data-e="${k}" aria-label="${nom}" ${actif === undefined ? '' : `aria-pressed="${actif}"`}>${icone(i)}<span aria-hidden="true">${t}</span></button>`;
+    el.innerHTML = `<div class="rang">${Colombe.image('lecture', 52, '')}<span class="grandir petit" data-e="ou"></span><button data-e="vite" aria-label="Vitesse">${String(S.vue.vitesse).replace('.', ',')} ×</button><button class="nu" data-e="fin" aria-label="Arrêter l’écoute">✕</button></div>
+      <div class="touches">${b('boucle', 'boucle', 'Répéter', 'Répéter en boucle', !!s.boucle)}${b('chap-', 'debut', 'Chapitre', 'Chapitre précédent')}${b('vers-', 'arriere', 'Verset', 'Verset précédent')}<button data-e="joue" class="principal rond" aria-label="${this.joue ? 'Pause' : 'Reprendre l’écoute'}">${icone(this.joue ? 'pause' : 'jouer')}</button>${b('vers+', 'avant', 'Verset', 'Verset suivant')}${b('chap+', 'bout', 'Chapitre', 'Chapitre suivant')}${b('minuteur', 'minuteur', 'Minuteur', 'Minuteur', this.minute())}</div>`;
+    this.etat();
+    const quand = (k, f) => { $(`[data-e="${k}"]`, el).onclick = f; };
+    quand('joue', () => { const s = this.suite; if (this.joue) { this.compter(); this.joue = false; this.depuis = 0; this.taire(); this.montrer(); } else this.lancer(s.l, s.c, this.i, s); });
+    quand('vite', () => { const v = [.75, 1, 1.25, 1.5], s = this.suite; S.vue.vitesse = v[(v.indexOf(S.vue.vitesse) + 1) % v.length]; sauver(); if (this.joue) { this.taire(); this.lancer(s.l, s.c, this.i, s); } else this.montrer(); });
+    quand('fin', () => this.arreter()); quand('boucle', () => this.choisirBoucle()); quand('minuteur', () => this.choisirMinuteur());
+    quand('vers-', () => this.sauter(-1)); quand('vers+', () => this.sauter(1));
+    quand('chap-', () => this.i > 0 && !this.suite.partie ? this.lancer(this.suite.l, this.suite.c, 0, this.suite) : this.tourner(-1, 0)); // d'abord au début du chapitre, puis au chapitre d'avant
+    quand('chap+', () => { if (this.suite.l !== 66 || this.suite.c !== nbChap(66)) this.tourner(1, 0); });
+  },
+  choisirBoucle() {
+    const s = this.suite, nb = LIVRES[s.l - 1][1][s.c - 1], p = s.partie || [this.i, Math.min(nb - 1, this.i + 2)], nums = pris => suite(1, nb).map(i => `<option ${i - 1 === pris ? 'selected' : ''}>${i}</option>`).join('');
+    const b = (k, t) => `<button class="large ${s.boucle === k ? 'principal' : ''}" data-k="${k}">${t}</button>`;
+    ouvrirFeuille(`<div class="pile"><h2>Répéter en boucle</h2>${b('', 'Ne pas répéter')}${b('verset', `Ce verset : ${titreVerset(`${s.l}.${s.c}.${this.i + 1}`)}`)}${b('chapitre', `Tout le chapitre : ${titreChap(`${s.l}.${s.c}`)}`)}
+      <h3>Une partie du chapitre</h3><div class="rang deux"><label><span>Du verset</span><select id="b-de">${nums(p[0])}</select></label><label><span>Au verset</span><select id="b-a">${nums(p[p.length - 1])}</select></label></div>
+      <button class="large ${s.boucle === 'partie' ? 'principal' : ''}" data-k="partie">Répéter cette partie</button><p class="doux petit">Tu peux aussi toucher des versets dans la page, puis « Répéter en boucle ».</p></div>`);
+    feuille.querySelectorAll('[data-k]').forEach(x => x.onclick = () => {
+      const k = x.dataset.k, d = +$('#b-de').value, a = +$('#b-a').value; feuille.close(); if (!this.suite) return;
+      this.repeter(k, k === 'partie' ? suite(Math.min(d, a), Math.max(d, a)).map(i => i - 1) : undefined);
+    });
+  },
+  choisirMinuteur() {
+    ouvrirFeuille(`<div class="pile"><h2>Minuteur</h2><p>Combien de temps veux-tu écouter ? À la fin, Rhema termine son verset, puis s’arrête.</p><div class="deux grille-min">${MINUTEURS.map(m => `<button data-min="${m}">${duree(m)}</button>`).join('')}</div>
+      <form class="rang"><label class="grandir"><span>Une autre durée, en minutes</span><input type="number" id="m-min" inputmode="numeric" min="1" max="600" placeholder="180"></label><button class="principal">Valider</button></form>
+      ${this.minute() ? '<button class="large" data-min="0">Enlever le minuteur</button>' : ''}<p class="doux petit">Le temps ne passe pas quand tu mets en pause. ${N ? 'Tu peux éteindre l’écran : elle continue de lire.' : 'Garde cette page ouverte pendant l’écoute.'}</p></div>`);
+    const poser = m => { if (!(m >= 0 && m <= 600)) return dire('Choisis entre 1 et 600 minutes'); feuille.close(); if (!this.suite) return; this.minuter(m * 60000); this.montrer(); dire(m ? `Écoute pendant ${duree(m)}` : 'Minuteur enlevé'); };
+    feuille.querySelectorAll('[data-min]').forEach(b => b.onclick = () => poser(+b.dataset.min));
+    $('form', feuille).onsubmit = e => { e.preventDefault(); poser(Math.round(+$('#m-min').value) || -1); };
   },
 };
+if (N && N.lecteur) N.lecteur(''); // la page vient d'être rechargée : plus rien ne se lit
+const titrePartie = p => { const suivi = p.every((x, i) => !i || x === p[i - 1] + 1); return p.length === 1 ? `le verset ${p[0] + 1}` : suivi ? `les versets ${p[0] + 1} à ${p[p.length - 1] + 1}` : `${p.length} versets choisis`; };
 
 /* ---------- Chercher ---------- */
 const plat = s => s.toLowerCase().replace(/œ/g, 'oe').replace(/æ/g, 'ae').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -396,7 +490,7 @@ const surligner = (t, tous) => { const longs = tous.filter(m => m.length > 2), m
 function parPaquets(el, rs, ligne, n = 40) {
   let i = 0; const ul = document.createElement('ul'); ul.className = 'liste'; const b = document.createElement('button'); b.className = 'large'; b.textContent = 'Voir la suite';
   const plus = async () => { const h = (await Promise.all(rs.slice(i, i += n).map(ligne))).join(''); ul.insertAdjacentHTML('beforeend', h); b.hidden = i >= rs.length; };
-  el.replaceChildren(ul, b); b.onclick = plus; return plus();
+  el.innerHTML = ''; el.append(ul, b); b.onclick = plus; return plus();
 }
 
 /* ---------- Réciter ---------- */
@@ -463,7 +557,7 @@ Object.assign(VUES, {
       feuille.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { S.vue.version = b.dataset.v; sauver(); feuille.close(); parole.arreter(); revoir(); });
     };
     $('[data-b=mots]').onclick = () => { S.vue.mots = !S.vue.mots; if (S.vue.mots) { S.vue.version = 'lsg'; dire('Touche un mot souligné pour voir son origine'); } sauver(); revoir(); };
-    if (parole.voulu === r) parole.lancer(l, c);
+    const voulu = parole.voulu; if (voulu?.r === r) parole.lancer(l, c, voulu.partie?.[0], voulu);
     else if (N && S.vue.ecoute && !choix) setTimeout(() => { if (p0 === passage && !parole.suite) N.preparer(guide.diction(true)(vs[0] || ''), S.vue.vitesse); }, 600); // qui écoute souvent n'attend pas
     parole.voulu = null;
     $('[data-b=ecouter]').onclick = () => parole.suite ? parole.arreter() : parole.lancer(l, c);
@@ -503,7 +597,13 @@ Object.assign(VUES, {
       ${sujets.length ? `<section class="pile"><h2>${titreSujet(sujets[0])} : ${versetsDe(sujets[0]).length} versets</h2><ul class="liste">${textes.map(([r, x]) => `<li><a class="ligne" href="${lienVerset(r)}"><strong>${titreVerset(r)}</strong><br><span class="bible">${esc(x)}</span></a></li>`).join('')}</ul></section>` : ''}
       ${sujets.length > 1 ? `<div><h3>Voir aussi</h3><div class="puces">${sujets.slice(1).map(puceSujet).join('')}</div></div>` : ''}${hist.length ? `<section class="pile"><h2>${hist.length > 1 ? 'Des histoires' : 'Une histoire'} à lire</h2><ul class="liste">${hist.map(ligneHistoire).join('')}</ul></section>` : ''}
       ${rs.length ? `${sujets.length || hist.length ? '<h2>Ces mots dans la Bible</h2>' : ''}<p class="doux">${pluriel(rs.length, 'verset')}</p>` : lien || sujets.length || hist.length || aide ? '' : bulleVide('introuvable') + blocSujets()}<div id="liste"></div></div>`;
-    if (sujets.length) await donnerVerset($('#r-reponse'), sujets[0], Coeur.numJour(jour()), { seule: !aide && !DISCRETS.includes(sujets[0]) }); else direBulle();
+    // Elle parle aussitôt : ses mots, puis le texte. Après une violence ou une détresse, seulement si on le lui demande : l'entendre pourrait mettre en danger.
+    const z = $('#r-reponse'), seule = !aide;
+    if (ref?.c) await donnerMot(z, ref.v ? { pose: 'joie', texte: 'Voici le verset que tu cherches.', ref: `${ref.l}.${ref.c}.${ref.v}` } : { pose: 'joie', texte: 'Voici un verset de ce chapitre, pour commencer.', ref: `${ref.l}.${ref.c}.${CLES[ref.l]?.[ref.c - 1] || 1}` }, { seule });
+    else if (sujets.length) await donnerVerset(z, sujets[0], Coeur.numJour(jour()), { seule });
+    else if (hist.length) await donnerMot(z, motHistoire(hist[0]), { seule });
+    else if (rs.length) await donnerMot(z, { pose: 'joie', texte: 'J’ai trouvé cela dans la Bible. Écoute ce premier verset.', ref: rs[0] }, { seule });
+    else direBulle();
     if (p0 !== passage) return;
     if (rs.length) await parPaquets($('#liste'), rs, async r => `<li><a class="ligne" href="${lienVerset(r)}"><strong>${titreVerset(r)}</strong><br><span class="bible">${surligner(await texteVerset(r), ms)}</span></a></li>`);
   },

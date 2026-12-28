@@ -41,8 +41,8 @@ function parler(c = etatRhema(), quoi = Mascotte.situation(S.profil, c)) {
 /* ---------- Sa bulle ---------- */
 // D'abord ce que Rhema en dit, avec ses mots. Puis le vrai texte de la Bible, entre guillemets, avec sa référence et son contexte.
 const insecable = t => t.replace(/ ([?!:;»])/g, '\u00a0$1').replace(/« /g, '«\u00a0');
-const motRhema = async m => m.ref ? `<figure class="redit"><p>${esc(insecable(m.parole))}</p><blockquote class="bible">«\u00a0${esc(await texteVerset(m.ref))}\u00a0»</blockquote><figcaption><a href="${lienVerset(m.ref)}">Lire ${titreVerset(m.ref)} dans la Bible</a><span>${m.contexte}</span></figcaption></figure>` : '';
-const bulle = (m, suite = '') => `<div class="phare rhema"><div class="rang"><img src="mascotte/${m.pose}.webp" width="104" height="104" alt="Rhema, la colombe"><p class="bulle">${esc(insecable(m.texte))}</p></div>${suite}</div>`;
+const motRhema = async m => m.ref ? `<figure class="redit">${m.parole ? `<p>${esc(insecable(m.parole))}</p>` : ''}<blockquote class="bible">«\u00a0${esc(await texteVerset(m.ref))}\u00a0»</blockquote><figcaption><a href="${lienVerset(m.ref)}">Lire ${titreVerset(m.ref)} dans la Bible</a>${m.contexte ? `<span>${m.contexte}</span>` : ''}</figcaption></figure>` : '';
+const bulle = (m, suite = '') => `<div class="phare rhema"><div class="rang">${Colombe.image(m.pose)}<p class="bulle">${esc(insecable(m.texte))}</p></div>${suite}</div>`;
 
 const ECOUTER = '<button class="large" data-r="redire">Écouter Rhema</button>';
 /** Après avoir posé la page : elle dit sa bulle, s'il y en a une ; sinon, elle finit de parler de la page d'avant. */
@@ -111,13 +111,11 @@ function brancherFin(e) {
 
 /* ---------- Un verset pour une situation ---------- */
 const versetsDe = k => (Sujets.TOUS[k] || { versets: Coeur.THEMES[k][1] }).versets, titreSujet = k => (Sujets.TOUS[k] || { titre: Coeur.THEMES[k][0] }).titre;
-/** Des sujets qu'on ne veut pas entendre à voix haute sans l'avoir demandé. */
-const DISCRETS = ['purete', 'masturbation', 'pornographie', 'avantmariage', 'adultere', 'honte', 'tentation', 'dependance'];
 const POSES = { joie: 'joie', tristesse: 'tendre', solitude: 'tendre', fatigue: 'tendre', peur: 'tendre', deuil: 'tendre', honte: 'tendre', maladie: 'tendre', epreuve: 'tendre', soir: 'repos', paix: 'repos' };
 const puceSujet = k => `<a class="bouton" href="#/sujet/${k}">${titreSujet(k)}</a>`;
 const blocSujets = () => `<section class="pile"><h2>Choisir une situation</h2>${Sujets.FAMILLES.map(([t, l]) => `<div><h3>${t}</h3><div class="puces">${l.map(puceSujet).join('')}</div></div>`).join('')}</section>
   <section class="pile"><h2>Les histoires de la Bible</h2><p class="doux">David et Goliath, Noé, Joseph, le fils prodigue…</p><a class="bouton large" href="#/histoires">Voir les ${Sujets.HISTOIRES.length} histoires</a></section>`;
-const ligneHistoire = h => `<li><a class="ligne" href="#/bible/${h.de.replace('.', '/')}"><strong>${h.titre}</strong><br><span>${esc(insecable(h.parole))}</span><br><span class="doux petit">${titreChap(h.de)}${h.a !== h.de ? ` à ${h.a.split('.')[1]}` : ''}</span></a></li>`;
+const ligneHistoire = h => `<li><a class="ligne" data-conte="${Sujets.HISTOIRES.indexOf(h)}" href="#/bible/${h.de.replace('.', '/')}"><strong>${h.titre}</strong><br><span>${esc(insecable(h.parole))}</span><br><span class="doux petit">${titreChap(h.de)}${h.a !== h.de ? ` à ${h.a.split('.')[1]}` : ''}</span></a></li>`;
 
 const NOTE_DETRESSE = debut => `<section class="note pile" role="note"><p><strong>${debut} compte beaucoup.</strong> Je suis une petite colombe dans une application : tu mérites une vraie voix. Parle dès maintenant à quelqu’un en qui tu as confiance.</p><p>En France, le <a href="tel:3114">3114</a> répond jour et nuit, gratuitement. Si tu es en danger, ou ailleurs dans le monde, appelle les secours de ton pays.</p></section>`;
 const NOTE_VIOLENCE = `<section class="note pile" role="note"><p><strong>Ce que tu décris n’est pas normal, et ce n’est pas ta faute.</strong> Aucun verset ne te demande de le supporter. Mets-toi à l’abri, et parles-en à quelqu’un de confiance.</p><p>En France, gratuitement, jour et nuit : le <a href="tel:3919">3919</a> pour les violences faites aux femmes, le <a href="tel:119">119</a> pour les enfants et les adolescents. En danger maintenant : le <a href="tel:17">17</a> ou le <a href="tel:112">112</a>. Ailleurs dans le monde, appelle les secours de ton pays.</p></section>`;
@@ -136,6 +134,23 @@ async function donnerVerset(z, k, n, { seule = true, texte } = {}) {
   $('[data-r=autre]', z).onclick = () => { if (guide.fin) guide.taire(); donnerVerset(z, k, n + 1, { seule, texte: 'En voici un autre.' }); };
   brancherRetenir(z);
 }
+
+/** Ce qu'elle a trouvé sans sujet : un verset précis, un mot, une histoire. Elle le dit aussitôt, avec le texte. */
+async function donnerMot(z, m, { seule = true, suite = '' } = {}) {
+  const mot = await motRhema(m), dit = await aVoix(m); if (!z.isConnected) return;
+  const [li, ch] = (m.ref || '').split('.');
+  z.innerHTML = bulle(m, `${mot}<div class="puces"><button data-r="dire">Écouter</button>${m.ref ? `${boutonRetenir(m.ref)}<a class="bouton" href="#/bible/${li}/${ch}">Lire le chapitre</a>` : ''}</div>${suite}`);
+  if (guide.fin) guide.taire(); const b = $('[data-r=dire]', z); guide.bouton(b, () => dit, false, true); if (seule) guide.desQue(b);
+  brancherRetenir(z);
+}
+const motHistoire = h => ({ pose: 'invite', texte: `${h.titre}. ${h.parole}` });
+
+/** Un verset ou une histoire touchés depuis une recherche : la page de la Bible s'ouvre, et la lecture commence. La barre d'écoute permet de l'arrêter. */
+vue.addEventListener('click', e => {
+  const a = e.target.closest('a[href^="#/bible/"]'); if (!a || !/^#\/(chercher|sujet|histoires|rhema)/.test(location.hash) || $('.note[role=note]', vue) || !guide.libre()) return; // après une violence ou une détresse : en silence
+  const [, , l, c, v] = a.getAttribute('href').split('/'), h = Sujets.HISTOIRES[a.dataset.conte];
+  if (h) parole.voulu = { r: h.de, a: h.a, avant: motHistoire(h).texte }; else if (v) parole.voulu = { r: `${l}.${c}`, partie: [v - 1] };
+});
 
 /** Le champ où l'on écrit, ou dit, ce que l'on cherche. */
 const champDemande = (q = '', aide = 'J’ai peur, Jean 3.16') => `<form class="pile demande"><div class="rang"><input type="search" id="q" class="grandir" value="${esc(q)}" placeholder="${aide}" aria-label="Un mot, une référence ou une situation" enterkeyhint="search" maxlength="200"><button class="principal">Chercher</button></div>${voix.possible() ? '<button type="button" class="large" data-r="parler">Le dire à voix haute</button>' : ''}</form>`;
@@ -239,12 +254,13 @@ Object.assign(VUES, {
       <ul class="sujet">${l.map((m, i) => `<li>${mots[i]}<div class="puces"><button data-r="v${i}">Écouter</button>${boutonRetenir(m.ref)}</div></li>`).join('')}</ul>
       <section class="pile"><h2>${famille[0]}</h2><div class="puces">${famille[1].filter(x => x !== k).map(puceSujet).join('')}</div><a class="bouton large" href="#/chercher">Chercher une autre situation</a></section>
       <p class="doux petit">Les mots de Rhema sont les siens. Le texte de la Bible est toujours entre guillemets, avec sa référence.</p></div>`, { actif: 'bible' });
-    direBulle(!DISCRETS.includes(k)); brancherRetenir(vue);
+    const dit = await aVoix({ ...l[0], texte: s.accueil }); if (p0 !== passage) return;
+    guide.presenter(dit); brancherRetenir(vue); // elle accueille, puis lit le premier verset
     l.forEach((m, i) => guide.bouton($(`[data-r=v${i}]`), () => aVoix({ ...m, texte: '' })));
   },
   histoires() {
     const at = Sujets.HISTOIRES.filter(h => +h.de.split('.')[0] < 40), nt = Sujets.HISTOIRES.filter(h => +h.de.split('.')[0] > 39);
-    poser(`<div class="pile-l"><h1>Les histoires de la Bible</h1><p class="doux">Touche une histoire pour la lire, ou pour l’écouter avec le bouton du chapitre.</p>
+    poser(`<div class="pile-l"><h1>Les histoires de la Bible</h1><p class="doux">${S.guide === false ? 'Touche une histoire pour la lire, ou pour l’écouter avec le bouton du chapitre.' : 'Touche une histoire : Rhema te la présente, puis la lit. Pour l’arrêter, touche la croix en bas.'}</p>
       <section class="pile"><h2>Ancien Testament</h2><ul class="liste">${at.map(ligneHistoire).join('')}</ul></section><section class="pile"><h2>Nouveau Testament</h2><ul class="liste">${nt.map(ligneHistoire).join('')}</ul></section></div>`, { actif: 'bible' });
   },
   async rhema(quoi) {
@@ -280,8 +296,9 @@ Object.assign(VUES, {
       const z = $('#r-demande'), l = Sujets.proposer(q), aide = aideDe(q), h = Sujets.histoires(q);
       if (guide.fin) guide.taire();
       z.innerHTML = `${aide}<div id="r-reponse"></div>${l.length > 1 ? `<div><h3>Voir aussi</h3><div class="puces">${l.slice(1).map(puceSujet).join('')}</div></div>` : ''}${h.length ? `<ul class="liste">${h.map(ligneHistoire).join('')}</ul>` : ''}`;
-      if (l.length) return donnerVerset($('#r-reponse'), l[0], c0.jour, { seule: !aide && !DISCRETS.includes(l[0]) });
-      if (!aide && !h.length) $('#r-reponse').innerHTML = bulle({ pose: 'question', texte: 'Je n’ai pas bien compris. Dis-le autrement, avec un seul mot, ou choisis dans la liste.' }, `<a class="bouton principal large" href="#/chercher/${encodeURIComponent(q)}/tout">Chercher « ${esc(q)} » dans la Bible</a><a class="bouton large" href="#/chercher">Voir toutes les situations</a>`);
+      if (l.length) return donnerVerset($('#r-reponse'), l[0], c0.jour, { seule: !aide });
+      if (!aide && h.length) return donnerMot($('#r-reponse'), motHistoire(h[0]));
+      if (!aide) return donnerMot($('#r-reponse'), { pose: 'question', texte: 'Je n’ai pas bien compris. Dis-le autrement, avec un seul mot, ou choisis dans la liste.' }, { suite: `<a class="bouton principal large" href="#/chercher/${encodeURIComponent(q)}/tout">Chercher « ${esc(q)} » dans la Bible</a><a class="bouton large" href="#/chercher">Voir toutes les situations</a>` });
     });
     const montrer = theme => donnerVerset($('#r-verset'), theme, c0.jour, { texte: 'J’ai cherché dans la Bible, et j’ai trouvé ceci pour toi.' });
     vue.querySelectorAll('[data-theme-r]').forEach(b => b.onclick = () => { vue.querySelectorAll('[data-theme-r]').forEach(x => x.setAttribute('aria-pressed', x === b)); S.coeur.aide = { ...S.coeur.aide, [b.dataset.themeR]: c0.jour }; ecrireEtat(); montrer(b.dataset.themeR); });

@@ -11,7 +11,7 @@ const OBJECTIF = 3, CHAPITRES = 1189, VERSETS_JOUR = 3;
 
 /* ---------- État ---------- */
 const DEFAUT = {
-  nom: '', photo: '', pret: false, arme: false, voixOk: false, exiger3: false,
+  nom: '', photo: '', courriel: '', courrielVu: false, pret: false, arme: false, voixOk: false, exiger3: false,
   rdvs: [{ id: 'r1', h: '06:00', n: 3, j: [1, 2, 3, 4, 5, 6, 0] }],
   parcours: 'bible', pos: [1, 1], encours: null,
   lectures: [], journal: [], marques: {}, traits: {}, retenus: [], notes: [], tags: {}, histo: [],
@@ -159,14 +159,14 @@ const CONSEILS = [
 const tour = l => l[S.lectures.length % l.length];
 const guide = {
   fin: null, page: null, ou: null, bulle: null, mots: '', // d'où elle parle : la page, et le bouton ; la bulle de la page, et son texte
-  /** fin : appelé quand elle a terminé, ou qu'on la fait taire. */
-  dire(t, fin) {
+  /** fin : appelé quand elle a terminé, ou qu'on la fait taire. entier : sur le site, rien ne doit manquer ; ce qui n'est pas enregistré en entier est dit par le navigateur. */
+  dire(t, fin, entier) {
     this.finir();
     if (S.guide === false && !fin) return;
-    this.fin = fin || null;
+    this.fin = fin || null; Colombe.voix('guide');
     if (N) return N.parler(this.diction()(t), Diction.dire(t)); // le second texte : pour la voix du téléphone, si celle de Rhema s'arrête
     if (window.speechSynthesis) speechSynthesis.cancel();
-    if (!Plume.dire(t, { nom: S.nom, livres: LIVRES.map(x => x[0]), fin: () => this.finir(), autrement: () => this.navigateur(t) })) this.navigateur(t);
+    if (!Plume.dire(t, { nom: S.nom, livres: LIVRES.map(x => x[0]), entier, fin: () => this.finir(), autrement: () => this.navigateur(t) })) this.navigateur(t);
   },
   /** La façon d'écrire pour la voix qui va parler sur Android : celle de Rhema, ou celle du téléphone. */
   diction(bible) {
@@ -179,7 +179,7 @@ const guide = {
     if (window.speechSynthesis) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; this.u = u; u.onend = u.onerror = () => { if (this.u === u) this.finir(); }; speechSynthesis.speak(u); }
     else { this.finir(); if (fin) dire('Ce navigateur ne sait pas lire à voix haute.'); }
   },
-  finir() { const f = this.fin; this.fin = this.u = null; if (f) f(); },
+  finir() { const f = this.fin; this.fin = this.u = null; Colombe.voix(''); if (f) f(); },
   taire() { this.finir(); if (N) return N.seTaire(); Plume.taire(); if (window.speechSynthesis) speechSynthesis.cancel(); },
   recu(e, t) { if (e === 'erreur' && this.fin) dire(t); if (e !== 'verset') this.finir(); },
   /** Les mots de Rhema quand le téléphone se bloque. Ils changent à chaque lecture. */
@@ -199,13 +199,13 @@ const guide = {
     this.mots = texte; this.bouton(b, () => texte); if (seule && !meme) this.desQue(b);
   },
   /** Un bouton qui la fait parler, se taire, puis répéter. seule : elle commence d'elle-même. */
-  bouton(b, texte, seule) {
+  bouton(b, texte, seule, entier) {
     if (!b) return; const nom = b.textContent, ou = location.hash + b.dataset.r; let joue = false;
     const debut = () => { joue = true; b.dataset.dit = 1; b.textContent = 'Arrêter'; }, fin = () => { joue = false; b.textContent = 'Répéter'; };
     const parler = async () => {
       const p0 = passage; parole.arreter(); debut();
       const t = await texte(); if (!joue || p0 !== passage) return;
-      this.dire(t, fin); if (this.fin) { this.ou = ou; this.page = location.hash; }
+      this.dire(t, fin, entier); if (this.fin) { this.ou = ou; this.page = location.hash; }
     };
     b.onclick = () => { if (!joue) return parler(); if (this.fin) return this.taire(); joue = false; b.textContent = nom; };
     if (!seule && this.fin && this.ou === ou) { debut(); this.fin = fin; } // la page a été redessinée pendant qu'elle parle
@@ -351,6 +351,8 @@ const ICONES = {
   chercher: '<circle cx="11" cy="11" r="6.500"/><path d="m16 16 4.500 4.500"/>',
   progres: '<path d="M4 20h16M7 20v-6M12 20V9M17 20V4"/>',
   jouer: '<path d="M8 5v14l11-7z"/>', pause: '<path d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/>',
+  debut: '<path d="M6 5v14M19 5 9.500 12l9.500 7z"/>', bout: '<path d="M18 5v14M5 5l9.500 7L5 19z"/>', arriere: '<path d="m14.500 5-7 7 7 7"/>', avant: '<path d="m9.500 5 7 7-7 7"/>',
+  boucle: '<path d="M17 3l3 3-3 3M20 6H8a4 4 0 0 0-4 4v1M7 21l-3-3 3-3M4 18h12a4 4 0 0 0 4-4v-1"/>', minuteur: '<circle cx="12" cy="13" r="7.500"/><path d="M12 9v4l2.500 2M9.500 2.500h5"/>',
   reglages: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
 };
 const icone = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONES[k]}</svg>`;
@@ -409,6 +411,7 @@ const VUES = {
         <a class="bloc" href="#/reglages" aria-label="Mon profil">${avatar()}</a></header>
       ${N ? '<div id="maj-accueil"></div>' : ''}
       ${rhema}
+      <div id="courriel-accueil"></div>
       <section class="phare">
         ${anneau(crens.map(x => fait(x.id, jour())), `<p class="doux">${quand}</p>${r ? `<p class="heure">${heure(r.h)}</p>` : ''}${N && r ? `<p class="etat ${S.arme ? 'ok' : ''}">${S.arme ? 'Blocage actif' : '<a href="#/reglages">Blocage inactif</a>'}</p>` : ''}`)}
         <p>${pluriel(ch.length, 'chapitre')} : <strong>${esc(resume(ch))}</strong></p>
@@ -441,8 +444,9 @@ const VUES = {
       </section>
     </div>`, { actif: 'jour' });
     if (N) annonceMaj($('#maj-accueil'));
+    compte.prevenir($('#courriel-accueil'));
     brancherCarte();
-    $('[data-c=ecouter]').onclick = () => { parole.voulu = ch[0]; };
+    $('[data-c=ecouter]').onclick = () => { parole.voulu = { r: ch[0] }; };
     $('[data-a=lire]').onclick = () => { if (!S.encours) nouvelleSession(r && r.k === 0 ? r.id : null, false); aller('#/lecture'); };
   },
 
@@ -559,7 +563,7 @@ const VUES = {
       <section class="carte pile"><h2>Mon profil</h2><div id="b-photo"></div>
         <label><span>Prénom</span><input type="text" id="nom" autocomplete="given-name" value="${esc(S.nom)}"></label>
         ${Compte.ouvert() ? '<div id="b-compte" class="pile"></div>' : ''}</section>
-      <a class="phare bloc ligne-rhema" href="#/rhema"><img src="mascotte/clin.webp" width="72" height="72" alt=""><span><strong>Rhema et moi</strong><span class="doux petit">Mes motivations, ses rappels, mon chemin</span></span></a>
+      <a class="phare bloc ligne-rhema" href="#/rhema">${Colombe.image('clin', 72, '')}<span><strong>Rhema et moi</strong><span class="doux petit">Mes motivations, ses rappels, mon chemin</span></span></a>
       <section class="pile"><h2>Mes créneaux de lecture</h2><div id="b-rdv" class="pile"></div></section>
       <section class="pile"><h2>Mon parcours</h2><div id="b-parcours" class="pile"></div></section>
       <section class="pile"><h2>Blocage du téléphone</h2><div id="b-blocage" class="pile"></div></section>
@@ -1004,6 +1008,7 @@ window.Rhema = {
     else if (type === 'voixrhema') { voixPrete && voixPrete(); }
     else if (type === 'google') { attenteGoogle && attenteGoogle(d); }
     else if (type === 'parole') parole.recu(d.e, d.t);
+    else if (type === 'lecteur') parole.commander(d.e);
     else if (type === 'face') enFace(d.en);
     else if (type === 'appel') { appelEnCours = d.en; montrerAppel(); }
     else if (type === 'pause') { annonce.parti = Date.now(); if (guide.fin) guide.taire(); if (voix.active) { voix.active = false; voix.parle = false; voix.sur?.message('En pause.'); voix.sur?.arret(); } }

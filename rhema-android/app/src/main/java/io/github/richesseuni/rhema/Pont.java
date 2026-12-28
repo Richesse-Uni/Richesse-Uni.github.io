@@ -147,6 +147,9 @@ final class Pont {
 
     @JavascriptInterface public void preparerEcoute() { h.post(ecran::preparerEcoute); }
 
+    /** Ce que l'interface lit, pour l'écran verrouillé ; vide à la fin. Voir Lecteur. */
+    @JavascriptInterface public void lecteur(String etat) { h.post(() -> Lecteur.montrer(ecran, etat)); }
+
     @JavascriptInterface public void lire(String versets, double vitesse) { lire(versets, vitesse, versets); }
 
     /** secours : les mêmes versets, écrits pour la voix du téléphone. */
@@ -155,7 +158,7 @@ final class Pont {
         h.post(() -> {
             if (Etat.verrou(c)) return; // pendant le blocage, c'est à l'utilisateur de lire
             try {
-                if (ecran.parole.lire(new JSONArray(versets), new JSONArray(secours), (float) vitesse, false)) ecran.web.setKeepScreenOn(true); // écran éteint, Android pourrait couper sa voix
+                ecran.parole.lire(new JSONArray(versets), new JSONArray(secours), (float) vitesse, false);
             } catch (JSONException e) {
                 Log.e(Etat.TAG, "lire", e);
             }

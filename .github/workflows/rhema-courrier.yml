@@ -1,0 +1,42 @@
+name: E-mails de Rhema
+
+on:
+  schedule:
+    - cron: '23 16 * * *' # en fin d'après-midi, heure de Paris
+  workflow_dispatch:
+    inputs:
+      essai:
+        description: "Seulement deux messages d'essai, à l'adresse de Rhema"
+        type: choice
+        options: ['oui', 'non']
+        default: 'oui'
+  push:
+    paths: ['rhema-courrier/**', '.github/workflows/rhema-courrier.yml']
+
+permissions:
+  contents: read
+concurrency: rhema-courrier
+
+jobs:
+  essais:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node --test rhema-courrier/*.test.js
+  envoyer:
+    needs: essais
+    if: github.event_name != 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci --ignore-scripts --prefix rhema-courrier
+      - run: node rhema-courrier/envoyer.js
+        env:
+          RHEMA_COURRIEL: ${{ secrets.RHEMA_COURRIEL }}
+          RHEMA_COURRIEL_MDP: ${{ secrets.RHEMA_COURRIEL_MDP }}
+          FIREBASE_COMPTE: ${{ secrets.FIREBASE_COMPTE }}
+          ESSAI: ${{ inputs.essai }}

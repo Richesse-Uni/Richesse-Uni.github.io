@@ -73,12 +73,31 @@ Règles : ni honte, ni peur, ni promesse au nom de Dieu ; ce que la personne lui
 
 Les images sont dans `rhema/mascotte/`, toujours posées sur un fond sombre. `logo-rhema.webp` et `icone-*.png` sont le logo entier (Rhema tient sa Bible). Pour l'icône Android, le logo fait 294 px sur 432, un peu plus que la partie visible (288) : le cadre doré du bord disparaît et l'anneau reste entier, quelle que soit la forme choisie par le téléphone.
 
+### Elle bouge
+
+`rhema/colombe.js` déforme ses dessins en direct (WebGL, sans bibliothèque) : elle respire, cligne des yeux, bat des ailes, et son bec suit sa voix (`Colombe.voix`). `POSES` dit où sont la tête, les ailes, les yeux et le bec de chaque dessin.
+
+- Après avoir changé un dessin ou un « bec » : `donnees/becs.py` refait `mascotte/becs.webp`, les plumes cachées sous le bec ouvert et le bas du bec découpé.
+- Elle fête les étapes (`Mascotte.ETAPES` : 3, 7, 14… jours de suite), un livre ou un parcours fini. La toucher la fait sautiller et répéter.
+- L'image reste immobile sans carte graphique, sur un téléphone trop lent, ou si la personne a demandé moins d'animations. Rien ne tourne pendant que le micro écoute, ni quand elle n'est pas à l'écran ; sans voix ni toucher, elle se pose après une minute.
+
 ## Chercher par situation
 
 `rhema/sujets.js` contient les sujets (la honte, la pureté, le mariage…), leurs versets avec les mots de Rhema, les grandes histoires de la Bible, et les mots qui permettent de comprendre une demande (`trouver`). Les pages sont dans `compagne.js` (`#/sujet/…`, `#/histoires`) et `etude.js` (`#/chercher`).
 
 - Pour ajouter un verset ou un sujet : l'écrire dans `NOUVEAUX`, ranger le sujet dans `FAMILLES`, ajouter ses mots dans `MOTS`, lancer les tests, puis enregistrer la voix (`donnees/voix-site.py`).
 - Ce que la personne cherche n'est ni gardé, ni utilisé dans les rappels.
+- Elle parle dès qu'on touche une situation ou qu'on cherche un mot, sujets intimes compris : ses mots, puis le texte (`donnerVerset`, `donnerMot`). Un verset touché s'ouvre et elle le lit ; une histoire touchée est présentée, puis lue jusqu'à son dernier chapitre (`parole.voulu`). « Rhema te parle » coupe tout cela.
+- Exception : après des mots qui disent une violence ou une détresse, elle ne parle que si on le lui demande. L'entendre pourrait mettre la personne en danger.
+
+## Écouter la Bible
+
+`parole` (`rhema/etude.js`) tient la barre d'écoute : verset et chapitre précédents ou suivants, répétition en boucle (un verset, le chapitre, une partie ou des versets touchés), vitesse et minuteur.
+
+- `suite.liste` contient les numéros des versets envoyés à la voix ; Android et le navigateur ne répondent que par leur rang dans cette liste.
+- Le minuteur ne compte que pendant la lecture. L'heure venue, elle finit son verset, puis s'arrête. Tant qu'il est posé, elle passe d'un livre à l'autre.
+- L'écoute continue écran éteint ou dans une autre application (`Lecteur.java`, service `mediaPlayback`) : commandes sur l'écran verrouillé et sur les écouteurs, pause pendant un appel ou quand les écouteurs sont retirés. L'interface reste maître de la lecture ; le service lui transmet les ordres (`parole.commander`). Aucune mise à jour ne s'installe toute seule pendant ce temps.
+- Sur le site, un navigateur ne lit pas écran éteint : l'écran reste allumé (`navigator.wakeLock`).
 - Si elle décrit des violences ou une envie de mourir, une vraie aide passe avant les versets.
 
 ## La voix de Rhema
