@@ -105,6 +105,7 @@ public class Lecteur extends Service {
         registerReceiver(debranche, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
     }
 
+    @SuppressLint("ForegroundServiceType") // déclaré dans src/main, comme pour BlocageService
     @Override
     public int onStartCommand(Intent i, int f, int id) {
         String ordre = i == null ? null : i.getAction();
@@ -125,7 +126,6 @@ public class Lecteur extends Service {
         Ecran.obtenir(this).dire("lecteur", ordre, "");
     }
 
-    @SuppressLint("WakelockTimeout") // il y en a un : EVEIL
     private void rafraichir() {
         if (etat == null) {
             stopForeground(STOP_FOREGROUND_REMOVE);
