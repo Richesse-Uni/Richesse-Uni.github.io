@@ -34,10 +34,15 @@ const TEXTES = {
   'serie:100': ['100 jours avec la Parole !', 'Bravo{n} ! 100 jours de suite. Regarde tout le chemin parcouru, chapitre après chapitre.', 'joie'],
   'serie:365': ['Une année avec la Parole !', 'Bravo{n} ! Une année entière, jour après jour. Merci à Dieu pour ce chemin.', 'joie'],
 };
+// Ce que fait Rhema dans chaque message : un GIF par message, fabriqué par rhema-android/donnees/colombe-courriel.js.
+const DESSINS = {
+  'absence:3': 'tendre', 'absence:7': 'lecture', 'absence:14': 'invite', 'absence:30': 'accueil', // elle pense à toi, lit avec toi, t'ouvre son aile, puis te salue
+  'serie:7': 'celebre', 'serie:30': 'clin', 'serie:100': 'joie', 'serie:365': 'priere', // elle bat des ailes, lève le pouce, saute de joie, puis remercie Dieu
+};
 // Lus seuls par quelqu'un qui s'est éloigné, ces versets sonneraient comme un reproche (« les méchants », « pécheurs »).
 const DURS = ['20.24.16', '59.4.8'];
 const LIVRES = JSON.parse(fs.readFileSync(R + '/bible/index.json', 'utf8'));
-const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const esc = t => String(t).replace(/ (?=[:;!?»])/g, '\u00a0').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const prenomPropre = p => String(p || '').replace(/[^\p{L}\p{M}' ’-]/gu, '').trim().slice(0, 30); // jamais de lien ni de code dans un prénom
 
 /** Le message complet. jeton : celui du lien d'arrêt. */
@@ -49,11 +54,11 @@ function composer(d, c, uid, jeton, auj) {
   const lien = `${SITE}#/bible/${l}/${ch}/${vs}`, lire = `${SITE}#/`, stop = `${SITE}arreter.html#${uid}.${jeton}`;
   const texte = `${t}\n\n${v.parole}\n\n« ${verset} »\n${ou} : ${lien}\n\nLire maintenant : ${lire}\n\nRhema\n\n--\nTu reçois ce message parce que tu as un compte Rhema Bible.\nNe plus en recevoir : ${stop}\n`;
   const html = `<!DOCTYPE html><html lang="fr"><body style="margin:0;padding:16px;background:#f4f2ec;font-family:Arial,Helvetica,sans-serif;color:#201400"><table role="presentation" width="100%" style="max-width:520px;margin:0 auto;border-collapse:collapse"><tr><td style="background:#14110c;border-radius:20px;padding:20px">
-<img src="cid:rhema" width="150" height="150" alt="Rhema, la colombe" style="display:block;margin:0 auto 12px">
+<img src="cid:rhema" width="200" height="200" alt="Rhema, la colombe" style="display:block;margin:0 auto 12px">
 <div style="background:#fff4d9;border-radius:16px;padding:16px;font-size:17px;line-height:1.5">${esc(t)}</div>
 <div style="background:#fff4d9;border-radius:16px;padding:16px;margin-top:12px;line-height:1.5"><p style="margin:0 0 12px;font-size:18px;font-weight:bold">${esc(v.parole)}</p><p style="margin:0 0 12px;padding-left:12px;border-left:3px solid #e0a63a;font-family:Georgia,serif;font-size:17px">« ${esc(verset)} »</p><a href="${lien}" style="color:#7a4300;font-weight:bold">Lire ${esc(ou)} dans la Bible</a></div>
 <p style="margin:20px 0 4px;text-align:center"><a href="${lire}" style="display:inline-block;background:#f0b429;color:#201400;font-size:17px;font-weight:bold;text-decoration:none;border-radius:12px;padding:14px 28px">Lire maintenant</a></p></td></tr>
 <tr><td style="padding:16px 8px;font-size:14px;line-height:1.5;color:#5c5344;text-align:center">Tu reçois ce message parce que tu as un compte Rhema Bible.<br><a href="${stop}" style="color:#5c5344">Ne plus recevoir ces messages</a></td></tr></table></body></html>`;
-  return { objet, texte, html, image: d.quoi === 'serie' ? 'celebre' : 'tendre', stop };
+  return { objet, texte, html, image: DESSINS[`${d.quoi}:${d.n}`] + '.gif', stop };
 }
-module.exports = { decider, composer, aujourdhui, prenomPropre, TEXTES, ABSENCE, SERIE };
+module.exports = { decider, composer, aujourdhui, prenomPropre, TEXTES, DESSINS, ABSENCE, SERIE };
