@@ -296,17 +296,30 @@ await js('__v = []; parole.repeter("verset")'); await attendre('un verset en bou
 await js('parole.minuter(1000)'); await attendre('le minuteur arrête l’écoute', async () => await js('!parole.suite && document.querySelector("#lecteur").hidden'), 60);
 { const n = await js('__v.length'); await pause(5000); assert.equal(await js('__v.length'), n); console.log('✓ et elle ne reprend pas'); }
 // Écran éteint : elle continue d'un chapitre à l'autre, et les boutons des écouteurs commandent.
-const lecteur = () => /Lecteur[^]*?isForeground=true/.test(sh(`dumpsys activity services ${APP}/.Lecteur`)), media = k => sh(`cmd media_session dispatch ${k}`), // le chemin des écouteurs : une touche de clavier attendrait une fenêtre, et il n'y en a pas
+const lecteur = () => /Lecteur[^]*?isForeground=true/.test(sh(`dumpsys activity services ${APP}/.Lecteur`)), media = k => { // le chemin des écouteurs : « input keyevent » attendrait une fenêtre, et il n'y en a pas
+    try { sh(`cmd media_session dispatch ${k}`); } catch (e) {
+      if (!/packageName may not be empty/.test(e.message + e.stderr)) throw e; // défaut d'Android 12 : la commande échoue avant l'envoi. On appuie sur la touche du téléphone simulé.
+      const c = k === 'next' ? 163 : 164, d = (sh('getevent -p').split(/add device/).find(x => new RegExp(`\\b00${c.toString(16)}\\b`).test(x)) || '').match(/\/dev\/input\/event\d+/); console.log('(touche d’écouteurs)', k, d && d[0]);
+      if (d) sh([1, 0].map(v => `sendevent ${d[0]} 1 ${c} ${v}; sendevent ${d[0]} 0 0 0`).join('; ')); else adb(['emu', 'event', 'send', `EV_KEY:${c}:1`, 'EV_SYN:0:0', `EV_KEY:${c}:0`, 'EV_SYN:0:0']);
+    }
+  },
   eteint = () => /mWakefulness=(Asleep|Dozing)/.test(sh('dumpsys power | grep mWakefulness='));
+const adbd = async q => { adb([q]); await pause(3000); adb(['wait-for-device']); };
 await attendre('le service d’écoute s’arrête avec elle', () => !lecteur(), 20);
+await adbd('root'); // pour appuyer sur une touche et arrêter l'application ; rendu plus bas
 await js('__v = []; parole.voulu = { r: "19.117" }; location.hash = "#/"; setTimeout(() => { parole.voulu = { r: "19.117" }; location.hash = "#/bible/19/117"; }, 500)'); await attendre('le service d’écoute démarre', async () => lecteur() && await js('__v.some(x => x[1] === "verset")'), 60);
 touche(223); await attendre('(écran éteint)', eteint, 20);
 await attendre('écran éteint : elle passe au chapitre suivant', async () => await js('!!parole.suite && parole.suite.c === 118 && parole.i >= 2'), 180); assert(eteint(), 'l’écran s’est rallumé');
 media('pause'); await attendre('écouteurs : pause', async () => await js('!!parole.suite && !parole.joue'), 20); { const n = await js('__v.length'); await pause(5000); assert.equal(await js('__v.length'), n); }
-{ const i = await js('parole.i'); media('play'); await attendre('écouteurs : reprise', async () => await js('parole.joue && __v.at(-1)[1] === "verset"'), 60); await js('__v = []'); media('next'); await attendre('écouteurs : verset suivant', async () => await js(`parole.i > ${i} && __v.some(x => x[1] === "verset")`), 60); }
+{ const i = await js('parole.i'); media('play'); await attendre('écouteurs : reprise', async () => await js('parole.joue && __v[__v.length - 1][1] === "verset"'), 60); await js('__v = []'); media('next'); await attendre('écouteurs : verset suivant', async () => await js(`parole.i > ${i} && __v.some(x => x[1] === "verset")`), 60); }
 assert(eteint(), 'l’écran s’est rallumé'); touche(224); await pause(1000); sh('wm dismiss-keyguard'); await pause(1000);
 await js('parole.arreter()'); await attendre('fin de l’écoute : plus de service', () => !lecteur(), 20);
-await js('S.guide = true; location.hash = "#/sujet/peur"'); await attendre('Rhema bouge en parlant, ou reste une image', async () => { const e = JSON.parse(await js('JSON.stringify({ ...Colombe.etat(), vit: !!document.querySelector(".colombe.vit canvas"), image: document.querySelector(".colombe img")?.naturalWidth > 0 })')); if (e.image && e.parle === 'guide' && (e.vit || e.panne)) { console.log('  ', JSON.stringify(e)); return true; } }, 30); photo('colombe');
+// Les animations du téléphone sont coupées pendant ces essais : elle parle sans bouger. Une fois remises, elle bouge.
+{ let vue = ''; const elle = async (quoi, f) => { await js('S.guide = true; location.hash = "#/sujet/peur"'); try { await attendre(quoi, async () => { vue = await js('JSON.stringify({ ...Colombe.etat(), vit: !!document.querySelector(".colombe.vit canvas"), image: document.querySelector(".colombe img")?.naturalWidth > 0, calme: matchMedia("(prefers-reduced-motion: reduce)").matches, cache: document.hidden })'); const e = JSON.parse(vue); return e.image && e.parle === 'guide' && f(e); }, 30); } finally { console.log('  ', vue); } };
+  await elle('animations coupées : Rhema parle sans bouger', e => e.calme && !e.vit && !e.marche); await js('guide.taire(); S.guide = false; sauver(); location.hash = "#/"'); await pause(1000);
+  sh('settings put global animator_duration_scale 1'); touche(3); await pause(2000); sh(`kill ${sh(`pidof ${APP}`).trim()}`); await pause(3000); sh(`am start -n ${APP}/.MainActivity`); // le moteur web lit ce réglage à son démarrage
+  await attendre('(l’application repart)', async () => await js('!!window.Colombe || typeof Colombe !== "undefined"'), 40); await pause(1500);
+  await elle('Rhema bouge en parlant, ou reste une image', e => !e.calme && (e.vit && e.marche || e.panne)); photo('colombe'); await js('guide.taire()'); sh('settings put global animator_duration_scale 0'); await adbd('unroot'); }
 await js('S.guide = false; location.hash = "#/"'); await pause(1000);
 await js('__v = []; Natif.lire(JSON.stringify(["Louez l’Éternel, vous toutes les nations.", "", "Louez l’Éternel !"]), 1.25)');
 if (!(await voixRhema()).lente) await attendre('elle lit les versets l’un après l’autre', async () => (await js('__v.map(x => x[1] + x[2]).join(" ")')) === 'verset0 fini0 verset1 fini1 verset2 fini2', 120);

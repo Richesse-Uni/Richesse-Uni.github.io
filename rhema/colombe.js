@@ -151,7 +151,7 @@ void main(){
     // Le micro écoute : toute la puissance du téléphone va à la dictée.
     if (typeof voix !== 'undefined' && voix.active) return void setTimeout(lancer, 1000);
     if (t - avant >= (vivantes.every(v => v.barre) ? 75 : 38)) { // 25 images par seconde, ou 13 dans la barre d'écoute : assez pour elle, et léger pour la batterie
-      if (avant && t - avant > 200) { if (++lentes > 12) { panne = true; gl = null; vivantes.forEach(v => v.immobile()); return; } } else if (lentes) lentes -= .5;
+      if (avant && t - avant > 200) { if ((lentes += (t - avant) / 200) > 12) { panne = true; gl = null; vivantes.forEach(v => v.immobile()); return; } } else if (lentes) lentes -= .5;
       avant = t; for (const v of vivantes) if (v.visible()) v.dessiner(t);
     }
     if (vivantes.some(v => t - v.reveil < 60000)) boucle = requestAnimationFrame(tour); // après une minute sans rien, elle se pose
