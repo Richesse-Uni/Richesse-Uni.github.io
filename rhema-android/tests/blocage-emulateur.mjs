@@ -223,6 +223,11 @@ await js('document.querySelector("#micro").click()');
 await attendre('lire le Psaume 117 débloque', async () => !await verrouille(), 120); await pause(1500); photo('debloque');
 touche(3); await pause(3000); assert(!fenetre() && devant() !== APP); assert.match(sh('settings get global zen_mode'), /0/); console.log('✓ le téléphone est libre');
 photo('libre');
+// Lire à voix haute dans la Bible, sans blocage : la même voix, le chapitre entier sous les yeux.
+sh(`am start -n ${APP}/.MainActivity`); await pause(2000); await js('location.hash = "#/bible/19/117"'); await attendre('(le psaume est ouvert)', async () => await js('!!document.querySelector("[data-b=moi]")'), 30);
+{ const n = await js('S.lectures.length'); voixEnregistree('psaume117.wav'); await js('document.querySelector("[data-b=moi]").click()'); await attendre('lire dans la Bible : les mots s’allument', async () => await js('document.querySelectorAll(".verset .lu").length > 3'), 120); photo('lire-libre');
+  await attendre('lire dans la Bible : le chapitre est fini et compté', async () => await js(`!!moi.s && moi.s.fini && S.lectures.length === ${n + 1} && !voix.active`), 120); assert(!await verrouille() && !fenetre() && await js('!S.encours')); console.log('✓ lire dans la Bible ne bloque rien'); }
+await js('moi.arreter(); location.hash = "#/"'); touche(3); await pause(1500);
 const alarme = sh(`dumpsys alarm`).includes(APP); assert(alarme); console.log('✓ le rendez-vous de demain est programmé');
 
 // La lecture du jour est faite, puis l'heure est changée : le téléphone doit se bloquer de nouveau, depuis une autre appli.

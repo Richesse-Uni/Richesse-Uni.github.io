@@ -24,7 +24,7 @@ function ouvrirFeuille(html) {
   if (!feuille.open) feuille.showModal();
   feuille.scrollTop = 0;
 }
-feuille.addEventListener('close', () => { if (voix.active && location.hash !== '#/lecture') voix.pauser(); });
+feuille.addEventListener('close', () => { if (voix.active && location.hash !== '#/lecture') { voix.pauser(); moi.bouton(); } });
 feuille.addEventListener('click', e => { if (e.target === feuille) feuille.close(); });
 
 /* ---------- Données d'étude ---------- */
@@ -170,7 +170,7 @@ function montrerOutils() {
   outils.hidden = false;
   outils.innerHTML = `<div><div class="rang entre"><strong>${titreSel(rs)}</strong><button class="nu" data-o="fermer" aria-label="Annuler le choix">✕</button></div>
     ${palette(commune, 'Surligner en')}
-    ${feuillet && !verrou && rs.every(r => r.startsWith(feuillet.r + '.')) ? `<div class="rang deux"><button data-o="ecouter">${rs.length > 1 ? 'Écouter' : 'Écouter d’ici'}</button><button data-o="boucle">Répéter en boucle</button></div>` : ''}
+    ${feuillet && !verrou && rs.every(r => r.startsWith(feuillet.r + '.')) ? `<div class="rang deux"><button data-o="ecouter">${rs.length > 1 ? 'Écouter' : 'Écouter d’ici'}</button><button data-o="boucle">Répéter en boucle</button></div><button class="large" data-o="moi">Lire à voix haute ${rs.length > 1 ? `à partir du verset ${rs[0].split('.')[2]}` : 'd’ici'}</button>` : ''}
     <div class="rang">${feuillet ? '<button class="grandir" data-o="mots">Choisir les mots</button>' : ''}<button class="grandir ${tous ? '' : 'principal'}" data-o="retenir">${tous ? '★ Retenu' : 'Retenir'}</button></div>
     ${verrou ? '' : `<div class="actions">${[['note', 'Note'], ['tags', 'Étiquettes'], ['etudier', 'Étudier'], ['copier', 'Copier'], ['image', 'Image'], ['partager', 'Partager']].map(([k, t]) => `<button data-o="${k}">${t}</button>`).join('')}</div>`}</div>`;
   outils.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const k = +b.dataset.m; marquerVersets(rs, commune === k ? 0 : k); sauver(); deselectionner(); });
@@ -181,6 +181,7 @@ const ACTIONS = {
   fermer: deselectionner,
   mots: () => crayon.prendre(),
   ecouter(rs, _, boucle = '') { const [l, c] = rs[0].split('.').map(Number), p = rs.map(r => r.split('.')[2] - 1); deselectionner(); parole.lancer(l, c, p[0], boucle || p.length > 1 ? { boucle, partie: p } : {}); },
+  moi(rs) { deselectionner(); moi.lancer(rs[0].split('.')[2] - 1); },
   boucle(rs) { ACTIONS.ecouter(rs, null, 'partie'); },
   retenir(rs, tous) {
     S.retenus = S.retenus.filter(x => !(tous && rs.includes(x.r)));
@@ -346,7 +347,7 @@ const parole = {
   reste: 0, depuis: 0, horloge: null, // le minuteur : temps d'écoute restant, en ms ; il ne compte que pendant qu'elle lit
   /** boucle : '' | 'verset' | 'chapitre' | 'partie'. partie : les seuls versets à lire, à partir de 0. a : le dernier chapitre à lire (« 1.9 »). avant : ce que Rhema dit d'abord. */
   async lancer(l, c, de = 0, { boucle = '', partie, a, avant } = {}) {
-    guide.finir(); if (!N) Plume.taire(); this.compter(); this.i = de;
+    moi.arreter(); guide.finir(); if (!N) Plume.taire(); this.compter(); this.i = de;
     const s = this.suite = { l, c, boucle, partie, a, liste: this.numeros(l, c, de, boucle, partie, LIVRES[l - 1][1][c - 1]) }; this.joue = true; this.compter(); this.montrer();
     if (!partie && !S.vue.ecoute) { S.vue.ecoute = true; sauver(); }
     const tous = await chapVersion(S.vue.version, l, c); if (this.suite !== s || !this.joue) return;
@@ -515,7 +516,7 @@ function htmlSemaine() {
 /* ---------- Vues ---------- */
 Object.assign(VUES, {
   async bible(l, c, cible) {
-    const p0 = passage;
+    const p0 = passage; moi.arreter();
     if (!l) {
       const lus = chapitresLus(), part = i => suite(1, nbChap(i)).filter(c => lus.has(`${i}.${c}`)).length / nbChap(i);
       const bloc = ([t, a, b]) => `<section class="pile"><h3>${t}</h3><div class="etagere">${suite(a, b).map(i => couverture(i, 0, part(i))).join('')}</div></section>`;
@@ -543,8 +544,8 @@ Object.assign(VUES, {
     if (p0 !== passage) return;
     deselectionner(); feuillet = { r, ver, vs, mot: contenu };
     poser(`${choix ? `<div class="pile"><h1>${titreChap(r)}</h1><p>Touche le verset que tu veux retenir.</p></div>` : `<div class="tete"><a class="bouton nu titre" href="#/bible/${l}">${titreChap(r)}</a><span class="grandir"></span>
-        <button data-b="version" aria-label="Version : ${VERSIONS[ver][1]}">${VERSIONS[ver][0]}</button><button data-b="mots" aria-pressed="${S.vue.mots}" aria-label="Mots d’origine">${l < 40 ? 'א' : 'α'}</button>
-        <button data-b="ecouter" aria-label="Écouter le chapitre"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/></svg></button><button data-b="aa" aria-label="Affichage du texte">Aa</button></div>`}
+        <button data-b="version" aria-label="Version : ${VERSIONS[ver][1]}">${VERSIONS[ver][0]}</button><button data-b="mots" aria-pressed="${S.vue.mots}" aria-label="Mots d’origine">${l < 40 ? 'א' : 'α'}</button><button data-b="aa" aria-label="Affichage du texte">Aa</button></div>
+        <div class="rang deux voies"><button data-b="ecouter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4h4l5 4V6l-5 4zM16.500 9a4 4 0 0 1 0 6M19 6.500a8 8 0 0 1 0 11"/></svg>Écouter</button><button data-b="moi">${icone('reciter')}Lire à voix haute</button></div>`}
       <div class="pile"><div class="texte ${S.vue.continu ? 'continu' : ''} ${choix ? 'choix' : ''}">${vs.map((t, i) => htmlVerset(r, i, colorer(`${r}.${i + 1}`, t || '—', ver, contenu && contenu(i)))).join(' ')}</div>
       ${choix ? '<a class="bouton principal large" href="#/lecture">Revenir</a>'
         : `<div class="rang entre">${p ? `<a class="bouton" href="#/bible/${p.join('/')}">‹ ${titreChap(p.join('.'))}</a>` : '<span></span>'}${s ? `<a class="bouton" href="#/bible/${s.join('/')}">${titreChap(s.join('.'))} ›</a>` : ''}</div>`}
@@ -553,13 +554,15 @@ Object.assign(VUES, {
     if (choix) return;
     const revoir = () => VUES.bible(l, c);
     $('[data-b=version]').onclick = () => {
-      ouvrirFeuille(`<div class="pile"><h2>Version</h2>${Object.entries(VERSIONS).map(([k, [, t]]) => `<button class="large ${k === ver ? 'principal' : ''}" data-v="${k}">${t}</button>`).join('')}<p class="doux petit">La lecture à voix haute suit toujours la Segond.</p></div>`);
+      ouvrirFeuille(`<div class="pile"><h2>Version</h2>${Object.entries(VERSIONS).map(([k, [, t]]) => `<button class="large ${k === ver ? 'principal' : ''}" data-v="${k}">${t}</button>`).join('')}<p class="doux petit">Pendant le blocage, la lecture suit toujours la Segond.</p></div>`);
       feuille.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { S.vue.version = b.dataset.v; sauver(); feuille.close(); parole.arreter(); revoir(); });
     };
     $('[data-b=mots]').onclick = () => { S.vue.mots = !S.vue.mots; if (S.vue.mots) { S.vue.version = 'lsg'; dire('Touche un mot souligné pour voir son origine'); } sauver(); revoir(); };
     const voulu = parole.voulu; if (voulu?.r === r) parole.lancer(l, c, voulu.partie?.[0], voulu);
     else if (N && S.vue.ecoute && !choix) setTimeout(() => { if (p0 === passage && !parole.suite) N.preparer(guide.diction(true)(vs[0] || ''), S.vue.vitesse); }, 600); // qui écoute souvent n'attend pas
     parole.voulu = null;
+    $('[data-b=moi]').onclick = () => moi.s ? moi.arreter() : moi.lancer();
+    if (moi.voulu === r) moi.lancer(0); moi.voulu = null;
     $('[data-b=ecouter]').onclick = () => parole.suite ? parole.arreter() : parole.lancer(l, c);
     $('[data-b=aa]').onclick = () => { ouvrirFeuille('<div class="pile"><h2>Affichage</h2><div id="aff" class="pile"></div></div>'); blocAffichage($('#aff'), () => $('.texte').classList.toggle('continu', S.vue.continu)); };
     // Glisser à gauche ou à droite change de chapitre.

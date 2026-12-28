@@ -985,7 +985,7 @@ function partager(t) {
 function afficher() {
   const p0 = ++passage;
   voix.arreter(); if (feuille.open) feuille.close();
-  deselectionner(); parole.arreter(); if (guide.fin && guide.page !== location.hash) guide.taire();
+  deselectionner(); parole.arreter(); moi.arreter(); if (guide.fin && guide.page !== location.hash) guide.taire();
   document.body.classList.toggle('nuit', !!S.encours?.verrou); montrerAppel();
   let h = location.hash || '#/';
   if (!S.encours?.verrou) { // première ouverture : le tutoriel, puis les réglages
