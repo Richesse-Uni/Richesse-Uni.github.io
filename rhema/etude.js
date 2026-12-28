@@ -358,7 +358,7 @@ const parole = {
     if (!window.speechSynthesis) return this.recu('erreur', 'Ce navigateur ne sait pas lire à voix haute.');
     speechSynthesis.cancel(); const n = this.n = {};
     vs.forEach((t, i) => {
-      const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; u.rate = S.vue.vitesse;
+      const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; u.rate = S.vue.vitesse; suivreMots(u);
       u.onstart = () => this.n === n && this.recu('verset', i); u.onend = () => this.n === n && this.recu('fini', i);
       speechSynthesis.speak(u);
     });

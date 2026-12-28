@@ -296,9 +296,12 @@ await js('Natif.voixChercher()'); await attendre('un fichier de voix abîmé est
 voixAbimee = false; await js('Natif.voixChercher()'); await attendre('la voix de Rhema est téléchargée', async () => (await voixRhema()).prete, 120);
 sh(`am start -n ${APP}/.MainActivity`); await pause(1500);
 await js('S.guide = false; guide.taire()'); await pause(500); // elle ne parle que sur commande, pour mesurer
-const espion = 'window.__v = []; parole.recu = (r => function (e, t) { __v.push([Date.now(), e, t]); return r.call(this, e, t); })(parole.recu);'; // note tout ce que dit la voix ; à remettre si l'application repart
+const espion = 'window.__v = []; parole.recu = (r => function (e, t) { __v.push([Date.now(), e, t]); return r.call(this, e, t); })(parole.recu); window.__b = []; Colombe.recu = (r => (e, t) => { __b.push([performance.now(), e, t]); r(e, t); })(Colombe.recu);'; // note tout ce que dit la voix ; à remettre si l'application repart
 await js(espion + 'guide.dire("Coucou ! Moi, c’est Rhema. On lit ensemble ?", () => {})');
 await attendre('Rhema parle avec sa voix', async () => await js('__v.some(x => x[1] === "fini") && !guide.fin'), 120);
+{ // Son bec suit le son : Android dit où l'on en est, et deux annonces d'une même phrase doivent s'accorder.
+  const b = await js('__b'), ecarts = b.map((x, i) => { const [ou, v, l] = x[2].split(' '); if (l || !i) return null; const [de] = b[i - 1][2].split(' '); return Math.round(+ou - (+de + (x[0] - b[i - 1][0]) * v)); }).filter(x => x !== null);
+  assert(b.length && b.every(x => x[1] === 'bouche')); assert(b.some(x => /[t-z]/.test(x[2].split(' ')[2] || '')), 'aucun volume'); console.log('✓ le bec de Rhema suit le son,', b.length, 'annonces, écarts en ms :', ecarts.join(' ') || 'aucun', '| débuts :', b.filter(x => x[2].split(' ')[2]).map(x => x[2].split(' ')[0]).join(' ')); }
 const duree = await js('__v.find(x => x[1] === "fini")[0] - __v.find(x => x[1] === "verset")[0]'); assert(duree > 1500 && duree < 60000, `durée ${duree}`);
 assert.match(await js('Natif.journal()'), /Voix de Rhema : prête en/); assert.doesNotMatch(await js('Natif.journal()'), /Voix de Rhema impossible/); console.log('✓ elle a parlé', duree / 1000, 's :', JSON.stringify(await voixRhema()));
 await js('__v = []; window.__t = Date.now(); guide.dire("Coucou ! Moi, c’est Rhema. On lit ensemble ?", () => {})'); await attendre('elle répète', async () => await js('__v.some(x => x[1] === "verset")'), 30);

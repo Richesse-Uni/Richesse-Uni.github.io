@@ -30,12 +30,13 @@ final class Parole {
     Parole(Context c, Sortie s) {
         this.c = c;
         sortie = (e, t) -> {
-            if (!"verset".equals(e)) couperMusique(false);
+            if ("fini".equals(e) || "erreur".equals(e)) couperMusique(false);
             s.dire(e, t);
         };
         colombe = new Colombe(c, sortie);
     }
 
+    private volatile JSONArray dits; // les textes en cours, pour la voix du téléphone
     private AudioFocusRequest musique;
 
     /** Une musique se met en pause pendant que Rhema parle, puis reprend. */
@@ -88,6 +89,12 @@ final class Parole {
             }
             tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                 @Override public void onStart(String id) { sortie.dire("verset", id); }
+                /** Chaque mot, quand il s'entend : le bec de Rhema le suit. Toutes les voix ne l'annoncent pas. */
+                @Override public void onRangeStart(String id, int de, int a, int image) {
+                    JSONArray l = dits;
+                    String t = l == null ? "" : l.optString(Integer.parseInt(id));
+                    if (de >= 0 && a > de && a <= t.length()) sortie.dire("mot", t.substring(de, a));
+                }
                 @Override public void onDone(String id) { sortie.dire("fini", id); }
                 @Override public void onError(String id) { sortie.dire("erreur", "La voix du téléphone s’est arrêtée."); }
             });
@@ -99,6 +106,7 @@ final class Parole {
     private void jouer() {
         if (attente == null) return;
         tts.setSpeechRate(vitesse);
+        dits = attente;
         for (int i = 0; i < attente.length(); i++)
             tts.speak(attente.optString(i), i == 0 ? TextToSpeech.QUEUE_FLUSH : TextToSpeech.QUEUE_ADD, null, String.valueOf(i));
         attente = null;
