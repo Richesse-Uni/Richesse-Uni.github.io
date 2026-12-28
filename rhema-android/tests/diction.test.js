@@ -60,3 +60,6 @@ test('un retour à la ligne est une vraie pause', () => {
 test('« conscient » garde sa fin, « ils filment » la perd', () => {
   assert.equal(dire('Vincent est conscient du récipient. Ils filment, ils assument, ils convergent vers un avis convergent.'), 'Vincent est conscient du récipient. Ils filme, ils assume, ils converge vers un avis convergent.');
 });
+test('les mots que sa voix lisait mal lui sont écrits comme ils se prononcent', () => {
+  assert.equal(require('../../rhema/diction.js').rhema('Saül et Zacharie vont à Dan. Une villa, du maïs, trente deniers.'), 'Sa-ule et Zakari vont à Dane. Une vila, du ma-ïsse, trente deniés.');
+});
