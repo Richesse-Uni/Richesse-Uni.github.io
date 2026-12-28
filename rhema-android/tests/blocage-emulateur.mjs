@@ -251,7 +251,7 @@ for (let i = 0; i < 12; i++) { const vu = couvert(); assert(!vu, 'entre deux cr�
 assert.equal(await rdvActif(), 'c1'); assert(await verrouille() && fenetre());
 await attendre(`créneau de ${cb} : il commence juste après, sans libérer le téléphone`, async () => await js('!!S.encours && S.encours.rdv === "c1" && S.encours.verrou && location.hash === "#/lecture"')); photo('creneau-suivant');
 await js('S.encours.i = S.encours.ch.length; terminer()'); await attendre('puis le téléphone se débloque', () => !fenetre());
-await js('location.hash = "#/"'); await pause(1500); photo('creneaux-du-jour'); assert.equal(await js('document.querySelectorAll(".creneaux .fait").length'), 2);
+await js('location.hash = "#/"'); try { await attendre('l’accueil montre les deux créneaux faits', async () => await js('document.querySelectorAll(".creneaux .fait").length') === 2); } catch (e) { console.log(await js('location.hash + " | passage " + passage + " | " + JSON.stringify(S.lectures.slice(-3)) + " | " + document.querySelector("#vue").innerText.slice(0, 400)')); throw e; } photo('creneaux-du-jour');
 touche(3); await attendre(`troisième créneau, ${cc}`, () => fenetre() && !couvert(), 200); assert.equal(await rdvActif(), 'c2');
 await js('Natif.sortir("c2")'); await attendre('la sortie de secours libère le téléphone', () => !fenetre());
 await js(`S.rdvs = [{ id: 'r1', h: '${plus(-5)}', n: 1, j: [0, 1, 2, 3, 4, 5, 6] }]; programmer()`);
