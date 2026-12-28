@@ -364,7 +364,7 @@ const parole = {
   },
   numeros: (l, c, de, boucle, partie, nb) => boucle === 'verset' ? [de] : partie ? partie.filter(i => i >= de) : Array.from({ length: nb - de }, (_, i) => de + i),
   taire() { this.n = null; if (N) N.seTaire(); else if (window.speechSynthesis) speechSynthesis.cancel(); },
-  arreter() { if (!this.suite) return; this.taire(); this.suite = null; this.joue = false; this.minuter(0); this.montrer(); vue.querySelector('.parle')?.classList.remove('parle'); },
+  arreter() { if (!this.suite) return; this.taire(); this.suite = null; this.joue = false; this.minuter(0); this.montrer(); this.annoncer(''); vue.querySelector('.parle')?.classList.remove('parle'); },
   async recu(e, t) {
     const s = this.suite; if (!s) return guide.recu(e, t);
     if (e === 'erreur') { this.arreter(); return dire(t); }
@@ -411,7 +411,23 @@ const parole = {
   etat() {
     const s = this.suite, el = $('#lecteur [data-e=ou]'); if (!s || !el) return;
     const m = Math.ceil(this.reste / 60000), mots = [{ verset: 'Répète ce verset', chapitre: 'Répète ce chapitre', partie: s.partie && `Répète ${titrePartie(s.partie)}` }[s.boucle], this.minute() && (m > 0 ? `encore ${duree(m)}` : 'bientôt fini')].filter(Boolean).join(', ');
-    el.innerHTML = `<strong>${titreVerset(`${s.l}.${s.c}.${this.i + 1}`)}</strong><span class="doux">${mots ? mots[0].toUpperCase() + mots.slice(1) : VERSIONS[S.vue.version][1].split(',')[0]}</span>`;
+    const titre = titreVerset(`${s.l}.${s.c}.${this.i + 1}`), sous = mots ? mots[0].toUpperCase() + mots.slice(1) : VERSIONS[S.vue.version][1].split(',')[0];
+    el.innerHTML = `<strong>${titre}</strong><span class="doux">${sous}</span>`; this.annoncer(JSON.stringify({ titre, sous, joue: this.joue }));
+  },
+  vu: '', eveil: null,
+  /** Android garde l'écoute en vie, écran éteint, et montre ses commandes sur l'écran verrouillé (Lecteur.java). Un site ne le peut pas : l'écran reste allumé. */
+  annoncer(etat) {
+    if (etat === this.vu) return; this.vu = etat;
+    if (N) return N.lecteur && N.lecteur(etat);
+    if (!navigator.wakeLock) return;
+    if (this.joue && !this.eveil) { const e = this.eveil = {}; navigator.wakeLock.request('screen').then(v => { if (this.eveil === e) { this.eveil = v; v.onrelease = () => { if (this.eveil === v) this.eveil = null; }; } else v.release(); }).catch(() => { if (this.eveil === e) this.eveil = null; }); }
+    else if (!this.joue && this.eveil) { const v = this.eveil; this.eveil = null; if (v.release) v.release(); }
+  },
+  /** Un bouton de l'écran verrouillé, les écouteurs, ou un appel. */
+  commander(ordre) {
+    const s = this.suite; if (!s) { this.vu = null; return this.annoncer(''); }
+    if (ordre === 'fin') this.arreter(); else if (ordre === 'suivant') this.sauter(1); else if (ordre === 'precedent') this.sauter(-1);
+    else if (this.joue === (ordre === 'pause')) $('#lecteur [data-e=joue]').onclick();
   },
   montrer() {
     const el = $('#lecteur'), s = this.suite; el.hidden = !s; document.body.classList.toggle('ecoute-ouverte', !!s); if (!s) return;
@@ -441,12 +457,13 @@ const parole = {
   choisirMinuteur() {
     ouvrirFeuille(`<div class="pile"><h2>Minuteur</h2><p>Combien de temps veux-tu écouter ? À la fin, Rhema termine son verset, puis s’arrête.</p><div class="deux grille-min">${MINUTEURS.map(m => `<button data-min="${m}">${duree(m)}</button>`).join('')}</div>
       <form class="rang"><label class="grandir"><span>Une autre durée, en minutes</span><input type="number" id="m-min" inputmode="numeric" min="1" max="600" placeholder="180"></label><button class="principal">Valider</button></form>
-      ${this.minute() ? '<button class="large" data-min="0">Enlever le minuteur</button>' : ''}<p class="doux petit">Le temps ne passe pas quand tu mets en pause. ${N ? 'Garde Rhema Bible à l’écran pendant l’écoute.' : 'Garde cette page ouverte pendant l’écoute.'}</p></div>`);
+      ${this.minute() ? '<button class="large" data-min="0">Enlever le minuteur</button>' : ''}<p class="doux petit">Le temps ne passe pas quand tu mets en pause. ${N ? 'Tu peux éteindre l’écran : elle continue de lire.' : 'Garde cette page ouverte pendant l’écoute.'}</p></div>`);
     const poser = m => { if (!(m >= 0 && m <= 600)) return dire('Choisis entre 1 et 600 minutes'); feuille.close(); if (!this.suite) return; this.minuter(m * 60000); this.montrer(); dire(m ? `Écoute pendant ${duree(m)}` : 'Minuteur enlevé'); };
     feuille.querySelectorAll('[data-min]').forEach(b => b.onclick = () => poser(+b.dataset.min));
     $('form', feuille).onsubmit = e => { e.preventDefault(); poser(Math.round(+$('#m-min').value) || -1); };
   },
 };
+if (N && N.lecteur) N.lecteur(''); // la page vient d'être rechargée : plus rien ne se lit
 const titrePartie = p => { const suivi = p.every((x, i) => !i || x === p[i - 1] + 1); return p.length === 1 ? `le verset ${p[0] + 1}` : suivi ? `les versets ${p[0] + 1} à ${p[p.length - 1] + 1}` : `${p.length} versets choisis`; };
 
 /* ---------- Chercher ---------- */

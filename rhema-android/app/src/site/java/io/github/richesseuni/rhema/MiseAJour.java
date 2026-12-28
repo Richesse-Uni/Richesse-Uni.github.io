@@ -138,7 +138,7 @@ public class MiseAJour extends BroadcastReceiver {
             telecharger(c, f, code);
         }
         dire("", "");
-        if (voulue || seule(c) && !MainActivity.devant) installer(c);
+        if (voulue || seule(c) && !MainActivity.devant && !Lecteur.actif()) installer(c);
     }
 
     private static void telecharger(Context c, JSONObject f, int code) throws IOException, JSONException, NoSuchAlgorithmException {

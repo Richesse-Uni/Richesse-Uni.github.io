@@ -1006,6 +1006,7 @@ window.Rhema = {
     else if (type === 'voixrhema') { voixPrete && voixPrete(); }
     else if (type === 'google') { attenteGoogle && attenteGoogle(d); }
     else if (type === 'parole') parole.recu(d.e, d.t);
+    else if (type === 'lecteur') parole.commander(d.e);
     else if (type === 'face') enFace(d.en);
     else if (type === 'appel') { appelEnCours = d.en; montrerAppel(); }
     else if (type === 'pause') { annonce.parti = Date.now(); if (guide.fin) guide.taire(); if (voix.active) { voix.active = false; voix.parle = false; voix.sur?.message('En pause.'); voix.sur?.arret(); } }

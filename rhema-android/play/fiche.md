@@ -102,7 +102,9 @@ Tout est prêt à copier. L'ordre suit celui de la Play Console.
 
 > microphone: listens to the user reading aloud during the reading session, to follow the text word by word. A persistent notification is shown, and listening stops when the reading ends.
 
-La même vidéo peut servir pour les deux.
+> mediaPlayback: reads the Bible aloud when the user presses play, and keeps going with the screen off, like an audiobook. Playback controls are shown in the notification and on the lock screen. It stops when the user presses stop, when the text ends, or when the sleep timer runs out.
+
+La même vidéo peut servir pour les deux premiers. Pour « mediaPlayback », montrer : ouvrir un chapitre, toucher le haut-parleur, éteindre l'écran, puis utiliser Pause sur l'écran verrouillé.
 
 ## 6. Après le test interne
 

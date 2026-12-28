@@ -295,6 +295,16 @@ await js('__v = []; document.querySelector("[data-e=\\"vers+\\"]").click()'); aw
 await js('__v = []; parole.repeter("verset")'); await attendre('un verset en boucle', async () => await js('parole.i === 1 && parole.suite.boucle === "verset" && __v.filter(x => x[1] === "fini").length >= 2'), 120);
 await js('parole.minuter(1000)'); await attendre('le minuteur arrête l’écoute', async () => await js('!parole.suite && document.querySelector("#lecteur").hidden'), 60);
 { const n = await js('__v.length'); await pause(5000); assert.equal(await js('__v.length'), n); console.log('✓ et elle ne reprend pas'); }
+// Écran éteint : elle continue d'un chapitre à l'autre, et les boutons des écouteurs commandent.
+const lecteur = () => /Lecteur[^]*?isForeground=true/.test(sh(`dumpsys activity services ${APP}/.Lecteur`)), eteint = () => /mWakefulness=(Asleep|Dozing)/.test(sh('dumpsys power | grep mWakefulness='));
+await attendre('le service d’écoute s’arrête avec elle', () => !lecteur(), 20);
+await js('__v = []; parole.voulu = { r: "19.117" }; location.hash = "#/"; setTimeout(() => { parole.voulu = { r: "19.117" }; location.hash = "#/bible/19/117"; }, 500)'); await attendre('le service d’écoute démarre', async () => lecteur() && await js('__v.some(x => x[1] === "verset")'), 60);
+touche(223); await attendre('(écran éteint)', eteint, 20);
+await attendre('écran éteint : elle passe au chapitre suivant', async () => await js('!!parole.suite && parole.suite.c === 118 && parole.i >= 2'), 180); assert(eteint(), 'l’écran s’est rallumé');
+touche(127); await attendre('écouteurs : pause', async () => await js('!!parole.suite && !parole.joue'), 20); { const n = await js('__v.length'); await pause(5000); assert.equal(await js('__v.length'), n); }
+{ const i = await js('parole.i'); touche(126); await attendre('écouteurs : reprise', async () => await js('parole.joue && __v.at(-1)[1] === "verset"'), 60); await js('__v = []'); touche(87); await attendre('écouteurs : verset suivant', async () => await js(`parole.i > ${i} && __v.some(x => x[1] === "verset")`), 60); }
+assert(eteint(), 'l’écran s’est rallumé'); touche(224); await pause(1000); sh('wm dismiss-keyguard'); await pause(1000);
+await js('parole.arreter()'); await attendre('fin de l’écoute : plus de service', () => !lecteur(), 20);
 await js('S.guide = false; location.hash = "#/"'); await pause(1000);
 await js('__v = []; Natif.lire(JSON.stringify(["Louez l’Éternel, vous toutes les nations.", "", "Louez l’Éternel !"]), 1.25)');
 if (!(await voixRhema()).lente) await attendre('elle lit les versets l’un après l’autre', async () => (await js('__v.map(x => x[1] + x[2]).join(" ")')) === 'verset0 fini0 verset1 fini1 verset2 fini2', 120);
