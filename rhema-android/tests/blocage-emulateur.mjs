@@ -38,8 +38,9 @@ const photo = nom => writeFileSync(`${DOSSIER}/${String(++n).padStart(2, '0')}-$
 // Le journal d'Android, recopié au fur et à mesure : il reste lisible même si le téléphone disparaît.
 const journal = () => { const f = openSync(`${DOSSIER}/logcat.txt`, 'a'); spawn('adb', ['logcat', '-v', 'time'], { stdio: ['ignore', f, f], detached: true }).unref(); };
 // Android lui-même a planté et s'est relancé ? La cause est dans son journal, même quand l'essai passe.
-function plantages() {
-  try { console.log('Plantages du système :\n' + execFileSync('sh', ['-c', `grep -a -A45 'FATAL EXCEPTION IN SYSTEM PROCESS' ${DOSSIER}/logcat.txt | grep -a 'AndroidRuntime' | cut -c1-260 | awk '!vu[$0]++' | head -120`], { encoding: 'utf8' })); } catch (e) { console.log(e.message); }
+function plantages() { // la mémoire « crash » du téléphone garde la pile ; le journal recopié s'arrête au redémarrage
+  for (const c of ['logcat -d -b crash -v time | grep -a -A45 "FATAL EXCEPTION IN SYSTEM PROCESS" | tail -100', 'logcat -d -v time | grep -a -B70 "FATAL EXCEPTION IN SYSTEM PROCESS" | tail -75'])
+    try { console.log('Plantages du système :\n' + adb(['shell', c], { timeout: 20000 }).split('\n').map(l => l.slice(0, 260)).join('\n')); } catch (e) { if (e.stderr || e.code) console.log('(aucun, ou journal illisible)', e.code || '', String(e.stderr || '').trim()); }
 }
 process.on('exit', plantages);
 function diagnostic() {
