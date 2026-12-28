@@ -410,7 +410,14 @@ if (+sh('getprop ro.build.version.sdk') >= 31) {
   adb(['install', '-r', nouvelleCle]); console.log('✓ la nouvelle clé prend la suite de l’ancienne');
 }
 for (const [quoi, apk] of [['l’ancienne clé publique', process.argv[3]], ['la clé d’un imposteur', imposteur]]) {
-  let refus = ''; try { adb(['install', '-r', apk]); } catch (e) { refus = e.message + e.stderr + e.stdout; }
+  let refus = '';
+  for (let i = 0; i < 3; i++) {
+    refus = ''; try { adb(['install', '-r', apk]); } catch (e) { refus = e.message + e.stderr + e.stdout; }
+    // Android 11 plante parfois de lui-même après une installation (RoleControllerService, sans rapport avec Rhema) : il n'a alors rien répondu. On attend son retour et on repose la question.
+    if (!/Broken pipe|Can't find service|DeadSystem|DeadObject/.test(refus)) break;
+    console.log('(Android a redémarré pendant l’installation, on recommence)'); await pause(5000);
+    await attendre('(Android est revenu)', () => sh('getprop sys.boot_completed').trim() === '1' && /package:/.test(sh(`pm path ${APP}`)), 120); await pause(10000);
+  }
   assert.match(refus, /INSTALL_FAILED_UPDATE_INCOMPATIBLE|signatures do not match/); console.log(`✓ une mise à jour signée par ${quoi} est refusée`);
 }
 serveur.close(); await pause(4000);
