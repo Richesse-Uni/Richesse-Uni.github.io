@@ -206,9 +206,10 @@ final class Colombe {
         g.setSpeed(DEBIT); // la vitesse choisie s'applique au son, dans « chanter » : lui demander un autre débit abîme les mots
         g.setExtra(new HashMap<>(Collections.singletonMap("lang", "fr")));
         g.setNumSteps(presse ? PAS_VITE : PAS);
+        String net = t.replace(". ", ". . "); // d'un seul point, elle s'arrêtait mal une fois sur cinq
         float[] brut = null;
-        if (ponctue || !presse) brut = sansElan(voix.generateWithConfig(ELAN + t, g).getSamples(), hz);
-        if (brut == null) brut = voix.generateWithConfig(t, g).getSamples();
+        if (ponctue || !presse) brut = sansElan(voix.generateWithConfig(ELAN + net, g).getSamples(), hz);
+        if (brut == null) brut = voix.generateWithConfig(net, g).getSamples();
         long mis = SystemClock.elapsedRealtime() - t1;
         float[] x = ponctuer(finir(brut, hz), t, hz * LEGER, fin && !ponctue ? .6 : 0);
         double duree = x.length / (hz * LEGER);

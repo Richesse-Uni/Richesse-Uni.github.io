@@ -101,6 +101,7 @@ const Diction = (() => {
   const SONS = Object.assign(Object.create(null), {
     face: 'façe', faces: 'façes', chœur: 'cœur', chœurs: 'cœurs', écho: 'éko', échos: 'ékos', chaos: 'kao', outil: 'outi', outils: 'outis', torrent: 'torrant', torrents: 'torrants', éphod: 'éfode', amer: 'amère', amers: 'amères', festin: 'festain', festins: 'festains',
     fille: 'fiye', filles: 'fiyes', coqs: 'coq', satan: 'satant', jéricho: 'jériko', canaan: 'cana-an', baal: 'bahale', baals: 'bahales', antioche: 'enntioche', achaïe: 'akaï', roboam: 'roboâme', jéroboam: 'jéroboâme', ésaü: 'ésa-u', esther: 'estère', ather: 'atère', jéther: 'jétère', hépher: 'héfère', épher: 'éfère', sépher: 'séfère', nun: 'noune', lot: 'lotte', ézéchiel: 'ézékiel', ézéchias: 'ézékiasse', barnabas: 'barnabasse', joas: 'joasse', naaman: 'nahaman', nachor: 'nakor', jochanan: 'jokanan',
+    maïs: 'ma-ïsse', fief: 'fièfe', fiefs: 'fièfes', tram: 'trame', trams: 'trames', chienne: 'chiène', chiennes: 'chiènes', daim: 'dain', daims: 'dains', deniers: 'deniés', habacuc: 'abakuk', zacharie: 'zakari', saül: 'sa-ule', dan: 'dane',
   });
   const NOM_ER = /(^|[^\p{L}])(Abn|As|Hé?b|Éb|Éliéz|Guéz|Jaez|Hadaréz|Hadadéz|Abiéz|Ahiéz|Éz|Guéb|Imm|Gom|Scharets|Kedorlaom|Éd|Éts|Bék|Bets|Schém|Pilnés|Pilés|An|Jets)er(?!\p{L})/gu; // sinon : « gommé », « abné »
   const COMME = (m, s) => /^\p{Lu}/u.test(m) ? s[0].toUpperCase() + s.slice(1) : s;
