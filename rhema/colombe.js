@@ -157,7 +157,7 @@ void main(){
     if (vivantes.some(v => t - v.reveil < 60000)) boucle = requestAnimationFrame(tour); // après une minute sans rien, elle se pose
   }
   /** Les Rhema qui viennent d'apparaître dans la page. */
-  function chercher() { document.querySelectorAll('.colombe').forEach(b => { if (!vivantes.some(v => v.boite === b)) vivantes.push(new Vivante(b)); }); lancer(); }
+  function chercher() { vivantes = vivantes.filter(v => v.boite.isConnected); document.querySelectorAll('.colombe').forEach(b => { if (!vivantes.some(v => v.boite === b)) vivantes.push(new Vivante(b)); }); lancer(); }
 
   return {
     POSES, mouvements,

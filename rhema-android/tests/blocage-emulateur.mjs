@@ -285,7 +285,8 @@ await js('Natif.voixChercher()'); await attendre('un fichier de voix abîmé est
 voixAbimee = false; await js('Natif.voixChercher()'); await attendre('la voix de Rhema est téléchargée', async () => (await voixRhema()).prete, 120);
 sh(`am start -n ${APP}/.MainActivity`); await pause(1500);
 await js('S.guide = false; guide.taire()'); await pause(500); // elle ne parle que sur commande, pour mesurer
-await js('window.__v = []; parole.recu = (r => function (e, t) { __v.push([Date.now(), e, t]); return r.call(this, e, t); })(parole.recu); guide.dire("Coucou ! Moi, c’est Rhema. On lit ensemble ?", () => {})');
+const espion = 'window.__v = []; parole.recu = (r => function (e, t) { __v.push([Date.now(), e, t]); return r.call(this, e, t); })(parole.recu);'; // note tout ce que dit la voix ; à remettre si l'application repart
+await js(espion + 'guide.dire("Coucou ! Moi, c’est Rhema. On lit ensemble ?", () => {})');
 await attendre('Rhema parle avec sa voix', async () => await js('__v.some(x => x[1] === "fini") && !guide.fin'), 120);
 const duree = await js('__v.find(x => x[1] === "fini")[0] - __v.find(x => x[1] === "verset")[0]'); assert(duree > 1500 && duree < 60000, `durée ${duree}`);
 assert.match(await js('Natif.journal()'), /Voix de Rhema : prête en/); assert.doesNotMatch(await js('Natif.journal()'), /Voix de Rhema impossible/); console.log('✓ elle a parlé', duree / 1000, 's :', JSON.stringify(await voixRhema()));
@@ -325,7 +326,7 @@ await js('parole.arreter()'); await attendre('fin de l’écoute : plus de servi
   await elle('animations coupées : Rhema parle sans bouger', e => e.calme && !e.vit && !e.marche); await js('guide.taire(); S.guide = false; sauver(); location.hash = "#/"'); await pause(1000);
   sh('settings put global animator_duration_scale 1'); touche(3); await pause(2000); sh(`kill ${sh(`pidof ${APP}`).trim()}`); await pause(3000); sh(`am start -n ${APP}/.MainActivity`); // le moteur web lit ce réglage à son démarrage
   await attendre('(l’application repart)', async () => await js('!!window.Colombe || typeof Colombe !== "undefined"'), 40); await pause(1500);
-  await elle('Rhema bouge en parlant, ou reste une image', e => !e.calme && (e.vit && e.marche || e.panne)); photo('colombe'); await js('guide.taire()'); sh('settings put global animator_duration_scale 0'); await adbd('unroot'); }
+  await elle('Rhema bouge en parlant, ou reste une image', e => !e.calme && (e.vit && e.marche || e.panne)); photo('colombe'); await js('guide.taire(); ' + espion); sh('settings put global animator_duration_scale 0'); await adbd('unroot'); }
 await js('S.guide = false; location.hash = "#/"'); await pause(1000);
 await js('__v = []; Natif.lire(JSON.stringify(["Louez l’Éternel, vous toutes les nations.", "", "Louez l’Éternel !"]), 1.25)');
 if (!(await voixRhema()).lente) await attendre('elle lit les versets l’un après l’autre', async () => (await js('__v.map(x => x[1] + x[2]).join(" ")')) === 'verset0 fini0 verset1 fini1 verset2 fini2', 120);
