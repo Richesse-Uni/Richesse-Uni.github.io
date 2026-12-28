@@ -122,7 +122,7 @@ await js('location.hash = "#/bible"');
 await attendre('la Bible est affichée', async () => await js('location.hash === "#/bible" && !!document.querySelector("#vue").children.length'), 40); await pause(1000);
 await attendre('Rhema reçoit les touches', () => {
   const f = sh('dumpsys window | grep mCurrentFocus'); if (f.includes(`${APP}/`)) return true;
-  if (f.includes('Not Responding') && !f.includes(`Not Responding: ${APP}`)) { console.log('(message d’une autre appli fermé)', f.trim().slice(0, 200)); sh('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS'); }
+  if (f.includes('Not Responding') && !f.includes(`Not Responding: ${APP}`)) { console.log('(message d’une autre appli fermé)', f.trim().slice(0, 200)); sh('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS'); const p = f.match(/Not Responding: ([\w.]+)/)?.[1]; if (p && p !== 'com.android.systemui') sh(`am force-stop ${p}`); } // l'écran d'accueil de l'émulateur se fige parfois : son message ne part qu'avec lui
 }, 60);
 try { touche(4); } catch (e) { console.log('(la touche Retour n’a pas abouti)', e.code || e.status, e.stderr); }
 await attendre('la touche Retour revient en arrière dans l’application', async () => /^(#\/)?$/.test(await js('location.hash')) && devant() === APP, 30);
@@ -305,6 +305,7 @@ touche(127); await attendre('écouteurs : pause', async () => await js('!!parole
 { const i = await js('parole.i'); touche(126); await attendre('écouteurs : reprise', async () => await js('parole.joue && __v.at(-1)[1] === "verset"'), 60); await js('__v = []'); touche(87); await attendre('écouteurs : verset suivant', async () => await js(`parole.i > ${i} && __v.some(x => x[1] === "verset")`), 60); }
 assert(eteint(), 'l’écran s’est rallumé'); touche(224); await pause(1000); sh('wm dismiss-keyguard'); await pause(1000);
 await js('parole.arreter()'); await attendre('fin de l’écoute : plus de service', () => !lecteur(), 20);
+await js('S.guide = true; location.hash = "#/sujet/peur"'); await attendre('Rhema bouge en parlant, ou reste une image', async () => { const e = JSON.parse(await js('JSON.stringify({ ...Colombe.etat(), vit: !!document.querySelector(".colombe.vit canvas"), image: document.querySelector(".colombe img")?.naturalWidth > 0 })')); if (e.image && e.parle === 'guide' && (e.vit || e.panne)) { console.log('  ', JSON.stringify(e)); return true; } }, 30); photo('colombe');
 await js('S.guide = false; location.hash = "#/"'); await pause(1000);
 await js('__v = []; Natif.lire(JSON.stringify(["Louez l’Éternel, vous toutes les nations.", "", "Louez l’Éternel !"]), 1.25)');
 if (!(await voixRhema()).lente) await attendre('elle lit les versets l’un après l’autre', async () => (await js('__v.map(x => x[1] + x[2]).join(" ")')) === 'verset0 fini0 verset1 fini1 verset2 fini2', 120);

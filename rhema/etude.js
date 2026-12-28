@@ -417,7 +417,7 @@ const parole = {
   vu: '', eveil: null,
   /** Android garde l'écoute en vie, écran éteint, et montre ses commandes sur l'écran verrouillé (Lecteur.java). Un site ne le peut pas : l'écran reste allumé. */
   annoncer(etat) {
-    if (etat === this.vu) return; this.vu = etat;
+    if (etat === this.vu) return; this.vu = etat; Colombe.voix(etat && this.joue ? 'bible' : '');
     if (N) return N.lecteur && N.lecteur(etat);
     if (!navigator.wakeLock) return;
     if (this.joue && !this.eveil) { const e = this.eveil = {}; navigator.wakeLock.request('screen').then(v => { if (this.eveil === e) { this.eveil = v; v.onrelease = () => { if (this.eveil === v) this.eveil = null; }; } else v.release(); }).catch(() => { if (this.eveil === e) this.eveil = null; }); }
@@ -432,7 +432,7 @@ const parole = {
   montrer() {
     const el = $('#lecteur'), s = this.suite; el.hidden = !s; document.body.classList.toggle('ecoute-ouverte', !!s); if (!s) return;
     const b = (k, i, t, nom, actif) => `<button class="nu" data-e="${k}" aria-label="${nom}" ${actif === undefined ? '' : `aria-pressed="${actif}"`}>${icone(i)}<span aria-hidden="true">${t}</span></button>`;
-    el.innerHTML = `<div class="rang">${pochette(s.l)}<span class="grandir petit" data-e="ou"></span><button data-e="vite" aria-label="Vitesse">${String(S.vue.vitesse).replace('.', ',')} ×</button><button class="nu" data-e="fin" aria-label="Arrêter l’écoute">✕</button></div>
+    el.innerHTML = `<div class="rang">${Colombe.image('lecture', 52, '')}<span class="grandir petit" data-e="ou"></span><button data-e="vite" aria-label="Vitesse">${String(S.vue.vitesse).replace('.', ',')} ×</button><button class="nu" data-e="fin" aria-label="Arrêter l’écoute">✕</button></div>
       <div class="touches">${b('boucle', 'boucle', 'Répéter', 'Répéter en boucle', !!s.boucle)}${b('chap-', 'debut', 'Chapitre', 'Chapitre précédent')}${b('vers-', 'arriere', 'Verset', 'Verset précédent')}<button data-e="joue" class="principal rond" aria-label="${this.joue ? 'Pause' : 'Reprendre l’écoute'}">${icone(this.joue ? 'pause' : 'jouer')}</button>${b('vers+', 'avant', 'Verset', 'Verset suivant')}${b('chap+', 'bout', 'Chapitre', 'Chapitre suivant')}${b('minuteur', 'minuteur', 'Minuteur', 'Minuteur', this.minute())}</div>`;
     this.etat();
     const quand = (k, f) => { $(`[data-e="${k}"]`, el).onclick = f; };

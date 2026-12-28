@@ -42,7 +42,7 @@ function parler(c = etatRhema(), quoi = Mascotte.situation(S.profil, c)) {
 // D'abord ce que Rhema en dit, avec ses mots. Puis le vrai texte de la Bible, entre guillemets, avec sa référence et son contexte.
 const insecable = t => t.replace(/ ([?!:;»])/g, '\u00a0$1').replace(/« /g, '«\u00a0');
 const motRhema = async m => m.ref ? `<figure class="redit">${m.parole ? `<p>${esc(insecable(m.parole))}</p>` : ''}<blockquote class="bible">«\u00a0${esc(await texteVerset(m.ref))}\u00a0»</blockquote><figcaption><a href="${lienVerset(m.ref)}">Lire ${titreVerset(m.ref)} dans la Bible</a>${m.contexte ? `<span>${m.contexte}</span>` : ''}</figcaption></figure>` : '';
-const bulle = (m, suite = '') => `<div class="phare rhema"><div class="rang"><img src="mascotte/${m.pose}.webp" width="104" height="104" alt="Rhema, la colombe"><p class="bulle">${esc(insecable(m.texte))}</p></div>${suite}</div>`;
+const bulle = (m, suite = '') => `<div class="phare rhema"><div class="rang">${Colombe.image(m.pose)}<p class="bulle">${esc(insecable(m.texte))}</p></div>${suite}</div>`;
 
 const ECOUTER = '<button class="large" data-r="redire">Écouter Rhema</button>';
 /** Après avoir posé la page : elle dit sa bulle, s'il y en a une ; sinon, elle finit de parler de la page d'avant. */

@@ -163,7 +163,7 @@ const guide = {
   dire(t, fin, entier) {
     this.finir();
     if (S.guide === false && !fin) return;
-    this.fin = fin || null;
+    this.fin = fin || null; Colombe.voix('guide');
     if (N) return N.parler(this.diction()(t), Diction.dire(t)); // le second texte : pour la voix du téléphone, si celle de Rhema s'arrête
     if (window.speechSynthesis) speechSynthesis.cancel();
     if (!Plume.dire(t, { nom: S.nom, livres: LIVRES.map(x => x[0]), entier, fin: () => this.finir(), autrement: () => this.navigateur(t) })) this.navigateur(t);
@@ -179,7 +179,7 @@ const guide = {
     if (window.speechSynthesis) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; this.u = u; u.onend = u.onerror = () => { if (this.u === u) this.finir(); }; speechSynthesis.speak(u); }
     else { this.finir(); if (fin) dire('Ce navigateur ne sait pas lire à voix haute.'); }
   },
-  finir() { const f = this.fin; this.fin = this.u = null; if (f) f(); },
+  finir() { const f = this.fin; this.fin = this.u = null; Colombe.voix(''); if (f) f(); },
   taire() { this.finir(); if (N) return N.seTaire(); Plume.taire(); if (window.speechSynthesis) speechSynthesis.cancel(); },
   recu(e, t) { if (e === 'erreur' && this.fin) dire(t); if (e !== 'verset') this.finir(); },
   /** Les mots de Rhema quand le téléphone se bloque. Ils changent à chaque lecture. */
@@ -561,7 +561,7 @@ const VUES = {
       <section class="carte pile"><h2>Mon profil</h2><div id="b-photo"></div>
         <label><span>Prénom</span><input type="text" id="nom" autocomplete="given-name" value="${esc(S.nom)}"></label>
         ${Compte.ouvert() ? '<div id="b-compte" class="pile"></div>' : ''}</section>
-      <a class="phare bloc ligne-rhema" href="#/rhema"><img src="mascotte/clin.webp" width="72" height="72" alt=""><span><strong>Rhema et moi</strong><span class="doux petit">Mes motivations, ses rappels, mon chemin</span></span></a>
+      <a class="phare bloc ligne-rhema" href="#/rhema">${Colombe.image('clin', 72, '')}<span><strong>Rhema et moi</strong><span class="doux petit">Mes motivations, ses rappels, mon chemin</span></span></a>
       <section class="pile"><h2>Mes créneaux de lecture</h2><div id="b-rdv" class="pile"></div></section>
       <section class="pile"><h2>Mon parcours</h2><div id="b-parcours" class="pile"></div></section>
       <section class="pile"><h2>Blocage du téléphone</h2><div id="b-blocage" class="pile"></div></section>

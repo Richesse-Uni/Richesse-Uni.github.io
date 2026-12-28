@@ -73,6 +73,14 @@ Règles : ni honte, ni peur, ni promesse au nom de Dieu ; ce que la personne lui
 
 Les images sont dans `rhema/mascotte/`, toujours posées sur un fond sombre. `logo-rhema.webp` et `icone-*.png` sont le logo entier (Rhema tient sa Bible). Pour l'icône Android, le logo fait 294 px sur 432, un peu plus que la partie visible (288) : le cadre doré du bord disparaît et l'anneau reste entier, quelle que soit la forme choisie par le téléphone.
 
+### Elle bouge
+
+`rhema/colombe.js` déforme ses dessins en direct (WebGL, sans bibliothèque) : elle respire, cligne des yeux, bat des ailes, et son bec suit sa voix (`Colombe.voix`). `POSES` dit où sont la tête, les ailes, les yeux et le bec de chaque dessin.
+
+- Après avoir changé un dessin ou un « bec » : `donnees/becs.py` refait `mascotte/becs.webp`, les plumes cachées sous le bec ouvert et le bas du bec découpé.
+- Elle fête les étapes (`Mascotte.ETAPES` : 3, 7, 14… jours de suite), un livre ou un parcours fini. La toucher la fait sautiller et répéter.
+- L'image reste immobile sans carte graphique, sur un téléphone trop lent, ou si la personne a demandé moins d'animations. Rien ne tourne pendant que le micro écoute, ni quand elle n'est pas à l'écran ; sans voix ni toucher, elle se pose après une minute.
+
 ## Chercher par situation
 
 `rhema/sujets.js` contient les sujets (la honte, la pureté, le mariage…), leurs versets avec les mots de Rhema, les grandes histoires de la Bible, et les mots qui permettent de comprendre une demande (`trouver`). Les pages sont dans `compagne.js` (`#/sujet/…`, `#/histoires`) et `etude.js` (`#/chercher`).
