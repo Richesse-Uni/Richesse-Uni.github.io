@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Ne plus recevoir les e-mails de Rhema Bible</title>
+<link rel="icon" href="icone-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="pile-l">
+  <div class="pile"><h1>Ne plus recevoir les e-mails de Rhema</h1>
+    <p id="etat" aria-live="polite">Touche le bouton, et Rhema ne t’écrira plus. Ton compte, tes notes et ta progression ne changent pas.</p></div>
+  <button class="principal large" id="arreter">Ne plus recevoir ces messages</button>
+  <p><a href="./">Ouvrir Rhema Bible</a></p>
+</main>
+<script src="compte.js"></script>
+<script>
+(() => {
+  const b = document.getElementById('arreter'), dire = t => { document.getElementById('etat').textContent = t; };
+  const [uid, j] = location.hash.slice(1).split('.');
+  if (!/^[\w-]{1,128}$/.test(uid || '') || !/^[\w-]{1,64}$/.test(j || '')) { b.hidden = true; return dire('Ce lien est incomplet. Ouvre-le de nouveau depuis le message, ou va dans Réglages, puis Mon compte.'); }
+  const f = Compte.config, hote = f.essai ? f.essai.donnees : 'https://firestore.googleapis.com';
+  b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const r = await fetch(`${hote}/v1/projects/${f.projet}/databases/(default)/documents/arrets?documentId=${uid}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ fields: { j: { stringValue: j } } }) });
+      if (!r.ok && r.status !== 409) throw new Error(r.status); // 409 : déjà demandé
+      b.hidden = true; dire('C’est fait. Rhema ne t’écrira plus. Si tu changes d’avis : Réglages, puis Mon compte.');
+    } catch (e) { b.disabled = false; dire(+e.message ? 'Ce lien ne marche plus. Va dans Réglages, puis Mon compte.' : 'Vérifie Internet, puis réessaie.'); }
+  };
+})();
+</script>
+</body>
+</html>

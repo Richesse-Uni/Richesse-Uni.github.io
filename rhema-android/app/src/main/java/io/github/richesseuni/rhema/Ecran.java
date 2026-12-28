@@ -179,6 +179,7 @@ final class Ecran {
     private void poser(ViewGroup ou, Context base) {
         if (web.getParent() != null) ((ViewGroup) web.getParent()).removeView(web);
         contexte.setBaseContext(base);
+        web.setVerticalScrollBarEnabled(base != c); // Android la montre un instant chaque fois que la page change de fenêtre : jamais pendant le blocage
         ou.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         web.requestFocus();
     }

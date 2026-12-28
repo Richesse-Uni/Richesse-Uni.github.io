@@ -11,7 +11,7 @@ const OBJECTIF = 3, CHAPITRES = 1189, VERSETS_JOUR = 3;
 
 /* ---------- État ---------- */
 const DEFAUT = {
-  nom: '', photo: '', pret: false, arme: false, voixOk: false, exiger3: false,
+  nom: '', photo: '', courriel: '', pret: false, arme: false, voixOk: false, exiger3: false,
   rdvs: [{ id: 'r1', h: '06:00', n: 3, j: [1, 2, 3, 4, 5, 6, 0] }],
   parcours: 'bible', pos: [1, 1], encours: null,
   lectures: [], journal: [], marques: {}, traits: {}, retenus: [], notes: [], tags: {}, histo: [],

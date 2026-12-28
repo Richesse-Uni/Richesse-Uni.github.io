@@ -30,7 +30,7 @@ function couvert() {
   const nuit = (x, y) => NUIT.every((v, i) => Math.abs(b[o + (y * l + x) * 4 + i] - v) <= 2);
   const bords = [.1, .3, .5, .7, .9].flatMap(x => [2, 40].map(y => [Math.round(l * x), y])).concat([2, h >> 2, h >> 1, h - 200].flatMap(y => [[3, y], [l - 4, y]]));
   const ratees = bords.filter(([x, y]) => !nuit(x, y));
-  return ratees.length <= 2 ? '' : 'autre chose que l’écran de nuit : ' + ratees.map(([x, y]) => `${x},${y}=${[...b.subarray(o + (y * l + x) * 4, o + (y * l + x) * 4 + 3)].join('/')}`).join(' '); // l'encoche de l'appareil peut masquer un point ou deux
+  return ratees.length <= 2 ? '' : 'autre chose que l’écran de nuit : ' + ratees.map(([x, y]) => `${x},${y}=${[...b.subarray(o + (y * l + x) * 4, o + (y * l + x) * 4 + 3)].join('/')}, large de ${(() => { let g = x, d = x; while (g > 0 && !nuit(g - 1, y)) g--; while (d < l - 1 && !nuit(d + 1, y)) d++; return d - g + 1; })()} points`).join(' '); // l'encoche de l'appareil peut masquer un point ou deux
 }
 process.on('uncaughtException', e => { console.log(e.stack); diagnostic(); process.exit(1); }); // toujours un relevé, quel que soit l'échec
 let n = 0;
@@ -296,13 +296,14 @@ await js('__v = []; parole.repeter("verset")'); await attendre('un verset en bou
 await js('parole.minuter(1000)'); await attendre('le minuteur arrête l’écoute', async () => await js('!parole.suite && document.querySelector("#lecteur").hidden'), 60);
 { const n = await js('__v.length'); await pause(5000); assert.equal(await js('__v.length'), n); console.log('✓ et elle ne reprend pas'); }
 // Écran éteint : elle continue d'un chapitre à l'autre, et les boutons des écouteurs commandent.
-const lecteur = () => /Lecteur[^]*?isForeground=true/.test(sh(`dumpsys activity services ${APP}/.Lecteur`)), eteint = () => /mWakefulness=(Asleep|Dozing)/.test(sh('dumpsys power | grep mWakefulness='));
+const lecteur = () => /Lecteur[^]*?isForeground=true/.test(sh(`dumpsys activity services ${APP}/.Lecteur`)), media = k => sh(`cmd media_session dispatch ${k}`), // le chemin des écouteurs : une touche de clavier attendrait une fenêtre, et il n'y en a pas
+  eteint = () => /mWakefulness=(Asleep|Dozing)/.test(sh('dumpsys power | grep mWakefulness='));
 await attendre('le service d’écoute s’arrête avec elle', () => !lecteur(), 20);
 await js('__v = []; parole.voulu = { r: "19.117" }; location.hash = "#/"; setTimeout(() => { parole.voulu = { r: "19.117" }; location.hash = "#/bible/19/117"; }, 500)'); await attendre('le service d’écoute démarre', async () => lecteur() && await js('__v.some(x => x[1] === "verset")'), 60);
 touche(223); await attendre('(écran éteint)', eteint, 20);
 await attendre('écran éteint : elle passe au chapitre suivant', async () => await js('!!parole.suite && parole.suite.c === 118 && parole.i >= 2'), 180); assert(eteint(), 'l’écran s’est rallumé');
-touche(127); await attendre('écouteurs : pause', async () => await js('!!parole.suite && !parole.joue'), 20); { const n = await js('__v.length'); await pause(5000); assert.equal(await js('__v.length'), n); }
-{ const i = await js('parole.i'); touche(126); await attendre('écouteurs : reprise', async () => await js('parole.joue && __v.at(-1)[1] === "verset"'), 60); await js('__v = []'); touche(87); await attendre('écouteurs : verset suivant', async () => await js(`parole.i > ${i} && __v.some(x => x[1] === "verset")`), 60); }
+media('pause'); await attendre('écouteurs : pause', async () => await js('!!parole.suite && !parole.joue'), 20); { const n = await js('__v.length'); await pause(5000); assert.equal(await js('__v.length'), n); }
+{ const i = await js('parole.i'); media('play'); await attendre('écouteurs : reprise', async () => await js('parole.joue && __v.at(-1)[1] === "verset"'), 60); await js('__v = []'); media('next'); await attendre('écouteurs : verset suivant', async () => await js(`parole.i > ${i} && __v.some(x => x[1] === "verset")`), 60); }
 assert(eteint(), 'l’écran s’est rallumé'); touche(224); await pause(1000); sh('wm dismiss-keyguard'); await pause(1000);
 await js('parole.arreter()'); await attendre('fin de l’écoute : plus de service', () => !lecteur(), 20);
 await js('S.guide = true; location.hash = "#/sujet/peur"'); await attendre('Rhema bouge en parlant, ou reste une image', async () => { const e = JSON.parse(await js('JSON.stringify({ ...Colombe.etat(), vit: !!document.querySelector(".colombe.vit canvas"), image: document.querySelector(".colombe img")?.naturalWidth > 0 })')); if (e.image && e.parle === 'guide' && (e.vit || e.panne)) { console.log('  ', JSON.stringify(e)); return true; } }, 30); photo('colombe');

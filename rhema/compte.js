@@ -3,7 +3,8 @@
    Ces trois valeurs sont publiques par nature ; ce qui protège les données, ce sont les règles (rhema-android/firestore.rules). */
 'use strict';
 
-const FIREBASE = { cle: 'AIzaSyCiK_OKF_HV0bX07SGcivKC0uz8cfQO7Vw', projet: 'rhema-bible-e704a', google: '1088203642929-q20k2o8fevi27oce28m08n30shpva8a5.apps.googleusercontent.com' };
+const FIREBASE = { cle: 'AIzaSyCiK_OKF_HV0bX07SGcivKC0uz8cfQO7Vw', projet: 'rhema-bible-e704a', google: '1088203642929-q20k2o8fevi27oce28m08n30shpva8a5.apps.googleusercontent.com',
+  courriel: false }; // true quand l'envoi des e-mails est réglé : voir rhema-courrier/README.md
 
 const Compte = (() => {
   /* ---------- Fusion : ce qui a changé ici, ce qui a changé ailleurs, par rapport à la dernière synchronisation ---------- */
@@ -14,7 +15,7 @@ const Compte = (() => {
     retenus: [x => x.r, (a, b) => (a.d || '').localeCompare(b.d || '')],
   };
   const OBJETS = ['marques', 'traits', 'tags', 'vue', 'profil'];
-  const VALEURS = ['nom', 'photo', 'pret', 'exiger3', 'guide', 'rdvs', 'parcours', 'pos', 'histo']; // le reste dépend du téléphone (autorisations, lecture en cours)
+  const VALEURS = ['nom', 'photo', 'pret', 'exiger3', 'guide', 'rdvs', 'parcours', 'pos', 'histo', 'courriel']; // le reste dépend du téléphone (autorisations, lecture en cours)
   const objet = x => x && typeof x === 'object' && !Array.isArray(x);
   const canon = x => Array.isArray(x) ? x.map(canon) : objet(x) ? Object.fromEntries(Object.keys(x).sort().filter(k => x[k] !== undefined).map(k => [k, canon(x[k])])) : x;
   const pareil = (a, b) => a === b || JSON.stringify(canon(a)) === JSON.stringify(canon(b));
@@ -157,12 +158,23 @@ const Compte = (() => {
     oublie: async email => { try { await auth('sendOobCode', { requestType: 'PASSWORD_RESET', email }); } catch (e) { if (!/EMAIL_NOT_FOUND/.test(e.code)) throw e; } },
     verifie: async () => { await frais(true); return c.verifie; },
     synchroniser,
+    /** Encouragements par e-mail. x : { jour, serie, prenom }, ou null pour ne plus en recevoir. neuf : la personne vient de le demander.
+        @returns false si elle les a arrêtés depuis un message. */
+    async courrier(x, neuf) {
+      const d = c => `${api()}${base()}/${c}/${Compte.lire().uid}`, t = JSON.stringify(x); if (!neuf && t === (c.courrier || 'null')) return true;
+      const oter = async q => appeler(d(q), { method: 'DELETE', headers: await entetes() });
+      if (neuf) await oter('arrets');
+      else if (x) { let arret = true; try { await appeler(d('arrets'), { headers: await entetes() }); } catch (e) { if (e.statut !== 404) throw e; arret = false; } if (arret) { c.courrier = 'null'; garder(); return false; } }
+      if (x) await appeler(d('courriers'), { method: 'PATCH', headers: await entetes(), body: JSON.stringify({ fields: { jour: { stringValue: x.jour }, serie: { integerValue: String(x.serie) }, prenom: { stringValue: x.prenom } } }) });
+      else await oter('courriers');
+      c.courrier = t; garder(); return true;
+    },
     quitter() { c = null; jeton = ''; garder(); },
     /** Firebase n'accepte la suppression que peu après une connexion. */
     recent: () => !!jeton && Date.now() / 1000 - lireJeton(jeton).auth_time < 240,
     async supprimer() {
       const t = await frais();
-      if (c.verifie) await appeler(doc(), { method: 'DELETE', headers: await entetes() });
+      if (c.verifie) for (const q of ['comptes', ...(config.courriel ? ['courriers', 'envois', 'arrets'] : [])]) await appeler(doc().replace('/comptes/', `/${q}/`), { method: 'DELETE', headers: await entetes() });
       await auth('delete', { idToken: t });
       this.quitter();
     },
@@ -196,9 +208,16 @@ const compte = {
       });
       this.etat = ''; if (!ok) this.bientot(30000);
       photoGoogle();
+      if (ok) await this.courrier().catch(e => console.info('Courrier', e.code || e.message)); // ses e-mails ne doivent jamais gêner les notes
       return ok;
     } catch (e) { console.info('Compte', e.code || e.message); this.etat = e.message; return false; }
     finally { this.montrer(); }
+  },
+  /** S.courriel : le jour où la personne a demandé les encouragements par e-mail, ou ''. */
+  async courrier(neuf) {
+    if (!Compte.config.courriel) return;
+    const dernier = [...joursLus()].sort().pop() || '', x = S.courriel ? { jour: dernier > S.courriel ? dernier : S.courriel, serie: assiduite(), prenom: [...S.nom].slice(0, 40).join('').slice(0, 40) } : null;
+    if (!await Compte.courrier(x, neuf)) { S.courriel = ''; sauver(); }
   },
   montrer() { const el = $('#b-compte'); if (el) blocCompte(el); },
   /** Après une connexion : le premier échange ajoute au compte ce que ce téléphone contient déjà. */
@@ -267,8 +286,14 @@ function vueCompte(mode = 'entrer') {
   if (c && !c.expire && mode !== 'reconnecter') {
     cadre(`<div class="pile"><h1>Mon compte</h1>${avatar()}<p><strong>${esc(c.email)}</strong><br><span class="${compte.etat ? 'note' : 'doux'}">${esc(etatCompte(c))}</span></p></div>
       <div class="pile"><button class="large" data-a="maintenant">Synchroniser maintenant</button><button class="large" data-a="quitter">Me déconnecter de ce téléphone</button></div>
+      ${Compte.config.courriel ? `<label class="bascule"><span><strong>Rhema m’écrit par e-mail</strong><span class="aide">Un verset pour t’encourager quand tu n’as pas lu depuis quelques jours, et un bravo quand tu tiens 7 jours, 30 jours ou plus. Tu arrêtes quand tu veux, ici ou depuis un message.</span></span><input type="checkbox" role="switch" id="c-courriel" ${S.courriel ? 'checked' : ''}></label>` : ''}
       ${blocVie()}<div class="pile"><button class="nu" data-a="supprimer">Supprimer mon compte</button></div>`);
     sur('maintenant', async () => { if (await compte.synchroniser(true)) { dire('Compte à jour'); vueCompte(); } else throw new Error(compte.etat || 'Réessaie dans un instant.'); });
+    if ($('#c-courriel')) $('#c-courriel').onchange = async e => {
+      const b = e.target, avant = S.courriel; b.disabled = true; souci(''); S.courriel = b.checked ? jour() : '';
+      try { await compte.courrier(!!S.courriel); sauver(); dire(S.courriel ? 'Rhema t’écrira' : 'Rhema ne t’écrira plus'); } catch (x) { S.courriel = avant; b.checked = !!avant; souci(x.message); }
+      b.disabled = false;
+    };
     sur('quitter', async () => {
       if (!await confirmer('Me déconnecter', 'Tes notes restent dans ton compte et s’effacent de ce téléphone. Le blocage s’arrête aussi.', 'Me déconnecter')) return;
       if (!await compte.synchroniser(true)) throw new Error('Tes dernières notes ne sont pas encore dans ton compte. Vérifie Internet, puis réessaie.');

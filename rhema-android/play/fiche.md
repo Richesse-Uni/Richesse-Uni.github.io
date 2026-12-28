@@ -77,6 +77,7 @@ Tout est prêt à copier. L'ordre suit celui de la Play Console.
 
 - Données collectées : oui. Partagées avec des tiers : non (Firebase est un prestataire).
 - Chiffrées pendant l'envoi : oui. La personne peut demander leur suppression : oui.
+- L'adresse et le prénom servent aussi à envoyer les encouragements par e-mail, seulement à qui les demande : cocher « Communications du développeur » pour ces deux données.
 - Toutes facultatives, pour le fonctionnement de l'application et la gestion du compte :
   - nom, adresse e-mail, identifiant utilisateur ;
   - convictions religieuses (les notes et les réponses à Rhema peuvent en parler) ;
