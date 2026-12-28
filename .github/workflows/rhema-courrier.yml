@@ -15,7 +15,6 @@ on:
 
 permissions:
   contents: read
-concurrency: rhema-courrier
 
 jobs:
   essais:
@@ -28,6 +27,7 @@ jobs:
   envoyer:
     needs: essais
     if: github.event_name != 'push' && github.ref == 'refs/heads/main'
+    concurrency: rhema-courrier # un envoi à la fois ; les essais des branches n'entrent pas dans cette file
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
