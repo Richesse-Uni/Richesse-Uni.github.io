@@ -289,6 +289,12 @@ await js('__v = []; guide.dire("Ta parole est une lampe à mes pieds, et une lum
 await js('__v = []; S.guide = true; location.hash = "#/versets"'); await attendre('page vide : elle parle d’elle-même, même si on lui coupe la parole', async () => await js('!!guide.fin && guide.bulle.textContent === "Arrêter" && __v.some(x => x[1] === "verset")'), 30); await js('__v = []; location.hash = "#/sujet/peur"'); await attendre('situation touchée : elle parle aussitôt, ses mots puis le texte', async () => await js('!!guide.fin && guide.mots.length > 150 && __v.some(x => x[1] === "verset")'), 60);
 await js('guide.taire(); location.hash = "#/chercher/masturbation/tout"'); await attendre('sujet intime cherché : elle parle aussi', async () => await js('!!guide.fin && !!document.querySelector("#res .liste a.ligne")'), 60);
 await js('guide.taire(); __v = []; document.querySelector("#res .liste a.ligne").click()'); await attendre('verset touché : il s’ouvre et elle le lit, lui seul', async () => await js('location.hash.startsWith("#/bible/") && !parole.suite && __v.filter(x => x[1] === "fini").length === 1'), 120);
+// L'écoute de la Bible : avancer, répéter en boucle, et le minuteur.
+await js('S.guide = false; __v = []; parole.voulu = { r: "19.117" }; location.hash = "#/bible/19/117"'); await attendre('elle lit le chapitre', async () => await js('__v.some(x => x[1] === "verset")'), 60);
+await js('__v = []; document.querySelector("[data-e=\\"vers+\\"]").click()'); await attendre('verset suivant', async () => await js('parole.i === 1 && __v.some(x => x[1] === "verset")'), 60);
+await js('__v = []; parole.repeter("verset")'); await attendre('un verset en boucle', async () => await js('parole.i === 1 && parole.suite.boucle === "verset" && __v.filter(x => x[1] === "fini").length >= 2'), 120);
+await js('parole.minuter(1000)'); await attendre('le minuteur arrête l’écoute', async () => await js('!parole.suite && document.querySelector("#lecteur").hidden'), 60);
+{ const n = await js('__v.length'); await pause(5000); assert.equal(await js('__v.length'), n); console.log('✓ et elle ne reprend pas'); }
 await js('S.guide = false; location.hash = "#/"'); await pause(1000);
 await js('__v = []; Natif.lire(JSON.stringify(["Louez l’Éternel, vous toutes les nations.", "", "Louez l’Éternel !"]), 1.25)');
 if (!(await voixRhema()).lente) await attendre('elle lit les versets l’un après l’autre', async () => (await js('__v.map(x => x[1] + x[2]).join(" ")')) === 'verset0 fini0 verset1 fini1 verset2 fini2', 120);

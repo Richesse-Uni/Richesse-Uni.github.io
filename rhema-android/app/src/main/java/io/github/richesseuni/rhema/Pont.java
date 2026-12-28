@@ -155,7 +155,8 @@ final class Pont {
         h.post(() -> {
             if (Etat.verrou(c)) return; // pendant le blocage, c'est à l'utilisateur de lire
             try {
-                if (ecran.parole.lire(new JSONArray(versets), new JSONArray(secours), (float) vitesse, false)) ecran.web.setKeepScreenOn(true); // écran éteint, Android pourrait couper sa voix
+                ecran.parole.lire(new JSONArray(versets), new JSONArray(secours), (float) vitesse, false);
+                ecran.web.setKeepScreenOn(true); // écran éteint, Android pourrait couper sa voix, la répétition et le minuteur
             } catch (JSONException e) {
                 Log.e(Etat.TAG, "lire", e);
             }

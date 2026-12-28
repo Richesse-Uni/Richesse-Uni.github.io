@@ -351,6 +351,8 @@ const ICONES = {
   chercher: '<circle cx="11" cy="11" r="6.500"/><path d="m16 16 4.500 4.500"/>',
   progres: '<path d="M4 20h16M7 20v-6M12 20V9M17 20V4"/>',
   jouer: '<path d="M8 5v14l11-7z"/>', pause: '<path d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/>',
+  debut: '<path d="M6 5v14M19 5 9.500 12l9.500 7z"/>', bout: '<path d="M18 5v14M5 5l9.500 7L5 19z"/>', arriere: '<path d="m14.500 5-7 7 7 7"/>', avant: '<path d="m9.500 5 7 7-7 7"/>',
+  boucle: '<path d="M17 3l3 3-3 3M20 6H8a4 4 0 0 0-4 4v1M7 21l-3-3 3-3M4 18h12a4 4 0 0 0 4-4v-1"/>', minuteur: '<circle cx="12" cy="13" r="7.500"/><path d="M12 9v4l2.500 2M9.500 2.500h5"/>',
   reglages: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
 };
 const icone = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONES[k]}</svg>`;

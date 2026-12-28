@@ -149,7 +149,7 @@ const motHistoire = h => ({ pose: 'invite', texte: `${h.titre}. ${h.parole}` });
 vue.addEventListener('click', e => {
   const a = e.target.closest('a[href^="#/bible/"]'); if (!a || !/^#\/(chercher|sujet|histoires|rhema)/.test(location.hash) || $('.note[role=note]', vue) || !guide.libre()) return; // après une violence ou une détresse : en silence
   const [, , l, c, v] = a.getAttribute('href').split('/'), h = Sujets.HISTOIRES[a.dataset.conte];
-  if (h) parole.voulu = { r: h.de, a: h.a, avant: motHistoire(h).texte }; else if (v) parole.voulu = { r: `${l}.${c}`, de: v - 1, fin: +v };
+  if (h) parole.voulu = { r: h.de, a: h.a, avant: motHistoire(h).texte }; else if (v) parole.voulu = { r: `${l}.${c}`, partie: [v - 1] };
 });
 
 /** Le champ où l'on écrit, ou dit, ce que l'on cherche. */
