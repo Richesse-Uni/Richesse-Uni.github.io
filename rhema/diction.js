@@ -103,8 +103,16 @@ const Diction = (() => {
     fille: 'fiye', filles: 'fiyes', coqs: 'coq', satan: 'satant', jéricho: 'jériko', canaan: 'cana-an', baal: 'bahale', baals: 'bahales', antioche: 'enntioche', achaïe: 'akaï', roboam: 'roboâme', jéroboam: 'jéroboâme', ésaü: 'ésa-u', esther: 'estère', ather: 'atère', jéther: 'jétère', hépher: 'héfère', épher: 'éfère', sépher: 'séfère', nun: 'noune', lot: 'lotte', ézéchiel: 'ézékiel', ézéchias: 'ézékiasse', barnabas: 'barnabasse', joas: 'joasse', naaman: 'nahaman', nachor: 'nakor', jochanan: 'jokanan',
     maïs: 'ma-ïsse', fief: 'fièfe', fiefs: 'fièfes', tram: 'trame', trams: 'trames', chienne: 'chiène', chiennes: 'chiènes', daim: 'dain', daims: 'dains', deniers: 'deniés', habacuc: 'abakuk', zacharie: 'zakari', saül: 'sa-ule', dan: 'dane',
     oignon: 'ognon', oignons: 'ognons', ennuyeux: 'ennui-yeux', ennuyeuse: 'ennui-yeuse', yaourt: 'ya-ourte', yaourts: 'ya-ourtes', steak: 'stèk', steaks: 'stèks', poney: 'ponet', poneys: 'ponets', villa: 'vila', villas: 'vilas', mail: 'mèl', mails: 'mèls', jazz: 'djaze',
+    archange: 'arkange', archanges: 'arkanges', orchestre: 'orkestre', orchestres: 'orkestres', choral: 'koral', chorale: 'korale', chorales: 'korales', chaotique: 'kaotique', chaotiques: 'kaotiques', archéologue: 'arkéologue', archéologues: 'arkéologues', archéologie: 'arkéologie', archéologique: 'arkéologique', tychique: 'tikique', nabuchodonosor: 'nabukodonosor', chaldée: 'kaldée', chaldéen: 'kaldéen', chaldéens: 'kaldéens', chorazin: 'korazin', cham: 'came', achan: 'akan',
+    porc: 'pore', porcs: 'pores', bœufs: 'beus', œufs: 'eux', nerf: 'nère', nerfs: 'nères', cerf: 'cère', cerfs: 'cères', clef: 'clé', clefs: 'clés', net: 'nète', nets: 'nète', dot: 'dote', brut: 'brute', direct: 'directe', directs: 'directes', suspect: 'suspè', suspects: 'suspès', amen: 'amène', éden: 'édène', thomas: 'toma', sixième: 'sizième', sixièmes: 'sizièmes', second: 'segon', seconds: 'segons',
+    baptême: 'batême', baptêmes: 'batêmes', aiguille: 'aigu-ille', aiguilles: 'aigu-illes', équateur: 'écouateur', faisant: 'feusant', faisait: 'feusait', faisaient: 'feusait', faisais: 'feusais', faisons: 'feusons', sculpteur: 'sculteur', sculpteurs: 'sculteurs', sculpture: 'sculture', sculptures: 'scultures',
   });
   const NOM_ER = /(^|[^\p{L}])(Abn|As|Hé?b|Éb|Éliéz|Guéz|Jaez|Hadaréz|Hadadéz|Abiéz|Ahiéz|Éz|Guéb|Imm|Gom|Scharets|Kedorlaom|Éd|Éts|Bék|Bets|Schém|Pilnés|Pilés|An|Jets)er(?!\p{L})/gu; // sinon : « gommé », « abné »
+  // « berger » s'entendait « bergère » : la fin en -er s'écrit « é », sauf là où le R s'entend, et devant une voyelle pour « premier », « dernier »…
+  const R_DIT = new Set('amer enfer fer fier cher hier hiver mer ver tier cancer super hyper inter ber cuiller éther ether laser leader hamburger burger poker joker scooter revolver container computer master hacker docker hamster gangster thriller server driver speaker starter bunker carter center cutter cyber flyer hipster liner number outsider over panzer paper player power reporter roadster rocker scanner sneaker sphincter sprinter streamer teaser timer tracker tuner tweeter under winner setter boxer mister sister peter esther jupiter lucifer ester abner aser'.split(' '));
+  const E_FERME = (m, a, w, x, suite) => R_DIT.has(w.toLowerCase() + 'er') || /^(?:p|div|env|perv|rev|trav|univ|conv|s|ress|dess|acqui|requi|conqui|enqui)$/.test(w) || (!x && /^(?:premi|derni|lég|enti|singuli|particuli)$/i.test(w) && /^ [aeiouyhàâéèêëîïôûœ]/i.test(suite)) ? m : a + w + 'é' + x;
+  // « six » et « dix » : « sisse » à la fin, « si » devant une consonne, « size » devant une voyelle.
+  const SIX = (m, a, w, suite) => a + w + (/^ (?:verset|chapitre|et|à|au|aux|avec|ou|où|on|en|est|de|du|des|dans|par|pour|sur|sont|que|qui|puis|mais|comme|virgule|pour)(?!\p{L})/iu.test(suite) || !/^ \p{L}/u.test(suite) ? 'sse' : /^ (?:[aeiouyàâéèêëîïôûœ]|h(?:eure|omme|abit|ectare|iver|istoire|uile|erbe))/i.test(suite) ? 'ze' : '');
   const COMME = (m, s) => /^\p{Lu}/u.test(m) ? s[0].toUpperCase() + s.slice(1) : s;
   const rhema = t => sons(dire(t));
   function sons(t) {
@@ -114,8 +122,14 @@ const Diction = (() => {
       .replace(/(\p{L}+[iï])as(?!\p{L})/gu, (m, a) => /^\p{Lu}/u.test(m) ? a + 'asse' : m)
       .replace(/(^|[^\p{L}])(Jo)?([Aa])ch(?=(?:ab|az|azia|ija|itophel|ikam|imaats|imélec|ithub|inoam)(?!\p{L}))/gu, '$1$2$3k')
       .replace(NOM_ER, '$1$2ère').replace(/(^|[^\p{L}])(Zér|Tér|Karé|Zéb|Pék|Jo|Schél|Tappu|Mano)ach(?!\p{L})/gu, '$1$2ak')
+      .replace(/(^|[^\p{L}])(\p{Ll}\p{L}*|Premi|Derni|Berg)er(s?)(?!\p{L})/gu, (m, a, w, x, i, t) => E_FERME(m, a, w, x, t.slice(i + m.length)))
+      .replace(/(^|[^\p{L}])(baptis)(?=\p{L})/giu, (_, a, w) => a + w.replace(/p/i, ''))
+      .replace(/(^|[^\p{L}-])([Ii])ls (?=[bcdfgjklmnpqrstvxz])/gu, '$1$2le ') // « ils marchaient » s'entendait « y marchaient »
+      .replace(/((?:^|[^\p{L}])(?:tu |je )?(?:un|des|le|les|du|aux|de) )lis(?!\p{L})/giu, (m, a) => /(?:tu|je) /i.test(a) ? m : a + 'lisse')
+      .replace(/((?:^|[^\p{L}])(?:un|cet|quelque|aucun|chaque|son|mon|ton) |[ld]’)os(?!\p{L})/giu, '$1osse').replace(/((?:^|[^\p{L}])(?:un|des|quatre) )as(?!\p{L})/gu, '$1asse')
       .replace(/([Dd])ix-sept(?!\p{L})/gu, '$1isse-sept').replace(/([Dd])ix-huit(?!\p{L})/gu, '$1izuite').replace(/(^|[^\p{L}])([Hh])uit(?!\p{L})/gu, '$1$2uite')
-      .replace(/(^|[^\p{L}])([SsDd]i)x(?= (?:heure|an|homme|enfant|autre)s?(?!\p{L}))/gu, '$1$2ze').replace(/(^|[^\p{L}])([Dd]i)x-neuf/gu, '$1$2ze-neuf');
+      .replace(/(^|[^\p{L}])([Dd]i)x-neuf/gu, '$1$2ze-neuf')
+      .replace(/(^|[^\p{L}])([SsDd]i)x(?![\p{L}-])/gu, (m, a, w, i, t) => SIX(m, a, w, t.slice(i + m.length)));
   }
   return { dire, rhema, sons, nombre };
 })();
