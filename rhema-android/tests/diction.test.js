@@ -41,7 +41,7 @@ test('hors de la Bible aussi, la ponctuation touche le mot et ouvre une phrase',
 
 test('la voix de Rhema reçoit les mots comme ils se prononcent', () => {
   for (const [a, b] of [['Jean 8.18', 'Jean, chapitre huite, verset dizuite'], ['Psaumes 98.17', 'Psaume quatre-vint-dizuite, verset disse-sept'], ['À 18h, puis à 6h', 'À dizuite heures, puis à size heures'], ['80 ans', 'quatre-vingts ans'], ['Le huitième jour', 'Le huitième jour'],
-    ['Achab et Ézéchias, à Jéricho', 'Akab et Ézékiasse, à Jériko'], ['Achetez du vin, Hélas', 'Achetez du vin, Hélas'], ['Ses filles tirèrent au sort le lot de Lot', 'Ses fiyes tirère au sort le lot de Lotte'], ['Abner, Éliézer, Esther', 'Abnère, Éliézère, Estère'], ['1 Rois 8.2, sa face, la surface', 'premié Roi, chapitre huite, verset deux, sa façe, la surface'], ['Premier. Dernier. Aimer', 'Premié. Dernié. Aimer']]) assert.equal(rhema(a), b);
+    ['Achab et Ézéchias, à Jéricho', 'Akab et Ézékiasse, à Jériko'], ['Achetez du vin, Hélas', 'Achetez du vin, Hélas'], ['Ses filles tirèrent au sort le lot de Lot', 'Ses fiyes tirère au sort le lot de Lotte'], ['Abner, Éliézer, Esther', 'Abnère, Éliézère, Estère'], ['1 Rois 8.2, sa face, la surface', 'premié Roi, chapitre huite, verset deux, sa façe, la surface'], ['Premier. Dernier. Aimer', 'Premié. Dernié. Aimé']]) assert.equal(rhema(a), b);
   assert.equal(dire('Jean 8.18'), 'Jean, chapitre huit, verset dix-huit'); // la voix du téléphone, elle, lit le vrai mot
 });
 test('dans toute la Bible, seule l’écriture change, jamais le nombre de mots', () => {
@@ -66,5 +66,5 @@ test('les mots que sa voix lisait mal lui sont écrits comme ils se prononcent',
 test('les fins de mots : « berger » n’est pas « bergère », « six » s’entend « sisse » ou « si » selon la suite', () => {
   const { rhema } = require('../../rhema/diction.js');
   for (const [a, b] of [['L’Éternel est mon berger. Il faut aimer.', 'L’Éternel est mon bergé. Il faut aimé.'], ['la mer, l’hiver, vers toi, hier, cher ami, tu sers', 'la mer, l’hiver, vers toi, hier, cher ami, tu sers'], ['le premier homme, le premier jour', 'le premier homme, le premié jour'],
-    ['Galates 6.10', 'Galates, chapitre sisse, verset disse'], ['six jours, dix mois, six ans, vingt-six mille', 'si jours, di mois, size ans, vingt-si mille'], ['Les os. Un os. Tu les lis. Le lis des champs.', 'Les os. Un osse. Tu les lis. Le lisse des champs.'], ['L’archange. Amen!', 'L’arkange. Amène!'], ['Ils marchent, il voit, ils ont, dit-il', 'Ile marche, il voit, ils ont, dit-il']]) assert.equal(rhema(a), b);
+    ['Galates 6.10', 'Galates, chapitre sisse, verset disse'], ['six jours, dix mois, six ans, vingt-six mille', 'si jours, di mois, size ans, vingt-si mille'], ['Les os. Un os. Tu les lis. Le lis des champs.', 'Les os. Un osse. Tu les lis. Le lisse des champs.'], ['L’archange. Amen!', 'L’arkange. Amène!'], ['Aimer, pardonner. Guéter', 'Aimé, pardonné. Guéter'], ['Ils marchent, il voit, ils ont, dit-il', 'Ile marche, il voit, ils ont, dit-il']]) assert.equal(rhema(a), b);
 });

@@ -80,21 +80,48 @@ void main(){
   }
 
   const sin = Math.sin, rad = d => d * Math.PI / 180, borne = (x, a, b) => Math.max(a, Math.min(b, x)), cloche = x => x <= 0 || x >= 1 ? 0 : sin(Math.PI * x);
-  /** Tous ses mouvements à l'instant t (en secondes). voix : 0 quand elle se tait, 1 quand elle parle. geste : ce qu'elle fait en ce moment, g secondes après son début. */
-  function mouvements(m, t, voix, geste, g, hasard = 0) {
+  /* ---------- Son bec suit le son ---------- */
+  const PAS = 40; // une mesure du volume toutes les 40 ms
+  /** Le volume d'un son, de 0 à 1, mesure par mesure. Le même calcul que dans Colombe.java. */
+  function niveaux(x, hz) {
+    const w = Math.round(hz * PAS / 1000), l = [];
+    for (let i = 0; i < x.length; i += w) { let s = 0; const n = Math.min(w, x.length - i); for (let j = i; j < i + n; j++) s += x[j] * x[j]; l.push(Math.sqrt(s / n)); }
+    const fort = Math.max(.03, [...l].sort((a, b) => a - b)[Math.floor(l.length * .9)] || 0);
+    return l.map(v => Math.pow(borne((v / fort - .1) / .9, 0, 1), .6));
+  }
+  /** Un mot dont on ne connaît que l'instant : le bec s'ouvre une fois par syllabe. */
+  function syllabes(mot, vitesse = 1) {
+    const n = (mot.toLowerCase().replace(/(e|es|ent)$/, '').match(/[aeiouyàâäéèêëîïôöùûüœæ]+/g) || ['a']).length, l = [], d = 165 / vitesse / PAS;
+    for (let i = 0; i < n * d; i++) l.push(.25 + .7 * sin(Math.PI * ((i + .5) / d % 1)));
+    return l;
+  }
+  let son = null; // ce qu'on entend : { l : les volumes, ou : () => l'endroit du son qu'on entend, en ms } ; null : on sait seulement qu'elle parle
+  /** Le volume entendu maintenant, ou -1 si on ne le connaît pas. */
+  function entendu(s = son) { if (!s) return -1; const p = s.ou() + 25; return p < 0 && s.avant ? entendu(s.avant) : s.l[Math.floor(p / PAS)] || 0; }
+  /** Des nouvelles d'Android. « bouche » : l'endroit du son qu'on entend (ms), sa vitesse, puis au début d'une phrase ses volumes, de 0 à z. « mot » : la voix du téléphone dit ce mot. */
+  function recu(e, t) {
+    const de = performance.now();
+    if (e === 'mot') { const l = syllabes(t); son = { l, ou: () => performance.now() - de }; return; }
+    const [ou, vitesse, l] = t.split(' '), neuf = l ? [...l].map(c => parseInt(c, 36) / 35) : son && son.l; if (!neuf) return;
+    // La fin de la phrase d'avant s'entend encore pendant que celle-ci attend son tour.
+    son = { l: neuf, ou: () => +ou + (performance.now() - de) * vitesse, avant: l ? son && { ...son, avant: null } : son.avant };
+  }
+
+  /** Tous ses mouvements à l'instant t (en secondes). voix : 0 quand elle se tait, 1 quand elle parle. geste : ce qu'elle fait en ce moment, g secondes après son début. bec : l'ouverture et l'élan venus du vrai son ; sans eux, elle fait semblant. */
+  function mouvements(m, t, voix, geste, g, hasard = 0, bec = null) {
     const calme = m.calme || 1, s = (f, d = 0) => sin(t * f + d + hasard);
     let saut = 0, taille = 1 + .012 * s(1.9), penche = .012 * calme * s(.8), tete = .035 * calme * s(.9, 1), hoche = 1.2 * s(1.9, .6), a1 = .05 * calme * s(1.9, .4), a2 = -.05 * calme * s(1.9, .4), autour = 5;
     // Elle parle : la tête suit les mots, et les ailes accompagnent une phrase sur deux.
-    const syllabe = .5 + .5 * sin(t * 21 + 1.7 * sin(t * 5.3)), souffle = sin(t * 1.55) > -.86 ? 1 : 0, bouche = voix * souffle * syllabe * (.7 + .3 * sin(t * 3.1));
-    tete += voix * calme * (.045 * s(2.7) + .03 * s(4.3)); hoche += voix * 2.2 * sin(t * 5.3);
-    const mime = voix * calme * Math.max(0, s(1.25)) * (.55 + .45 * sin(t * 6.5)); a1 += .24 * mime; a2 -= .24 * mime;
+    const syllabe = .5 + .5 * sin(t * 21 + 1.7 * sin(t * 5.3)), souffle = sin(t * 1.55) > -.86 ? 1 : 0, bouche = bec ? bec[0] : souffle * syllabe * (.7 + .3 * sin(t * 3.1)), elan = voix * (bec ? bec[1] : 1);
+    tete += elan * calme * (.045 * s(2.7) + .03 * s(4.3)); hoche += bec ? voix * (3.4 * bec[0] - 1.2) * calme : elan * 2.2 * sin(t * 5.3);
+    const mime = elan * calme * Math.max(0, s(1.25)) * (.55 + .45 * sin(t * 6.5)); a1 += .24 * mime; a2 -= .24 * mime;
     if (geste === 'salut') { const e = cloche(g / 2.2); a1 += e * (.12 + .26 * sin(g * 13)); a2 -= e * (.1 + .26 * sin(g * 13)); tete -= .08 * e; saut -= 5 * e; }
     if (geste === 'fete') { const e = cloche(g / 2.8); a1 += e * .27 * sin(g * 17); a2 -= e * .27 * sin(g * 17); saut -= 24 * e * Math.abs(sin(g * 5.4)); taille += .035 * e * sin(g * 10.8); tete += .07 * e * sin(g * 5.4); autour += 9 * e; }
     if (geste === 'hop') { const e = cloche(g / 1.1); saut -= 20 * Math.abs(sin(g * 5.7)) * e; taille += .04 * e * sin(g * 11.4); a1 += .3 * e * sin(g * 18); a2 -= .3 * e * sin(g * 18); }
     if (geste === 'penche') { const e = cloche(g / 2.4); tete += .13 * e; a1 += .1 * e; }
     const cl = (t + hasard) % 4.3, clin = Math.max(cloche(cl / .17), (t + hasard) % 13 < 5 ? cloche((cl - .32) / .17) : 0);
     // Ses dessins ont déjà le bec ouvert : fermé, il se resserre presque jusqu'à la ligne de la bouche.
-    return { saut, taille, penche, tete, hoche, ailes: [a1, a2], ferme: clin, bouche: voix ? .2 + .85 * bouche : 1, autour: i => autour * sin(t * 1.7 + i * 1.9 + hasard) };
+    return { saut, taille, penche, tete, hoche, ailes: [a1, a2], ferme: clin, bouche: 1 - voix * (.8 - .85 * bouche), autour: i => autour * sin(t * 1.7 + i * 1.9 + hasard) };
   }
   function peindre(img, cote, m, v) {
     if (toile.width < cote) toile.width = toile.height = cote;
@@ -111,7 +138,7 @@ void main(){
   /** Une Rhema à l'écran : l'image reste dessous, pour les lecteurs d'écran et si l'animation s'arrête. */
   class Vivante {
     constructor(boite) {
-      this.boite = boite; this.img = boite.querySelector('img'); this.c = document.createElement('canvas'); this.c.setAttribute('aria-hidden', 'true'); this.hasard = Math.random() * 4; this.voix = 0; this.barre = !!boite.closest('#lecteur'); this.reveil = performance.now(); this.pose = '';
+      this.boite = boite; this.img = boite.querySelector('img'); this.c = document.createElement('canvas'); this.c.setAttribute('aria-hidden', 'true'); this.hasard = Math.random() * 4; this.voix = this.bec = this.elan = 0; this.barre = !!boite.closest('#lecteur'); this.reveil = performance.now(); this.pose = '';
       boite.append(this.c); boite.addEventListener('click', e => this.toucher(e));
     }
     immobile() { this.boite.classList.remove('vit'); }
@@ -128,8 +155,13 @@ void main(){
       this.voix += ((this.barre ? parle === 'bible' : parle === 'guide' && this.principale()) - this.voix) * .25; if (this.voix < .02) this.voix = 0; else this.reveil = t;
       const l = img.clientWidth, cote = borne(Math.round(l * TOUT / COTE * Math.min(devicePixelRatio || 1, 2)), 60, 480); if (!l) return;
       if (this.c.width !== cote) this.c.width = this.c.height = cote;
-      peindre(img, cote, m, mouvements(m, t / 1000, this.voix, this.geste, g, this.hasard));
+      peindre(img, cote, m, mouvements(m, t / 1000, this.voix, this.geste, g, this.hasard, this.suivre()));
       const x = this.c.getContext('2d'); x.clearRect(0, 0, cote, cote); x.drawImage(toile, 0, 0, cote, cote, 0, 0, cote, cote); this.boite.classList.add('vit');
+    }
+    /** Le bec s'ouvre vite et se referme un peu moins vite ; la tête et les ailes suivent l'élan de la phrase, et se posent dans ses silences. */
+    suivre() {
+      const n = entendu(); if (n < 0) { this.bec = this.elan = 0; return null; }
+      this.bec += (n - this.bec) * (n > this.bec ? .8 : .55); this.elan += (Math.min(1, n * 1.7) - this.elan) * (n > this.elan ? .22 : .1); return [this.bec, this.elan];
     }
     /** Plusieurs Rhema sur la même page : seule celle dont on entend les mots remue le bec. */
     principale() { const b = this.boite.closest('.rhema'); return vivantes.length < 2 || !!(b && [...b.querySelectorAll('[data-dit]')].some(x => x.textContent === 'Arrêter')) || !vivantes.some(v => v !== this && v.boite.closest('.rhema') && [...v.boite.closest('.rhema').querySelectorAll('[data-dit]')].some(x => x.textContent === 'Arrêter')); }
@@ -150,7 +182,7 @@ void main(){
     vivantes = vivantes.filter(v => v.boite.isConnected); if (!vivantes.length) return;
     // Le micro écoute : toute la puissance du téléphone va à la dictée.
     if (typeof voix !== 'undefined' && voix.active) return void setTimeout(lancer, 1000);
-    if (t - avant >= (vivantes.every(v => v.barre) ? 75 : 38)) { // 25 images par seconde, ou 13 dans la barre d'écoute : assez pour elle, et léger pour la batterie
+    if (t - avant >= (vivantes.every(v => v.barre) ? 50 : 38)) { // 25 images par seconde, ou 19 dans la barre d'écoute : assez pour elle, et léger pour la batterie
       if (avant && t - avant > 200) { if ((lentes += (t - avant) / 200) > 12) { panne = true; gl = null; vivantes.forEach(v => v.immobile()); return; } } else if (lentes) lentes -= .5;
       avant = t; for (const v of vivantes) if (v.visible()) v.dessiner(t);
     }
@@ -160,12 +192,16 @@ void main(){
   function chercher() { vivantes = vivantes.filter(v => v.boite.isConnected); document.querySelectorAll('.colombe').forEach(b => { if (!vivantes.some(v => v.boite === b)) vivantes.push(new Vivante(b)); }); lancer(); }
 
   return {
-    POSES, mouvements,
+    POSES, mouvements, niveaux, syllabes, recu, entendu: () => entendu(),
+    /** Le son qu'on entend, sur le site : ses volumes, et sa position en ms. Sans rien : on ne sait pas. */
+    son(l, ou) { son = l ? { l, ou } : null; },
+    /** Un mot dit par la voix du navigateur. */
+    mot(t, vitesse) { const de = performance.now(); son = { l: syllabes(t, vitesse), ou: () => performance.now() - de }; },
     /** Un seul dessin, pour les vérifications. */
     dessin(img, cote, m, v) { ouvrir(); peindre(img, cote, m, v); const c = document.createElement('canvas'); c.width = c.height = cote; c.getContext('2d').drawImage(toile, 0, 0, cote, cote, 0, 0, cote, cote); return c; },
     image: (pose, cote = 116, alt = 'Rhema, la colombe') => `<span class="colombe"><img src="mascotte/${pose}.webp" width="${cote}" height="${cote}" alt="${alt}"></span>`,
     /** Sa voix commence ('guide' ou 'bible') ou s'arrête (''). */
-    voix(qui) { parle = qui; vivantes.forEach(v => { v.reveil = performance.now(); }); lancer(); },
+    voix(qui) { if (qui !== parle) son = null; parle = qui; vivantes.forEach(v => { v.reveil = performance.now(); }); lancer(); },
     demarrer(ou) { new MutationObserver(chercher).observe(ou, { childList: true, subtree: true }); document.addEventListener('visibilitychange', () => document.hidden ? arreter() : lancer()); document.addEventListener('pointerdown', () => { vivantes.forEach(v => { v.reveil = performance.now(); }); lancer(); }, { passive: true }); chercher(); },
     etat: () => ({ marche: !!boucle, panne, parle, nombre: vivantes.length }),
   };

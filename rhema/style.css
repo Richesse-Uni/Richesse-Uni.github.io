@@ -231,6 +231,12 @@ details { border-top: 1px solid var(--trait); padding: .25rem 0; } summary { min
 .touches .nu { display: grid; justify-items: center; gap: .125rem; width: 100%; min-height: 3rem; padding: .25rem 0; font-size: .6875rem; font-weight: 500; text-decoration: none; color: var(--encre); }
 .touches .nu svg { width: 1.375rem; height: 1.375rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .touches [aria-pressed=true] { color: var(--action); font-weight: 700; }
+.voies { margin-bottom: 1rem; } .voies button { padding: .5rem; }
+.voies svg { flex: none; width: 1.375rem; height: 1.375rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+/* Lire soi-même : le verset en cours s'éclaire, et chaque mot entendu s'allume. */
+.verset.dit-par-moi { background: var(--lampe-fond); }
+.verset .dit .lu { color: var(--action); } .verset .dit .manque { color: var(--alerte); text-decoration: underline dotted 2px; text-underline-offset: .3em; }
+#lecteur .jauge { margin-top: .375rem; } #lecteur .entendu { margin: .375rem 0; } #lecteur .large { margin-bottom: .375rem; }
 .ecoute-ouverte #vue { padding-bottom: 14rem; }
 .ecoute-ouverte #annonce { bottom: calc(12rem + var(--bas)); }
 @media (max-width: 350px) { .touches .nu span { display: none; } }

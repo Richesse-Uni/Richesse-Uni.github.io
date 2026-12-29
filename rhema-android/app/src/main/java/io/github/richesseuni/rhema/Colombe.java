@@ -3,6 +3,7 @@ package io.github.richesseuni.rhema;
 import android.content.Context;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
+import android.media.AudioTimestamp;
 import android.media.AudioTrack;
 import android.media.PlaybackParams;
 import android.os.Handler;
@@ -425,13 +426,53 @@ final class Colombe {
         }
     }
 
-    /** Par petits morceaux, pour se taire dès qu'on le lui demande. */
+    private AudioTrack piste;
+    private long ecrit; // échantillons déjà confiés à cette piste
+
+    /** Par petits morceaux, pour se taire dès qu'on le lui demande. L'interface reçoit le volume du son, et où l'on en est : le bec de Rhema le suit. */
     private void jouer(int n, AudioTrack p, float[] x) throws IOException {
-        for (int i = 0; i < x.length && n == tour; ) {
+        if (p != piste) {
+            piste = p;
+            ecrit = 0;
+        }
+        long debut = ecrit, seconde = p.getSampleRate();
+        for (int i = 0, vu = -1; i < x.length && n == tour; ) {
+            if (vu < 0 || i - vu >= seconde) { // au début, puis chaque seconde pour rester bien calé
+                float v = p.getPlaybackParams().getSpeed();
+                sortie.dire("bouche", (entendu(p, v) - debut) * 1000 / seconde + " " + v + (vu < 0 ? " " + niveaux(x, (int) seconde) : ""));
+                vu = i;
+            }
             int k = p.write(x, i, Math.min(2400, x.length - i), AudioTrack.WRITE_BLOCKING);
             if (k < 0) throw new IOException("son " + k);
             i += k;
+            ecrit += k;
         }
+    }
+
+    /** L'échantillon que l'on entend en ce moment : ce qui attend encore dans les tampons, ou dans des écouteurs sans fil, ne compte pas. */
+    private long entendu(AudioTrack p, float vitesse) {
+        AudioTimestamp t = new AudioTimestamp();
+        long f = p.getSampleRate(), k = p.getTimestamp(t) && t.framePosition > 0
+                ? t.framePosition + (long) ((System.nanoTime() - t.nanoTime) / 1e9 * f * vitesse)
+                : (p.getPlaybackHeadPosition() & 0xffffffffL) - f / 20;
+        return Math.min(ecrit, k);
+    }
+
+    /** Le volume toutes les 40 ms, de 0 à z. Le même calcul que « niveaux » dans rhema/colombe.js. */
+    static String niveaux(float[] x, int f) {
+        int w = Math.round(f * .04f), n = (x.length + w - 1) / w;
+        double[] l = new double[n];
+        for (int i = 0; i < n; i++) {
+            int a = i * w, b = Math.min(x.length, a + w);
+            for (int j = a; j < b; j++) l[i] += x[j] * x[j];
+            l[i] = Math.sqrt(l[i] / (b - a));
+        }
+        double[] tri = l.clone();
+        Arrays.sort(tri);
+        double fort = Math.max(.03, n > 0 ? tri[(int) (n * .9)] : 0);
+        StringBuilder s = new StringBuilder(n);
+        for (double v : l) s.append(Character.forDigit((int) Math.round(35 * Math.pow(Math.max(0, Math.min(1, (v / fort - .1) / .9)), .6)), 36));
+        return s.toString();
     }
 
     private float[] roucoulement() throws IOException {

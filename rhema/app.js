@@ -157,6 +157,8 @@ const CONSEILS = [
   'Demande-toi en lisant : qu’est-ce que je peux vivre dès aujourd’hui ?',
 ];
 const tour = l => l[S.lectures.length % l.length];
+/** La voix du navigateur annonce chaque mot, sur beaucoup d'appareils : le bec de Rhema le suit. */
+const suivreMots = u => { Colombe.son(null); u.onboundary = e => { if (e.name !== 'sentence') Colombe.mot((u.text.slice(e.charIndex).match(/^\s*\S+/) || ['a'])[0], u.rate); }; };
 const guide = {
   fin: null, page: null, ou: null, bulle: null, mots: '', // d'où elle parle : la page, et le bouton ; la bulle de la page, et son texte
   /** fin : appelé quand elle a terminé, ou qu'on la fait taire. entier : sur le site, rien ne doit manquer ; ce qui n'est pas enregistré en entier est dit par le navigateur. */
@@ -176,7 +178,7 @@ const guide = {
   /** La voix du navigateur, pour ce qui n'est pas enregistré. */
   navigateur(t) {
     const fin = this.fin; t = Diction.dire(t);
-    if (window.speechSynthesis) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; this.u = u; u.onend = u.onerror = () => { if (this.u === u) this.finir(); }; speechSynthesis.speak(u); }
+    if (window.speechSynthesis) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; this.u = u; suivreMots(u); u.onend = u.onerror = () => { if (this.u === u) this.finir(); }; speechSynthesis.speak(u); }
     else { this.finir(); if (fin) dire('Ce navigateur ne sait pas lire à voix haute.'); }
   },
   finir() { const f = this.fin; this.fin = this.u = null; Colombe.voix(''); if (f) f(); },
@@ -985,7 +987,7 @@ function partager(t) {
 function afficher() {
   const p0 = ++passage;
   voix.arreter(); if (feuille.open) feuille.close();
-  deselectionner(); parole.arreter(); if (guide.fin && guide.page !== location.hash) guide.taire();
+  deselectionner(); parole.arreter(); moi.arreter(); if (guide.fin && guide.page !== location.hash) guide.taire();
   document.body.classList.toggle('nuit', !!S.encours?.verrou); montrerAppel();
   let h = location.hash || '#/';
   if (!S.encours?.verrou) { // première ouverture : le tutoriel, puis les réglages
@@ -1007,7 +1009,7 @@ window.Rhema = {
     else if (type === 'maj') { majour && majour(); }
     else if (type === 'voixrhema') { voixPrete && voixPrete(); }
     else if (type === 'google') { attenteGoogle && attenteGoogle(d); }
-    else if (type === 'parole') parole.recu(d.e, d.t);
+    else if (type === 'parole') d.e === 'bouche' || d.e === 'mot' ? Colombe.recu(d.e, d.t) : parole.recu(d.e, d.t);
     else if (type === 'lecteur') parole.commander(d.e);
     else if (type === 'face') enFace(d.en);
     else if (type === 'appel') { appelEnCours = d.en; montrerAppel(); }

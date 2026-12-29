@@ -23,4 +23,16 @@ test('son bec ne remue que lorsqu’elle parle, et elle cligne des yeux', () => 
   const b = suite(1).map(v => v.bouche); assert(Math.max(...b) > .8 && Math.min(...b) < .3);
   assert(suite(0).some(v => v.ferme > .5) && suite(0).filter(v => v.ferme === 0).length > 300);
 });
+test('son bec suit le son : ouvert quand elle prononce, fermé dans ses pauses', () => {
+  const hz = 8000, x = Float32Array.from({ length: hz * 3 }, (_, i) => i > hz && i < 2 * hz ? 0 : .5 * Math.sin(i)), l = C.niveaux(x, hz);
+  assert.equal(l.length, 75); assert(l.slice(0, 24).every(v => v > .9) && l.slice(26, 49).every(v => v === 0) && l.slice(51).every(v => v > .9));
+  const b = n => C.mouvements(C.POSES.accueil, 1, 1, '', 0, 0, [n, n]).bouche; assert(b(0) < .25 && b(1) > 1 && b(.5) > b(.2));
+  assert(C.niveaux(new Float32Array(400), hz).every(v => v === 0));
+  const bosses = l => l.filter((v, i) => v > (l[i - 1] || 0) && v >= (l[i + 1] || 0)).length; assert.equal(bosses(C.syllabes('Dieu')), 1); assert.equal(bosses(C.syllabes('Éternel')), 3); assert.equal(bosses(C.syllabes('aimé')), 2);
+});
+test('ce qu’Android annonce tombe au bon moment', t => {
+  let h = 0; t.mock.method(performance, 'now', () => h); C.recu('bouche', '0 1 zzzz'); h = 100; assert.equal(C.entendu(), 1);
+  C.recu('bouche', '-60 1 0z0'); assert.equal(C.entendu(), 1); h = 145; assert.equal(C.entendu(), 0); h = 180; assert.equal(C.entendu(), 1); h = 400; assert.equal(C.entendu(), 0); // la phrase d'avant finit d'abord
+  C.recu('bouche', '30 1'); assert.equal(C.entendu(), 1); C.voix && C.recu('mot', 'Dieu'); assert(C.entendu() > 0); h = 900; assert.equal(C.entendu(), 0);
+});
 test('elle fête les jours de suite', () => { assert(M.ETAPES.includes(7)); assert.equal(M.POSES.serie, 'celebre'); assert.equal(C.POSES.celebre.geste, 'fete'); });

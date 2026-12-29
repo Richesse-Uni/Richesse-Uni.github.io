@@ -41,8 +41,18 @@ const Plume = (() => {
   /* ---------- Faire entendre ---------- */
   let index = null, son = null, tour = 0;
   const pris = {}; // les derniers sons entendus, pour répéter aussitôt
-  const charger = k => pris[k] || (pris[k] = fetch(`voix/${k}.mp3`).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then(b => URL.createObjectURL(b)).catch(e => { delete pris[k]; throw e; }));
-  const jouer = (u, n) => new Promise((oui, non) => { son.onended = oui; son.onerror = non; son.onpause = () => { if (n !== tour) oui(); }; son.src = u; son.play().catch(non); });
+  const charger = k => pris[k] || (pris[k] = fetch(`voix/${k}.mp3`).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then(b => { mesurer(k, b); return URL.createObjectURL(b); }).catch(e => { delete pris[k]; throw e; }));
+  /** Le volume de chaque son, pour que le bec de Rhema le suive. Lu à côté : le son lui-même ne passe pas par là, et marche même si cette lecture échoue. */
+  const volumes = {};
+  const mesurer = (k, b) => volumes[k] || (volumes[k] = (async () => {
+    const A = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!A || typeof Colombe === 'undefined') return null;
+    const octets = await new Promise((oui, non) => { const r = new FileReader(); r.onload = () => oui(r.result); r.onerror = non; r.readAsArrayBuffer(b); });
+    const s = await new Promise((oui, non) => { const p = new A(1, 1, 44100).decodeAudioData(octets, oui, non); if (p && p.catch) p.catch(non); });
+    return Colombe.niveaux(s.getChannelData(0), s.sampleRate);
+  })().catch(() => null));
+  const jouer = (u, n, k) => new Promise((oui, non) => {
+    if (typeof Colombe !== 'undefined') { Colombe.son([], () => 0); (volumes[k] || Promise.resolve(null)).then(l => { if (n === tour && son.src === u) Colombe.son(l, () => son.currentTime * 1000); }); }
+    son.onended = oui; son.onerror = non; son.onpause = () => { if (n !== tour) oui(); }; son.src = u; son.play().catch(non); });
   return {
     cle, phrases, simplifier, composer,
     async preparer() { try { index = new Set(await (await fetch('voix/index.json')).json()); charger('roucoule').catch(() => {}); } catch (_) { index = null; } },
@@ -59,7 +69,7 @@ const Plume = (() => {
           for (const [i, k] of ['roucoule', ...cles].entries()) {
             if (cles[i]) charger(cles[i]).catch(() => {});
             const u = await charger(k); if (n !== tour) return;
-            await jouer(u, n); if (n !== tour) return; dit = i > 0;
+            await jouer(u, n, k); if (n !== tour) return; dit = i > 0;
           }
           fin();
         } catch (e) { if (n !== tour) return; tour++; if (dit) fin(); else autrement(); }
