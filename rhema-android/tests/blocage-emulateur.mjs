@@ -92,11 +92,13 @@ async function demarrage() {
 }
 
 await demarrage();
-if (+sh('date +%H') >= 22) { // les créneaux de l'essai doivent tenir dans la même journée : on change de fuseau horaire
-  adb(['root']); await pause(3000); adb(['wait-for-device']);
-  sh('settings put global auto_time_zone 0'); sh('service call alarm 3 s16 America/New_York'); await pause(2000);
-  adb(['unroot']); await pause(3000); adb(['wait-for-device']); console.log('(fuseau horaire de l’essai)', sh('date').trim());
+const adbd = async q => { adb([q]); await pause(3000); adb(['wait-for-device']); };
+async function memeJour() { // les créneaux de l'essai doivent tenir dans la même journée : on change de fuseau horaire
+  if (+sh('date +%H') < 22) return;
+  await adbd('root'); sh('settings put global auto_time_zone 0'); sh('service call alarm 3 s16 America/New_York'); await pause(2000);
+  await adbd('unroot'); console.log('(fuseau horaire de l’essai)', sh('date').trim());
 }
+await memeJour();
 adb(['install', '-r', '-g', process.argv[2]]);
 // Comme dans les réglages du téléphone : accessibilité et « Ne pas déranger » accordés.
 // Juste après l'installation, Android 16 peut oublier le service : on vérifie qu'il l'a vraiment lancé.
@@ -223,8 +225,14 @@ await js('document.querySelector("#micro").click()');
 await attendre('lire le Psaume 117 débloque', async () => !await verrouille(), 120); await pause(1500); photo('debloque');
 touche(3); await pause(3000); assert(!fenetre() && devant() !== APP); assert.match(sh('settings get global zen_mode'), /0/); console.log('✓ le téléphone est libre');
 photo('libre');
+// Lire à voix haute dans la Bible, sans blocage : la même voix, le chapitre entier sous les yeux.
+sh(`am start -n ${APP}/.MainActivity`); await pause(2000); await js('location.hash = "#/bible/19/117"'); await attendre('(le psaume est ouvert)', async () => await js('!!document.querySelector("[data-b=moi]")'), 30);
+{ const n = await js('S.lectures.length'); voixEnregistree('psaume117.wav'); await js('document.querySelector("[data-b=moi]").click()'); await attendre('lire dans la Bible : les mots s’allument', async () => await js('document.querySelectorAll(".verset .lu").length > 3'), 120); photo('lire-libre');
+  await attendre('lire dans la Bible : le chapitre est fini et compté', async () => await js(`!!moi.s && moi.s.fini && S.lectures.length === ${n + 1} && !voix.active`), 120); assert(!await verrouille() && !fenetre() && await js('!S.encours')); console.log('✓ lire dans la Bible ne bloque rien'); }
+await js('moi.arreter(); location.hash = "#/"'); touche(3); await pause(1500);
 const alarme = sh(`dumpsys alarm`).includes(APP); assert(alarme); console.log('✓ le rendez-vous de demain est programmé');
 
+await memeJour(); // au redémarrage, l'émulateur a repris son fuseau d'origine
 // La lecture du jour est faite, puis l'heure est changée : le téléphone doit se bloquer de nouveau, depuis une autre appli.
 if (PLAY) { sh(`appops set ${APP} SCHEDULE_EXACT_ALARM allow`); await pause(3000); sh(`am start -n ${APP}/.MainActivity`); await attendre('l’heure exacte est accordée', async () => JSON.parse(await js('Natif.etat()')).alarme === true, 30); }
 const plus = k => { const [h, m] = sh('date +%H:%M').trim().split(':').map(Number), t = (h * 60 + m + k) % 1440; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
@@ -291,9 +299,12 @@ await js('Natif.voixChercher()'); await attendre('un fichier de voix abîmé est
 voixAbimee = false; await js('Natif.voixChercher()'); await attendre('la voix de Rhema est téléchargée', async () => (await voixRhema()).prete, 120);
 sh(`am start -n ${APP}/.MainActivity`); await pause(1500);
 await js('S.guide = false; guide.taire()'); await pause(500); // elle ne parle que sur commande, pour mesurer
-const espion = 'window.__v = []; parole.recu = (r => function (e, t) { __v.push([Date.now(), e, t]); return r.call(this, e, t); })(parole.recu);'; // note tout ce que dit la voix ; à remettre si l'application repart
+const espion = 'window.__v = []; parole.recu = (r => function (e, t) { __v.push([Date.now(), e, t]); return r.call(this, e, t); })(parole.recu); window.__b = []; Colombe.recu = (r => (e, t) => { __b.push([performance.now(), e, t]); r(e, t); })(Colombe.recu);'; // note tout ce que dit la voix ; à remettre si l'application repart
 await js(espion + 'guide.dire("Coucou ! Moi, c’est Rhema. On lit ensemble ?", () => {})');
 await attendre('Rhema parle avec sa voix', async () => await js('__v.some(x => x[1] === "fini") && !guide.fin'), 120);
+{ // Son bec suit le son : Android dit où l'on en est, et deux annonces d'une même phrase doivent s'accorder.
+  const b = await js('__b'), ecarts = b.map((x, i) => { const [ou, v, l] = x[2].split(' '); if (l || !i) return null; const [de] = b[i - 1][2].split(' '); return Math.round(+ou - (+de + (x[0] - b[i - 1][0]) * v)); }).filter(x => x !== null);
+  assert(b.length && b.every(x => x[1] === 'bouche')); assert(b.some(x => /[t-z]/.test(x[2].split(' ')[2] || '')), 'aucun volume'); console.log('✓ le bec de Rhema suit le son,', b.length, 'annonces, écarts en ms :', ecarts.join(' ') || 'aucun', '| débuts :', b.filter(x => x[2].split(' ')[2]).map(x => x[2].split(' ')[0]).join(' ')); }
 const duree = await js('__v.find(x => x[1] === "fini")[0] - __v.find(x => x[1] === "verset")[0]'); assert(duree > 1500 && duree < 60000, `durée ${duree}`);
 assert.match(await js('Natif.journal()'), /Voix de Rhema : prête en/); assert.doesNotMatch(await js('Natif.journal()'), /Voix de Rhema impossible/); console.log('✓ elle a parlé', duree / 1000, 's :', JSON.stringify(await voixRhema()));
 await js('__v = []; window.__t = Date.now(); guide.dire("Coucou ! Moi, c’est Rhema. On lit ensemble ?", () => {})'); await attendre('elle répète', async () => await js('__v.some(x => x[1] === "verset")'), 30);
@@ -317,7 +328,6 @@ const lecteur = () => /Lecteur[^]*?isForeground=true/.test(sh(`dumpsys activity 
     }
   },
   eteint = () => /mWakefulness=(Asleep|Dozing)/.test(sh('dumpsys power | grep mWakefulness='));
-const adbd = async q => { adb([q]); await pause(3000); adb(['wait-for-device']); };
 await attendre('le service d’écoute s’arrête avec elle', () => !lecteur(), 20);
 await adbd('root'); // pour appuyer sur une touche et arrêter l'application ; rendu plus bas
 await js('__v = []; parole.voulu = { r: "19.117" }; location.hash = "#/"; setTimeout(() => { parole.voulu = { r: "19.117" }; location.hash = "#/bible/19/117"; }, 500)'); await attendre('le service d’écoute démarre', async () => lecteur() && await js('__v.some(x => x[1] === "verset")'), 60);
