@@ -92,11 +92,13 @@ async function demarrage() {
 }
 
 await demarrage();
-if (+sh('date +%H') >= 22) { // les créneaux de l'essai doivent tenir dans la même journée : on change de fuseau horaire
-  adb(['root']); await pause(3000); adb(['wait-for-device']);
-  sh('settings put global auto_time_zone 0'); sh('service call alarm 3 s16 America/New_York'); await pause(2000);
-  adb(['unroot']); await pause(3000); adb(['wait-for-device']); console.log('(fuseau horaire de l’essai)', sh('date').trim());
+const adbd = async q => { adb([q]); await pause(3000); adb(['wait-for-device']); };
+async function memeJour() { // les créneaux de l'essai doivent tenir dans la même journée : on change de fuseau horaire
+  if (+sh('date +%H') < 22) return;
+  await adbd('root'); sh('settings put global auto_time_zone 0'); sh('service call alarm 3 s16 America/New_York'); await pause(2000);
+  await adbd('unroot'); console.log('(fuseau horaire de l’essai)', sh('date').trim());
 }
+await memeJour();
 adb(['install', '-r', '-g', process.argv[2]]);
 // Comme dans les réglages du téléphone : accessibilité et « Ne pas déranger » accordés.
 // Juste après l'installation, Android 16 peut oublier le service : on vérifie qu'il l'a vraiment lancé.
@@ -230,6 +232,7 @@ sh(`am start -n ${APP}/.MainActivity`); await pause(2000); await js('location.ha
 await js('moi.arreter(); location.hash = "#/"'); touche(3); await pause(1500);
 const alarme = sh(`dumpsys alarm`).includes(APP); assert(alarme); console.log('✓ le rendez-vous de demain est programmé');
 
+await memeJour(); // au redémarrage, l'émulateur a repris son fuseau d'origine
 // La lecture du jour est faite, puis l'heure est changée : le téléphone doit se bloquer de nouveau, depuis une autre appli.
 if (PLAY) { sh(`appops set ${APP} SCHEDULE_EXACT_ALARM allow`); await pause(3000); sh(`am start -n ${APP}/.MainActivity`); await attendre('l’heure exacte est accordée', async () => JSON.parse(await js('Natif.etat()')).alarme === true, 30); }
 const plus = k => { const [h, m] = sh('date +%H:%M').trim().split(':').map(Number), t = (h * 60 + m + k) % 1440; return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
@@ -325,7 +328,6 @@ const lecteur = () => /Lecteur[^]*?isForeground=true/.test(sh(`dumpsys activity 
     }
   },
   eteint = () => /mWakefulness=(Asleep|Dozing)/.test(sh('dumpsys power | grep mWakefulness='));
-const adbd = async q => { adb([q]); await pause(3000); adb(['wait-for-device']); };
 await attendre('le service d’écoute s’arrête avec elle', () => !lecteur(), 20);
 await adbd('root'); // pour appuyer sur une touche et arrêter l'application ; rendu plus bas
 await js('__v = []; parole.voulu = { r: "19.117" }; location.hash = "#/"; setTimeout(() => { parole.voulu = { r: "19.117" }; location.hash = "#/bible/19/117"; }, 500)'); await attendre('le service d’écoute démarre', async () => lecteur() && await js('__v.some(x => x[1] === "verset")'), 60);
