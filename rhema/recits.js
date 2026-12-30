@@ -65,7 +65,7 @@ function lireRecit(id) {
 
 /* ---------- Les questions de Rhema ---------- */
 const BRAVO = ['Oui, c’est ça !', 'Exactement !', 'Bien vu !', 'C’est bien cela !'], AUTRE = ['Ce n’est pas grave, on apprend ensemble.', 'C’était une autre réponse, regardons ensemble.', 'Pas tout à fait, et c’est comme ça qu’on apprend.'];
-const motScore = (b, n) => `${b || 'Aucune'} ${b > 1 ? 'bonnes réponses' : 'bonne réponse'} sur ${n} questions. ${b === n ? 'Tu connais vraiment cette histoire !' : b * 2 >= n ? 'Tu as retenu beaucoup de choses.' : 'Cette histoire est riche. Écoute-la encore quand tu veux : elle se découvre petit à petit.'}`;
+const motScore = (b, n) => `${b > 1 ? b : b ? 'Une' : 'Aucune'} ${b > 1 ? 'bonnes réponses' : 'bonne réponse'} sur ${n} questions. ${b === n ? 'Tu connais vraiment cette histoire !' : b * 2 >= n ? 'Tu as retenu beaucoup de choses.' : 'Cette histoire est riche. Écoute-la encore quand tu veux : elle se découvre petit à petit.'}`;
 const melanger = l => { const r = [...l]; for (let i = r.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [r[i], r[j]] = [r[j], r[i]]; } return r; };
 function vueQuestions(h) {
   const n = h.q.length; let k = 0, bonnes = 0;
