@@ -1,7 +1,7 @@
 // Tout ce que Rhema peut dire sur le site : la liste des enregistrements à faire, pour voix.py.
 //   node voix-site.js > phrases.json     [[nom du fichier, texte, texte écrit comme il se prononce], …]
 const fs = require('fs'), path = require('path'), R = path.join(__dirname, '../../rhema');
-const M = require(R + '/mascotte.js'), C = require(R + '/coeur.js'), D = require(R + '/diction.js'), P = require(R + '/plume.js'), SU = require(R + '/sujets.js');
+const M = require(R + '/mascotte.js'), C = require(R + '/coeur.js'), D = require(R + '/diction.js'), P = require(R + '/plume.js'), SU = require(R + '/sujets.js'), H = require(R + '/histoires.js');
 const lire = f => JSON.parse(fs.readFileSync(`${R}/${f}`)), LIVRES = lire('bible/index.json'), CLES = lire('bible/cles.json'), memo = {};
 const VIDE = '§'; // ce qui dépend de la personne : la phrase entière est laissée de côté
 const textes = new Set();
@@ -40,7 +40,12 @@ const fini = x => /[.!?…]\s*»?$/.test(x.trim()) ? x : x.replace(/[\s,;:]+$/, 
 const refs = new Set(Object.values(CLES).flatMap((l, i) => l.map((v, c) => v && `${Object.keys(CLES)[i]}.${c + 1}.${v}`)).filter(Boolean));
 for (const [, l] of Object.values(C.THEMES)) for (const f of l) { ajouter(f.parole); refs.add(f.ref); }
 for (const s of Object.values(SU.TOUS)) { ajouter(s.accueil); for (const f of s.versets) { ajouter(f.parole); refs.add(f.ref); } }
-for (const h of SU.HISTOIRES) ajouter(`${h.titre}. ${h.parole}`);
+// Les histoires : ce qu'elle en dit, ses questions, ce qu'elle explique, et les personnages.
+const recits = fs.readFileSync(R + '/recits.js', 'utf8'), { BRAVO, AUTRE, motScore } = new Function(recits.match(/^const BRAVO = .*$/m)[0] + recits.match(/^const motScore = .*$/m)[0] + 'return { BRAVO, AUTRE, motScore }')();
+for (const h of H.TOUTES) { ajouter(h.dit); ajouter(h.toi); for (const q of h.q) { ajouter(q.q); ajouter(q.e); } }
+for (const x of Object.values(H.PERSOS)) ajouter(x[1]);
+[...BRAVO, ...AUTRE, 'Maintenant, une question rien que pour toi.', 'Voici une histoire de la Bible pour toi.', 'Voici ton histoire du jour.', 'Lis-la à voix haute, à ton rythme : je t’écoute.', 'À la fin, ton téléphone se débloque.'].forEach(ajouter);
+for (const n of new Set(H.TOUTES.map(h => h.q.length))) for (let b = 0; b <= n; b++) ajouter(motScore(b, n));
 for (const r of refs) { const [l, c, v] = r.split('.').map(Number); ajouter(fini(`${l === 19 ? 'Psaume' : LIVRES[l - 1][0]} ${c}.${v}. ${verset(r)}`)); }
 
 // Seuls, des mots trop courts (« Tu viens ? ») sont mal articulés : ils restent écrits.

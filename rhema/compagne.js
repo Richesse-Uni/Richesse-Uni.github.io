@@ -6,9 +6,10 @@
 function etatRhema(k = 0) {
   const lus = [...joursLus()].sort(), dernier = lus[lus.length - 1], h = new Date(), p = S.profil;
   const crens = duJour(), reste = crens.filter(x => !fait(x.id, jour())), hm = `${String(h.getHours()).padStart(2, '0')}:${String(h.getMinutes()).padStart(2, '0')}`;
-  const e = S.journal[0], j = Coeur.numJour(jour()) + k, chs = S.encours ? S.encours.ch.slice(S.encours.i || 0) : prochains(prochainRdv()?.n || 3);
+  const e = S.journal[0], j = Coeur.numJour(jour()) + k, c = enCours(), rdv = prochainRdv(), recit = c ? c.hist : rdv?.hist && recitSuivant().id;
+  const chs = recit ? RECIT(recit).p.filter(r => !morceau(r).b) : c ? c.ch.slice(c.i || 0) : prochains(rdv?.n || 3);
   return {
-    jour: j, nom: S.nom, chs, ch: resume(S.encours?.ch || chs), faits: Coeur.observer(S, j, { nbChap, nom: nomLivre, resume }),
+    jour: j, nom: S.nom, chs, ch: recit ? `« ${titreRecit(recit)} »` : resume(c ? c.ch : chs), faits: Coeur.observer(S, j, { nbChap, nom: nomLivre, resume }),
     sans: dernier ? Math.max(0, Math.round((Date.parse(jour()) - Date.parse(dernier)) / 864e5)) + k : null,
     lu: !k && lus.includes(jour()) && !reste.length,
     soir: !!p.soir && hm >= (p.soirH || '21:00') && !reste.some(x => x.h > hm),
@@ -68,7 +69,7 @@ let carte = null; // le message affiché, pour l'écouter
 async function carteDuJour() {
   const m = carte = parler();
   if (m.quoi === 'connaissance') return bulle(m, '<div class="rang"><button class="grandir" data-r="tard">Plus tard</button><a class="bouton principal grandir" href="#/rhema/questions">Répondre</a></div><button class="large" data-r="ecouter">Écouter Rhema</button>');
-  const lire = ['jour', 'premiere', 'retour'].includes(m.quoi) ? `<button class="principal large" data-a="lire">${S.encours ? 'Reprendre la lecture' : 'Lire à voix haute'}</button>` : '';
+  const lire = ['jour', 'premiere', 'retour'].includes(m.quoi) ? `<button class="principal large" data-a="lire">${enCours() ? 'Reprendre la lecture' : 'Lire à voix haute'}</button>` : '';
   return bulle(m, await motRhema(m) + (enDetresse() ? '<p><a class="bouton principal large" href="#/rhema">Parler à quelqu’un maintenant</a></p>' : '') + lire + `<button class="large" data-r="ecouter">Écouter Rhema</button><p class="petit"><a href="#/rhema">${m.quoi === 'parcours' ? 'Choisir une nouvelle étape' : 'Rhema et moi'}</a></p>`);
 }
 // Elle dit son message d'elle-même, une fois à chaque ouverture ou dès qu'il change. Ensuite, on la fait répéter.
@@ -114,8 +115,7 @@ const versetsDe = k => (Sujets.TOUS[k] || { versets: Coeur.THEMES[k][1] }).verse
 const POSES = { joie: 'joie', tristesse: 'tendre', solitude: 'tendre', fatigue: 'tendre', peur: 'tendre', deuil: 'tendre', honte: 'tendre', maladie: 'tendre', epreuve: 'tendre', soir: 'repos', paix: 'repos' };
 const puceSujet = k => `<a class="bouton" href="#/sujet/${k}">${titreSujet(k)}</a>`;
 const blocSujets = () => `<section class="pile"><h2>Choisir une situation</h2>${Sujets.FAMILLES.map(([t, l]) => `<div><h3>${t}</h3><div class="puces">${l.map(puceSujet).join('')}</div></div>`).join('')}</section>
-  <section class="pile"><h2>Les histoires de la Bible</h2><p class="doux">David et Goliath, Noé, Joseph, le fils prodigue…</p><a class="bouton large" href="#/histoires">Voir les ${Sujets.HISTOIRES.length} histoires</a></section>`;
-const ligneHistoire = h => `<li><a class="ligne" data-conte="${Sujets.HISTOIRES.indexOf(h)}" href="#/bible/${h.de.replace('.', '/')}"><strong>${h.titre}</strong><br><span>${esc(insecable(h.parole))}</span><br><span class="doux petit">${titreChap(h.de)}${h.a !== h.de ? ` à ${h.a.split('.')[1]}` : ''}</span></a></li>`;
+  <section class="pile"><h2>Les histoires de la Bible</h2><p class="doux">David et Goliath, Noé, Joseph, le fils prodigue…</p><a class="bouton large" href="#/histoires">Voir les ${Histoires.TOUTES.length} histoires</a></section>`;
 
 const NOTE_DETRESSE = debut => `<section class="note pile" role="note"><p><strong>${debut} compte beaucoup.</strong> Je suis une petite colombe dans une application : tu mérites une vraie voix. Parle dès maintenant à quelqu’un en qui tu as confiance.</p><p>En France, le <a href="tel:3114">3114</a> répond jour et nuit, gratuitement. Si tu es en danger, ou ailleurs dans le monde, appelle les secours de ton pays.</p></section>`;
 const NOTE_VIOLENCE = `<section class="note pile" role="note"><p><strong>Ce que tu décris n’est pas normal, et ce n’est pas ta faute.</strong> Aucun verset ne te demande de le supporter. Mets-toi à l’abri, et parles-en à quelqu’un de confiance.</p><p>En France, gratuitement, jour et nuit : le <a href="tel:3919">3919</a> pour les violences faites aux femmes, le <a href="tel:119">119</a> pour les enfants et les adolescents. En danger maintenant : le <a href="tel:17">17</a> ou le <a href="tel:112">112</a>. Ailleurs dans le monde, appelle les secours de ton pays.</p></section>`;
@@ -143,13 +143,12 @@ async function donnerMot(z, m, { seule = true, suite = '' } = {}) {
   if (guide.fin) guide.taire(); const b = $('[data-r=dire]', z); guide.bouton(b, () => dit, false, true); if (seule) guide.desQue(b);
   brancherRetenir(z);
 }
-const motHistoire = h => ({ pose: 'invite', texte: `${h.titre}. ${h.parole}` });
 
-/** Un verset ou une histoire touchés depuis une recherche : la page de la Bible s'ouvre, et la lecture commence. La barre d'écoute permet de l'arrêter. */
+/** Un verset touché depuis une recherche : la page de la Bible s'ouvre, et la lecture commence. La barre d'écoute permet de l'arrêter. */
 vue.addEventListener('click', e => {
-  const a = e.target.closest('a[href^="#/bible/"]'); if (!a || !/^#\/(chercher|sujet|histoires|rhema)/.test(location.hash) || $('.note[role=note]', vue) || !guide.libre()) return; // après une violence ou une détresse : en silence
-  const [, , l, c, v] = a.getAttribute('href').split('/'), h = Sujets.HISTOIRES[a.dataset.conte];
-  if (h) parole.voulu = { r: h.de, a: h.a, avant: motHistoire(h).texte }; else if (v) parole.voulu = { r: `${l}.${c}`, partie: [v - 1] };
+  const a = e.target.closest('a[href^="#/bible/"]'); if (!a || !/^#\/(chercher|sujet|rhema)/.test(location.hash) || $('.note[role=note]', vue) || !guide.libre()) return; // après une violence ou une détresse : en silence
+  const [, , l, c, v] = a.getAttribute('href').split('/');
+  if (v) parole.voulu = { r: `${l}.${c}`, partie: [v - 1] };
 });
 
 /** Le champ où l'on écrit, ou dit, ce que l'on cherche. */
@@ -202,7 +201,7 @@ function prevoirRappels() {
   const deja = new Set(), tus = new Set(), o = outilsRhema(), tour = ++tourRappels; Coeur.passer(S.coeur, Date.now());
   const l = Mascotte.rappels(S.profil, {
     maintenant: Date.now(), rdvs: S.rdvs, arme: S.arme, fait: id => fait(id, jour()),
-    contexte: k => ({ ...etatRhema(k), titres: x => resume(prochains(x.n)), suivants: x => prochains(x.n) }),
+    contexte: k => ({ ...etatRhema(k), titres: x => x.hist ? `« ${recitSuivant().titre} »` : resume(prochains(x.n)), suivants: x => x.hist ? recitSuivant().p.filter(r => !morceau(r).b) : prochains(x.n) }),
     message(p, c, quoi) { const m = Coeur.message(p, c, quoi, { ...o, rappel: true, pris: deja, tus }); deja.add(m.ref); if (m.fait) tus.add(m.fait); return m; },
   });
   S.coeur.prevus = l.filter(m => m.ref).map(m => [m.t, m.jour, m.ref, m.levier, m.fait]); ecrireEtat();
@@ -258,11 +257,6 @@ Object.assign(VUES, {
     guide.presenter(dit); brancherRetenir(vue); // elle accueille, puis lit le premier verset
     l.forEach((m, i) => guide.bouton($(`[data-r=v${i}]`), () => aVoix({ ...m, texte: '' })));
   },
-  histoires() {
-    const at = Sujets.HISTOIRES.filter(h => +h.de.split('.')[0] < 40), nt = Sujets.HISTOIRES.filter(h => +h.de.split('.')[0] > 39);
-    poser(`<div class="pile-l"><h1>Les histoires de la Bible</h1><p class="doux">${S.guide === false ? 'Touche une histoire pour la lire, ou pour l’écouter avec le bouton du chapitre.' : 'Touche une histoire : Rhema te la présente, puis la lit. Pour l’arrêter, touche la croix en bas.'}</p>
-      <section class="pile"><h2>Ancien Testament</h2><ul class="liste">${at.map(ligneHistoire).join('')}</ul></section><section class="pile"><h2>Nouveau Testament</h2><ul class="liste">${nt.map(ligneHistoire).join('')}</ul></section></div>`, { actif: 'bible' });
-  },
   async rhema(quoi) {
     const p = S.profil;
     if (quoi === 'questions') {
@@ -293,9 +287,9 @@ Object.assign(VUES, {
     direBulle(!grave); // ce que la personne a confié ne regarde pas ses voisins
     blocRappels($('#r-rappels')); blocage = () => $('#r-rappels') && blocRappels($('#r-rappels'));
     brancherDemande(q => {
-      const z = $('#r-demande'), l = Sujets.proposer(q), aide = aideDe(q), h = Sujets.histoires(q);
+      const z = $('#r-demande'), l = Sujets.proposer(q), aide = aideDe(q), h = Histoires.chercher(q);
       if (guide.fin) guide.taire();
-      z.innerHTML = `${aide}<div id="r-reponse"></div>${l.length > 1 ? `<div><h3>Voir aussi</h3><div class="puces">${l.slice(1).map(puceSujet).join('')}</div></div>` : ''}${h.length ? `<ul class="liste">${h.map(ligneHistoire).join('')}</ul>` : ''}`;
+      z.innerHTML = `${aide}<div id="r-reponse"></div>${l.length > 1 ? `<div><h3>Voir aussi</h3><div class="puces">${l.slice(1).map(puceSujet).join('')}</div></div>` : ''}${h.length ? `<ul class="liste">${h.slice(0, 4).map(ligneHistoire).join('')}</ul>` : ''}`;
       if (l.length) return donnerVerset($('#r-reponse'), l[0], c0.jour, { seule: !aide });
       if (!aide && h.length) return donnerMot($('#r-reponse'), motHistoire(h[0]));
       if (!aide) return donnerMot($('#r-reponse'), { pose: 'question', texte: 'Je n’ai pas bien compris. Dis-le autrement, avec un seul mot, ou choisis dans la liste.' }, { suite: `<a class="bouton principal large" href="#/chercher/${encodeURIComponent(q)}/tout">Chercher « ${esc(q)} » dans la Bible</a><a class="bouton large" href="#/chercher">Voir toutes les situations</a>` });

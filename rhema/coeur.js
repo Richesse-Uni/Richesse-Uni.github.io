@@ -333,7 +333,7 @@ const Coeur = (() => {
       'La dernière fois, ce n’était pas le bon moment, et ce n’est pas grave. On essaie tout doucement ?', 'La dernière fois, ça n’a pas pu se faire. Aujourd’hui est une page neuve.', 'La dernière fois, on s’est croisés sans se voir. Je t’ai gardé la meilleure branche.');
 
     const e = S.encours; // une lecture commencée
-    if (e?.ch && e.i > 0 && e.i < e.ch.length && e.rdv !== 'essai') { const deja = o.resume(e.ch.slice(0, e.i)), reste = o.resume(e.ch.slice(e.i)); dit('inacheve', { perseverance: 2 }, `Tu as commencé ta lecture : il reste ${reste}.`,
+    if (e?.ch && !e.hist && e.i > 0 && e.i < e.ch.length && e.rdv !== 'essai') { const deja = o.resume(e.ch.slice(0, e.i)), reste = o.resume(e.ch.slice(e.i)); dit('inacheve', { perseverance: 2 }, `Tu as commencé ta lecture : il reste ${reste}.`,
       `Tu as déjà lu ${deja}. Il reste ${reste}, quand tu veux.`, `${deja}, c’est fait. Il reste ${reste} : on termine ?`, `${deja}, c’est lu ! ${reste} se demande si tu reviens.`); }
 
     // un livre presque terminé

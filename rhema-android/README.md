@@ -83,7 +83,9 @@ Les images sont dans `rhema/mascotte/`, toujours posées sur un fond sombre. `lo
 
 ## Chercher par situation
 
-`rhema/sujets.js` contient les sujets (la honte, la pureté, le mariage…), leurs versets avec les mots de Rhema, les grandes histoires de la Bible, et les mots qui permettent de comprendre une demande (`trouver`). Les pages sont dans `compagne.js` (`#/sujet/…`, `#/histoires`) et `etude.js` (`#/chercher`).
+`rhema/sujets.js` contient les sujets (la honte, la pureté, le mariage…), leurs versets avec les mots de Rhema, et les mots qui permettent de comprendre une demande (`trouver`). Les pages sont dans `compagne.js` (`#/sujet/…`) et `etude.js` (`#/chercher`).
+
+`rhema/histoires.js` contient les 213 histoires de la Bible, rangées par partie, avec leurs passages, leurs personnages et les questions de Rhema ; chaque réponse est prouvée par un verset. `rhema/recits.js` contient leurs pages (`#/histoires`, `#/histoire/…`, `#/personnages`, `#/personnage/…`) et le créneau d'histoire : un créneau ordinaire avec `hist: 1`, ajouté seulement si la personne l'active. Les tableaux sont dans `rhema/personnages` : `h-<histoire>.webp` et `p-<personnage>.webp`, tous du domaine public ; la liste de ceux qui existent est dans `IMAGES`.
 
 - Pour ajouter un verset ou un sujet : l'écrire dans `NOUVEAUX`, ranger le sujet dans `FAMILLES`, ajouter ses mots dans `MOTS`, lancer les tests, puis enregistrer la voix (`donnees/voix-site.py`).
 - Ce que la personne cherche n'est ni gardé, ni utilisé dans les rappels.

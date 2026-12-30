@@ -14,7 +14,7 @@ const DEFAUT = {
   nom: '', photo: '', courriel: '', courrielVu: false, pret: false, arme: false, voixOk: false, exiger3: false,
   rdvs: [{ id: 'r1', h: '06:00', n: 3, j: [1, 2, 3, 4, 5, 6, 0] }],
   parcours: 'bible', pos: [1, 1], encours: null,
-  lectures: [], journal: [], marques: {}, traits: {}, retenus: [], notes: [], tags: {}, histo: [],
+  lectures: [], hist: {}, histSuite: '', journal: [], marques: {}, traits: {}, retenus: [], notes: [], tags: {}, histo: [],
   profil: {}, // ce que la personne a confié à Rhema : voir compagne.js
   coeur: {}, // ce que Rhema remarque et retient : voir coeur.js. Jamais synchronisé
   vue: { theme: 'auto', taille: 19, continu: false, mots: false, version: 'lsg', vitesse: 1 },
@@ -63,10 +63,21 @@ function resume(ch) {
   const groupes = [];
   for (const r of ch) {
     const [l, c] = r.split('.').map(Number), g = groupes[groupes.length - 1];
-    if (g && g.l === l && g.b === c - 1) g.b = c; else groupes.push({ l, a: c, b: c });
+    if (g && g.l === l && (g.b === c - 1 || g.b === c)) g.b = c; else groupes.push({ l, a: c, b: c });
   }
   return groupes.map(g => g.a === g.b ? titreChap(`${g.l}.${g.a}`) : `${g.l === 19 ? 'Psaumes' : nomLivre(g.l)} ${g.a} à ${g.b}`).join(', ');
 }
+
+/** Un passage : un chapitre entier (« 1.6 ») ou une partie (« 1.2.4-25 »). b = 0 : jusqu'à la fin du chapitre. */
+const morceau = p => { const [l, c, v] = p.split('.'), [a, b] = v ? v.split('-').map(Number) : [1, 0]; return { l: +l, c: +c, r: `${l}.${c}`, a, b: v ? b || a : 0 }; };
+function titrePassage(ps) {
+  // « Genèse 1 ; 2.1 à 3 », « Genèse 6 à 8 »
+  const g = [];
+  for (const p of ps) { const m = morceau(p), d = g[g.length - 1]; if (d && !d.b && !m.b && d.l === m.l && d.f === m.c - 1) d.f = m.c; else g.push({ ...m, f: m.c }); }
+  return g.map((m, i) => `${i && g[i - 1].l === m.l ? '' : (m.l === 19 ? 'Psaume' : nomLivre(m.l)) + ' '}${m.c}${m.b ? `.${m.a}${m.b > m.a ? ` à ${m.b}` : ''}` : m.f > m.c ? ` à ${m.f}` : ''}`).join(' ; ');
+}
+/** Ce qu'une lecture contient : ses chapitres, ou le titre de son histoire. */
+const nomLecture = c => c.hist ? titreRecit(c.hist) : resume(c.ch);
 
 const suite = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 const chapitresDe = ls => ls.flatMap(l => suite(1, nbChap(l)).map(c => `${l}.${c}`));
@@ -95,7 +106,9 @@ function prochains(n) {
 }
 
 /* ---------- Rendez-vous ---------- */
-const parJour = () => S.rdvs.reduce((s, r) => s + r.n * r.j.length / 7, 0);
+// Un créneau d'histoire (hist) bloque comme les autres, mais ne compte pas dans les chapitres.
+const rdvsChap = () => S.rdvs.filter(r => !r.hist);
+const parJour = () => rdvsChap().reduce((s, r) => s + r.n * r.j.length / 7, 0);
 const fait = (id, d) => S.lectures.some(x => x.rdv === id && (x.du || x.d) === d);
 const duJour = (d = new Date()) => S.rdvs.filter(r => r.j.includes(d.getDay()));
 const MINUTES_CHAPITRE = 4; // lecture à voix haute, en moyenne
@@ -186,7 +199,7 @@ const guide = {
   recu(e, t) { if (e === 'erreur' && this.fin) dire(t); if (e !== 'verset') this.finir(); },
   /** Les mots de Rhema quand le téléphone se bloque. Ils changent à chaque lecture. */
   verrou: () => Mascotte.phrase('verrou', enDetresse() ? { ...S.profil, ton: 'doux' } : S.profil, etatRhema(), etatRhema().jour + S.lectures.length),
-  accueil: c => c.verrou ? `${guide.verrou()} Aujourd’hui, on lit ${resume(c.ch)}. Lis à voix haute, à ton rythme : je t’écoute. À la fin, ton téléphone se débloque.` : `${S.nom ? S.nom + ', c' : 'C'}’est ton temps de lecture. Aujourd’hui : ${resume(c.ch)}. ${tour(CONSEILS)}`,
+  accueil: c => c.hist ? accueilRecit(c) : c.verrou ? `${guide.verrou()} Aujourd’hui, on lit ${resume(c.ch)}. Lis à voix haute, à ton rythme : je t’écoute. À la fin, ton téléphone se débloque.` : `${S.nom ? S.nom + ', c' : 'C'}’est ton temps de lecture. Aujourd’hui : ${resume(c.ch)}. ${tour(CONSEILS)}`,
   /** Peut-elle parler sans qu'on le lui demande ? Un navigateur l'interdit tant qu'on n'a pas touché la page. */
   libre: () => S.guide !== false && (N ? !!N.peutParler() : touche && !voix.active),
   /** Elle parle d'elle-même par ce bouton, une seule fois. Le micro ou sa phrase d'avant mettent parfois un instant à s'arrêter : elle attend un peu. */
@@ -295,17 +308,27 @@ const voix = {
 
 /* ---------- Session de lecture ---------- */
 let suivi = null;
-function nouvelleSession(rdv, verrou) {
-  S.encours = rdv === 'essai'
-    ? { ch: ['19.117'], i: 0, rdv, verrou, etape: 'seuil', t: Date.now() }
-    : { ch: prochains((S.rdvs.find(r => r.id === rdv) || { n: 3 }).n), i: 0, rdv, verrou, etape: 'seuil', t: Date.now() };
+const sansAvant = c => { const { avant, ...x } = c; return { ...x, verrou: false }; };
+/** hist : l'histoire à lire ; absent, ce sont les chapitres, sauf si le créneau est un créneau d'histoire.
+    Une lecture commencée de l'autre genre attend dans « avant » : elle n'est pas perdue. */
+function nouvelleSession(rdv, verrou, hist) {
+  const c = S.encours, r = S.rdvs.find(r => r.id === rdv);
+  if (rdv === 'essai') S.encours = { ch: ['19.117'], i: 0, rdv, verrou, etape: 'seuil', t: Date.now() };
+  else {
+    if (!hist && r && r.hist) hist = c && c.hist || c && c.avant && c.avant.hist || recitSuivant().id;
+    const attend = [c, c && c.avant].filter(x => x && x.rdv !== 'essai').map(sansAvant), meme = attend.find(x => hist ? x.hist === hist : !x.hist), autre = attend.find(x => !!x.hist !== !!hist);
+    S.encours = { ...(meme || (hist ? { hist, ch: RECIT(hist).p, i: 0, t: Date.now() } : { ch: prochains((r || { n: 3 }).n), i: 0, t: Date.now() })), rdv, verrou, etape: 'seuil', ...(autre && { avant: autre }) };
+  }
   sauver();
 }
+/** Ce que l'accueil propose de reprendre. Une histoire commencée ne cache pas les chapitres du prochain créneau. */
+const enCours = () => { const c = S.encours; return c && c.hist && !c.verrou && !prochainRdv()?.hist ? c.avant || null : c; };
+const estHist = rdv => S.rdvs.some(r => r.id === rdv && r.hist);
 function synchroniserVerrou() {
   const e = etatNatif();
   if (e.verrou) {
     const c = S.encours;
-    if (!c || (c.rdv === 'essai') !== (e.rdv === 'essai')) nouvelleSession(e.rdv, true);
+    if (!c || (c.rdv === 'essai') !== (e.rdv === 'essai') || !!c.hist !== estHist(e.rdv)) nouvelleSession(e.rdv, true);
     else if (!c.verrou || c.rdv !== e.rdv) { c.verrou = true; c.rdv = e.rdv; sauver(); }
     S.encours.du = jour(new Date(e.debut)); sauver(); // après minuit, la lecture compte pour la veille
     if (!autorise(location.hash)) location.replace('#/lecture');
@@ -320,20 +343,23 @@ let feliciter = false;
 function terminer() {
   const c = S.encours, essai = c.rdv === 'essai';
   voix.arreter();
-  if (!essai && S.exiger3 && retenusDuJour().length < VERSETS_JOUR) { c.etape = 'choisir'; sauver(); return aller('#/lecture'); }
+  if (!essai && !c.hist && S.exiger3 && retenusDuJour().length < VERSETS_JOUR) { c.etape = 'choisir'; sauver(); return aller('#/lecture'); }
   let id = null;
-  if (!essai) {
+  if (c.hist) { // seuls les chapitres lus en entier comptent dans la progression
+    S.lectures.push({ d: jour(), du: c.verrou ? c.du : jour(), t: Date.now(), ch: c.ch.filter(r => !morceau(r).b), rdv: c.rdv, hist: c.hist }); recitFait(c.hist);
+  } else if (!essai) {
     id = 'j' + Date.now();
     S.lectures.push({ d: jour(), du: c.verrou ? c.du : jour(), t: Date.now(), ch: c.ch, rdv: c.rdv });
     S.journal.unshift({ id, d: jour(), ch: c.ch, compris: '', rhema: '', pas: '' });
   }
-  S.encours = null; suivi = null; sauver(); prevoirRappels();
+  S.encours = !essai && c.avant || null; suivi = null; sauver(); prevoirRappels();
   if (N) N.debloquer(c.rdv || '');
   if (c.verrou && etatNatif().verrou) { // un autre créneau a sonné pendant cette lecture : il prend la suite
     synchroniserVerrou(); dire('Lecture terminée. Ton créneau suivant commence.');
     return aller('#/lecture');
   }
   dire(c.verrou ? 'Téléphone débloqué' : 'Lecture terminée');
+  if (c.hist) return aller(`#/histoire/${c.hist}/questions`);
   feliciter = !essai;
   aller(essai ? '#/reglages' : '#/journal/' + id);
 }
@@ -400,14 +426,14 @@ const VUES = {
     const p0 = passage;
     const r = prochainRdv(), an = jour().slice(0, 4);
     const lus = S.lectures.filter(x => x.d.startsWith(an)).reduce((n, x) => n + x.ch.length, 0);
-    const retenus = retenusDuJour(), [sr, invitation] = souffleDuJour(), c = S.encours;
-    const ch = c ? c.ch : prochains(r ? r.n : 3);
+    const retenus = retenusDuJour(), [sr, invitation] = souffleDuJour(), c = enCours();
+    const recit = c ? c.hist : r && r.hist && recitSuivant().id, ch = c ? c.ch : recit ? RECIT(recit).p : prochains(r ? r.n : 3);
     const [verset, textes] = [await texteVerset(sr), await Promise.all(retenus.map(x => texteVerset(x.r)))];
     const e = etatNatif(), revoir = aRevoir().length, rhema = await carteDuJour();
     const quand = !r ? 'Aucun créneau' : r.k === 0 ? 'Aujourd’hui' : r.k === 1 ? 'Demain' : new Date(r.d + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long' });
     if (p0 !== passage) return;
     const crens = duJour(), mnt = new Date().getHours() * 60 + new Date().getMinutes();
-    const rayon = [ch[0], ...S.histo, '19.23', '43.1', '20.1'].filter((x, i, l) => l.findIndex(y => y.split('.')[0] === x.split('.')[0]) === i).slice(0, 8);
+    const rayon = [prochains(1)[0], ...S.histo, '19.23', '43.1', '20.1'].filter((x, i, l) => l.findIndex(y => y.split('.')[0] === x.split('.')[0]) === i).slice(0, 8);
     poser(`<div class="pile-l">
       <header class="salut"><div class="grandir"><p class="doux petit">${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</p><h1>${S.nom ? `Bonjour ${esc(S.nom)}` : 'Bonjour'}</h1></div>
         <a class="bloc" href="#/reglages" aria-label="Mon profil">${avatar()}</a></header>
@@ -416,14 +442,15 @@ const VUES = {
       <div id="courriel-accueil"></div>
       <section class="phare">
         ${anneau(crens.map(x => fait(x.id, jour())), `<p class="doux">${quand}</p>${r ? `<p class="heure">${heure(r.h)}</p>` : ''}${N && r ? `<p class="etat ${S.arme ? 'ok' : ''}">${S.arme ? 'Blocage actif' : '<a href="#/reglages">Blocage inactif</a>'}</p>` : ''}`)}
-        <p>${pluriel(ch.length, 'chapitre')} : <strong>${esc(resume(ch))}</strong></p>
+        <p>${recit ? 'Une histoire de la Bible' : pluriel(ch.length, 'chapitre')} : <strong>${esc(recit ? RECIT(recit).titre : resume(ch))}</strong></p>
         ${rhema.includes('data-a="lire"') ? '' : `<button class="principal large" data-a="lire">${c ? 'Reprendre la lecture' : 'Lire à voix haute'}</button>`}
-        <ul class="creneaux" aria-label="Créneaux d’aujourd’hui">${crens.map(x => { const ok = fait(x.id, jour()); return `<li class="${ok ? 'fait' : ''}"><span>${heure(x.h)}</span><span class="petit">${pluriel(x.n, 'chapitre')}</span><span class="petit">${ok ? 'Lu' : minutes(x.h) <= mnt ? 'À lire' : 'À venir'}</span></li>`; }).join('')}</ul>
+        <ul class="creneaux" aria-label="Créneaux d’aujourd’hui">${crens.map(x => { const ok = fait(x.id, jour()); return `<li class="${ok ? 'fait' : ''}"><span>${heure(x.h)}</span><span class="petit">${x.hist ? 'Histoire' : pluriel(x.n, 'chapitre')}</span><span class="petit">${ok ? 'Lu' : minutes(x.h) <= mnt ? 'À lire' : 'À venir'}</span></li>`; }).join('')}</ul>
         <p class="petit"><a href="#/reglages">Ajouter ou modifier un créneau</a></p>
       </section>
       ${N ? `<p class="petit ${S.arme && e.garde && e.prochain ? 'doux' : 'note'}">${annonceProchain(e)}</p>` : ''}
       ${N && S.arme && !e.garde ? '<a class="note bloc" href="#/reglages"><strong>Garde la lecture à l’écran</strong><br>Il reste une autorisation à donner pour que la lecture recouvre tout le téléphone.</a>' : ''}
-      <nav class="raccourcis" aria-label="Raccourcis">${[['ecouter', '#/bible/' + ch[0].replace('.', '/'), 'Écouter'], ['reciter', '#/memoire', 'Réciter'], ['chercher', '#/chercher', 'Chercher'], ['progres', '#/progres', 'Progrès']].map(([k, h, t]) => `<a href="${h}" data-c="${k}">${icone(k)}${t}</a>`).join('')}</nav>
+      <nav class="raccourcis" aria-label="Raccourcis">${[['ecouter', recit ? '#/histoire/' + recit : '#/bible/' + ch[0].replace('.', '/'), 'Écouter'], ['reciter', '#/memoire', 'Réciter'], ['chercher', '#/chercher', 'Chercher'], ['progres', '#/progres', 'Progrès']].map(([k, h, t]) => `<a href="${h}" data-c="${k}">${icone(k)}${t}</a>`).join('')}</nav>
+      ${carteRecit()}
       <section class="pile"><h2>Continuer dans la Bible</h2><div class="rayon">${rayon.map(x => couverture(...x.split('.').map(Number))).join('')}</div></section>
       <section class="carte pile">${htmlSemaine()}</section>
       <section class="pile">
@@ -448,8 +475,8 @@ const VUES = {
     if (N) annonceMaj($('#maj-accueil'));
     compte.prevenir($('#courriel-accueil'));
     brancherCarte();
-    $('[data-c=ecouter]').onclick = () => { parole.voulu = { r: ch[0] }; };
-    $('[data-a=lire]').onclick = () => { if (!S.encours) nouvelleSession(r && r.k === 0 ? r.id : null, false); aller('#/lecture'); };
+    $('[data-c=ecouter]').onclick = () => { if (recit) ecouterRecit.voulu = recit; else parole.voulu = { r: ch[0] }; };
+    $('[data-a=lire]').onclick = () => { if (!c || S.encours !== c) nouvelleSession(r && r.k === 0 ? r.id : null, false); aller('#/lecture'); };
   },
 
   tutoriel() {
@@ -567,6 +594,7 @@ const VUES = {
         ${Compte.ouvert() ? '<div id="b-compte" class="pile"></div>' : ''}</section>
       <a class="phare bloc ligne-rhema" href="#/rhema">${Colombe.image('clin', 72, '')}<span><strong>Rhema et moi</strong><span class="doux petit">Mes motivations, ses rappels, mon chemin</span></span></a>
       <section class="pile"><h2>Mes créneaux de lecture</h2><div id="b-rdv" class="pile"></div></section>
+      <section class="pile"><h2>Histoires de la Bible</h2><div id="b-hist" class="pile"></div></section>
       <section class="pile"><h2>Mon parcours</h2><div id="b-parcours" class="pile"></div></section>
       <section class="pile"><h2>Blocage du téléphone</h2><div id="b-blocage" class="pile"></div></section>
       <section class="pile"><h2>Affichage</h2><div id="b-affichage" class="pile"></div></section>
@@ -578,8 +606,8 @@ const VUES = {
         <div class="rang" style="flex-wrap:wrap"><button data-a="copie">Enregistrer une copie</button><button data-a="restaurer">Restaurer une copie</button><input type="file" id="fichier" accept="application/json,.json" hidden></div>
         <a class="bouton large" href="#/confidentialite">Confidentialité</a>
       </section>
-      <section class="pile petit doux"><h2>Sources</h2><p>Textes : Louis Segond 1910, J. N. Darby, D. Martin (domaine public). Écoute sur Android : <a href="https://huggingface.co/nvidia/canary-180m-flash">Canary 180M Flash</a> de NVIDIA, CC BY 4.0. Voix de Rhema sur Android : voix de synthèse faite avec <a href="https://github.com/supertone-inc/supertonic">Supertonic 3</a> de Supertone, <a href="https://richesse-uni.github.io/rhema/licence-voix.txt">licence OpenRAIL-M</a>. Mots hébreux et grecs : <a href="https://www.stepbible.org">STEPBible.org</a>, CC BY 4.0, reliés au français par calcul. Références : <a href="https://www.openbible.info">OpenBible.info</a>, CC BY.</p></section></div>`, { actif: 'reglages' });
-    blocPhoto($('#b-photo')); compte.montrer(); blocRdv($('#b-rdv')); blocParcours($('#b-parcours')); blocBlocage($('#b-blocage')); blocAffichage($('#b-affichage')); blocGuide($('#b-guide')); if (N) blocMaj($('#b-maj'));
+      <section class="pile petit doux"><h2>Sources</h2><p>Textes : Louis Segond 1910, J. N. Darby, D. Martin (domaine public). Écoute sur Android : <a href="https://huggingface.co/nvidia/canary-180m-flash">Canary 180M Flash</a> de NVIDIA, CC BY 4.0. Voix de Rhema sur Android : voix de synthèse faite avec <a href="https://github.com/supertone-inc/supertonic">Supertonic 3</a> de Supertone, <a href="https://richesse-uni.github.io/rhema/licence-voix.txt">licence OpenRAIL-M</a>. Mots hébreux et grecs : <a href="https://www.stepbible.org">STEPBible.org</a>, CC BY 4.0, reliés au français par calcul. Références : <a href="https://www.openbible.info">OpenBible.info</a>, CC BY. ${CREDIT_IMAGES}</p></section></div>`, { actif: 'reglages' });
+    blocPhoto($('#b-photo')); compte.montrer(); blocRdv($('#b-rdv')); blocHist($('#b-hist')); blocParcours($('#b-parcours')); blocBlocage($('#b-blocage')); blocAffichage($('#b-affichage')); blocGuide($('#b-guide')); if (N) blocMaj($('#b-maj'));
     $('#nom').oninput = e => { S.nom = e.target.value.trim(); sauver(); };
     $('[data-a=copie]').onclick = () => {
       const t = JSON.stringify(S), nom = `rhema-${jour()}.json`;
@@ -616,7 +644,7 @@ async function vueSeuil(c) {
   if (p0 !== passage) return;
   poser(`<div class="seuil pile-l">
     <div class="pile"><h1>${c.rdv === 'essai' ? 'Essai du blocage' : c.verrou ? `C’est l’heure${S.nom ? ', ' + esc(S.nom) : ''}` : 'Avant de lire'}</h1>
-      <p>${c.verrou ? 'Ton téléphone se débloquera quand tu auras lu à voix haute' : 'À lire à voix haute'} : <strong>${esc(resume(c.ch))}</strong>.</p>${bulle({ pose: 'lecture', texte: c.verrou ? guide.verrou() : (Mascotte.connu(S.profil) ? Mascotte.phrase('commence', S.profil, etatRhema()) + ' ' : '') + tour(CONSEILS) })}</div>
+      <p>${c.verrou ? 'Ton téléphone se débloquera quand tu auras lu à voix haute' : 'À lire à voix haute'} : <strong>${esc(nomLecture(c))}</strong>.</p>${c.hist ? tableau(c.hist) : ''}${bulle({ pose: 'lecture', texte: c.hist ? RECIT(c.hist).dit : c.verrou ? guide.verrou() : (Mascotte.connu(S.profil) ? Mascotte.phrase('commence', S.profil, etatRhema()) + ' ' : '') + tour(CONSEILS) })}</div>
     <div class="pile"><p class="parole">${esc(t)}</p><p class="doux">${titreVerset(r)}. ${invitation}</p></div>
     <div class="pile"><div class="rang"><button class="principal grandir" data-a="go">Commencer à lire</button><button data-r="redire">Écouter</button></div>${pied(c)}</div></div>`, { classe: 'plein' });
   guide.bouton($('[data-r=redire]'), () => { c.salue = Date.now(); sauver(); return guide.accueil(c); }, aSaluer(c));
@@ -625,19 +653,19 @@ async function vueSeuil(c) {
 }
 const pied = c => c.verrou
   ? `<div class="rang" style="justify-content:center;flex-wrap:wrap"><button class="nu" data-a="urgence">Appel d’urgence</button><a class="bouton nu" href="#/sortie">Je ne peux pas lire</a></div>`
-  : `<div class="rang" style="justify-content:center"><a class="bouton nu" href="#/">Plus tard</a></div>`;
+  : `<div class="rang" style="justify-content:center"><a class="bouton nu" href="${c.hist ? '#/histoire/' + c.hist : '#/'}">Plus tard</a></div>`;
 function brancherPied() { const b = $('[data-a=urgence]'); if (b) b.onclick = () => N.urgence(); }
 
 async function vueLire(c) {
-  const p0 = passage, r = c.ch[c.i], [l, n] = r.split('.').map(Number), vs = await chapitre(l, n);
+  const p0 = passage, m = morceau(c.ch[c.i]), r = m.r, o = m.a - 1, entier = await chapitre(m.l, m.c), vs = m.b || o ? entier.slice(o, m.b || undefined) : entier; // o : ce qu'il faut ajouter au rang pour avoir le numéro du verset
   if (p0 !== passage) return;
   if (N) N.preparerEcoute();
   suivi = new Ecoute.Suivi(vs, c.lus); feuillet = null;
-  poser(`<div class="entete-lecture"><div class="rang entre"><h1 style="font-size:1.375rem">${titreChap(r)}</h1><span class="doux petit" id="ou"></span></div><div class="jauge"><i id="jauge"></i></div></div>
-    <div class="texte">${suivi.versets.map((V, i) => htmlVerset(r, i, V.morceaux.map((m, k) => `<span data-k="${k}">${esc(m.t)}</span>`).join(''), classeDit(`${r}.${i + 1}`))).join('')}</div>
+  poser(`<div class="entete-lecture"><div class="rang entre"><h1 style="font-size:1.375rem">${c.hist ? esc(RECIT(c.hist).titre) : titreChap(r)}</h1><span class="doux petit" id="ou"></span></div>${c.hist ? `<p class="doux petit">${titrePassage([c.ch[c.i]])}</p>` : ''}<div class="jauge"><i id="jauge"></i></div></div>
+    <div class="texte">${suivi.versets.map((V, i) => htmlVerset(r, i + o, V.morceaux.map((m, k) => `<span data-k="${k}">${esc(m.t)}</span>`).join(''), classeDit(`${r}.${i + 1 + o}`))).join('')}</div>
     <div style="margin-top:2rem">${pied(c)}</div>
     <div class="micro"><div><p class="entendu" id="entendu" aria-live="polite"></p><button class="large" id="oublis" hidden></button><button class="principal large" id="micro"></button>
-      ${N || Reco ? '' : '<button class="large" id="manuel" style="margin-top:.5rem">J’ai lu ce chapitre à voix haute</button>'}</div></div>`, { classe: 'lecture' });
+      ${N || Reco ? '' : `<button class="large" id="manuel" style="margin-top:.5rem">J’ai lu ce ${c.hist ? 'passage' : 'chapitre'} à voix haute</button>`}</div></div>`, { classe: 'lecture' });
   brancherPied();
   const ps = [...vue.querySelectorAll('.verset')], micro = $('#micro'), ent = $('#entendu'), mots = suivi.mots.length, vus = [];
   let place = -1;
@@ -654,9 +682,9 @@ async function vueLire(c) {
       ps[i].querySelectorAll('[data-k]').forEach(x => { const k = +x.dataset.k; x.classList.toggle('lu', s.has(k)); x.classList.toggle('manque', manque && !!V.morceaux[k].j?.length && !s.has(k) && V.debut + V.att.findIndex(a => a.k === k) < loin); });
     });
     $('#jauge').style.width = (c.i + lus / mots) / c.ch.length * 100 + '%';
-    $('#ou').textContent = c.ch.length > 1 ? `Chapitre ${c.i + 1} sur ${c.ch.length}` : `Verset ${Math.min(suivi.ici + 1, vs.length)} sur ${vs.length}`;
-    const o = $('#oublis'); o.hidden = !oublis.length || oublis.includes(suivi.ici);
-    if (!o.hidden) o.textContent = oublis.length === 1 ? `Revenir au verset ${oublis[0] + 1}, une phrase est à relire` : `${oublis.length} versets à compléter`;
+    $('#ou').textContent = c.ch.length > 1 ? `${c.hist ? 'Partie' : 'Chapitre'} ${c.i + 1} sur ${c.ch.length}` : `Verset ${Math.min(suivi.ici + 1, vs.length) + o}${o ? '' : ` sur ${vs.length}`}`;
+    const b = $('#oublis'); b.hidden = !oublis.length || oublis.includes(suivi.ici);
+    if (!b.hidden) b.textContent = oublis.length === 1 ? `Revenir au verset ${oublis[0] + 1 + o}, une phrase est à relire` : `${oublis.length} versets à compléter`;
     if ((centrer || ici !== place) && ps[ici]) ps[ici].scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     place = ici;
   };
@@ -665,7 +693,7 @@ async function vueLire(c) {
     micro.innerHTML = voix.active ? `<span class="onde${voix.parle ? ' forte' : ''}" aria-hidden="true"><i></i><i></i><i></i></span>${voix.parle ? 'Je t’entends, continue' : voix.attente ? 'J’écris ce que tu as dit…' : 'Je t’écoute, lis à voix haute'}` : (place > 0 || c.i || c.lus ? 'Reprendre à voix haute' : 'Lire à voix haute');
   };
   const message = (t, alerte) => { ent.textContent = t; ent.classList.toggle('alerte', !!alerte); };
-  const reprendre = i => { suivi.vers(i); peindre(true); message(consigne(suivi, i)); };
+  const reprendre = i => { suivi.vers(i); peindre(true); message(consigne(suivi, i, o)); };
   const oreille = {
     entendu(t, final) {
       if (suivi.fini) return;
@@ -675,19 +703,19 @@ async function vueLire(c) {
       if (suivi.fini) return chapitreFini();
       const l = erreurs.filter(x => suivi.oublis.includes(x.i) || x.i === suivi.ici), e = l.find(x => !x.petit) || l[0];
       if (final && suivi.ici !== avant && suivi.oublis.includes(suivi.ici)) reprendre(suivi.ici); // retour à un oubli
-      else if (e) message(`${e.dit ? `J’ai entendu « ${e.dit} » au lieu de « ${e.attendu} »` : `Je n’ai pas entendu « ${e.attendu} »`}. Relis, verset ${e.i + 1} : « ${suivi.phrase(e.i, e.k)} »`, true);
-      else if (final && !perdu && relisait && suivi.oublis.includes(suivi.ici)) message(consigne(suivi, suivi.ici));
+      else if (e) message(`${e.dit ? `J’ai entendu « ${e.dit} » au lieu de « ${e.attendu} »` : `Je n’ai pas entendu « ${e.attendu} »`}. Relis, verset ${e.i + 1 + o} : « ${suivi.phrase(e.i, e.k)} »`, true);
+      else if (final && !perdu && relisait && suivi.oublis.includes(suivi.ici)) message(consigne(suivi, suivi.ici, o));
       else message(perdu ? `J’ai entendu : ${t.slice(-110)}. Je ne retrouve pas ce passage.` : t.slice(-140), perdu);
     },
     etat: bouton,
     message(t) { message(t, true); },
     arret() { bouton(); },
   };
-  const ecouter = () => { voix.demarrer(oreille); message(`Lis à partir du verset ${Math.min(suivi.ici, vs.length - 1) + 1}. Chaque mot s’allume quand je l’ai entendu.`); bouton(); };
+  const ecouter = () => { voix.demarrer(oreille); message(`Lis à partir du verset ${Math.min(suivi.ici, vs.length - 1) + 1 + o}. Chaque mot s’allume quand je l’ai entendu.`); bouton(); };
   const chapitreFini = () => {
     c.i++; delete c.lus;
-    if (c.rdv !== 'essai' && r === S.pos.join('.')) S.pos = apres(S.pos);
-    if (c.i < c.ch.length) { c.auto = voix.active || !N && !Reco; voix.arreter(); sauver(); dire(`${titreChap(r)} terminé`); vueLire(c); } else terminer();
+    if (c.rdv !== 'essai' && !m.b && r === S.pos.join('.')) S.pos = apres(S.pos);
+    if (c.i < c.ch.length) { c.auto = voix.active || !N && !Reco; voix.arreter(); sauver(); dire(`${titrePassage([c.ch[c.i - 1]])} terminé`); vueLire(c); } else terminer();
   };
   if (!voix.possible()) { message(N ? 'Aucun service de reconnaissance vocale sur ce téléphone. Installe ou active l’application Google, ou passe par « Je ne peux pas lire ».' : 'Ce navigateur ne sait pas écouter ta voix. Chrome et Safari le font.', true); micro.disabled = true; }
   else message('');
@@ -706,10 +734,10 @@ function motsLus(V) {
   return s;
 }
 // Ce qu'il faut relire dans un verset : la phrase entière, pas le mot seul.
-function consigne(s, i) {
+function consigne(s, i, o = 0) {
   const V = s.versets[i], p = s.phrases(i), m = motsManquants(V);
-  if (p.length > 2 || m.length > 6 || !V.lu.some(x => x)) return `Lis le verset ${i + 1}.`;
-  return `Verset ${i + 1}, relis : ${p.map(x => `« ${x} »`).join(' puis ')}`;
+  if (p.length > 2 || m.length > 6 || !V.lu.some(x => x)) return `Lis le verset ${i + 1 + o}.`;
+  return `Verset ${i + 1 + o}, relis : ${p.map(x => `« ${x} »`).join(' puis ')}`;
 }
 const motsManquants = V => { const s = motsLus(V); return V.morceaux.filter((m, k) => m.j?.length && !s.has(k)).map(m => m.t); };
 
@@ -731,7 +759,7 @@ function vueSortie() {
   const panne = voix.panne >= 3 || !voix.possible() || !etatNatif().micro, essai = c.rdv === 'essai';
   let reste = essai ? 5 : ATTENTE;
   poser(`<div class="seuil pile-l"><div class="pile"><h1>Je ne peux pas lire</h1>
-    <p>${panne && !essai ? 'L’écoute ne fonctionne pas en ce moment, tu peux donc sortir.' : 'Tu peux sortir sans avoir lu. Tes chapitres t’attendront.'} Touche les mots dans l’ordre pour écrire « ${PHRASE} », puis patiente jusqu’à la fin du décompte.</p>
+    <p>${panne && !essai ? 'L’écoute ne fonctionne pas en ce moment, tu peux donc sortir.' : `Tu peux sortir sans avoir lu. ${c.hist ? 'L’histoire t’attendra' : 'Tes chapitres t’attendront'}.`} Touche les mots dans l’ordre pour écrire « ${PHRASE} », puis patiente jusqu’à la fin du décompte.</p>
       <p class="parole" id="phrase" aria-live="polite"></p><div class="puces" id="mots">${[...PHRASE.split(' ')].sort((a, b) => a.length % 3 - b.length % 3 || a.localeCompare(b)).map(m => `<button>${m}</button>`).join('')}</div></div>
     <div class="pile"><button class="large" data-a="sortir" disabled></button><a class="bouton principal large" href="#/lecture">Revenir à la lecture</a>
     <div class="rang" style="justify-content:center"><button class="nu" data-a="urgence">Appel d’urgence</button></div></div></div>`, { classe: 'plein' });
@@ -782,21 +810,23 @@ function choisirHeure(depart) {
 }
 
 /* ---------- Blocs de réglages ---------- */
-function blocRdv(el) {
+/** hist : les créneaux d'histoire, sinon ceux des chapitres. */
+function blocRdv(el, hist) {
   const J = [[1, 'L', 'lundi'], [2, 'M', 'mardi'], [3, 'M', 'mercredi'], [4, 'J', 'jeudi'], [5, 'V', 'vendredi'], [6, 'S', 'samedi'], [0, 'D', 'dimanche']];
   const but = Math.ceil(OBJECTIF * chapDuParcours() / 365);
   const dessiner = () => {
-    el.innerHTML = S.rdvs.map((r, i) => `<div class="carte pile" data-i="${i}">
+    const rs = S.rdvs.filter(r => !!r.hist === !!hist);
+    el.innerHTML = rs.map((r, i) => `<div class="carte pile" data-i="${i}">
         <div class="rang entre"><div class="grandir"><span class="etiquette">Heure</span>${champHeure(r.h)}</div>
-          <div><span class="etiquette">Chapitres</span><span class="pas"><button data-p="-1" aria-label="Un chapitre de moins" ${r.n < 2 ? 'disabled' : ''}>−</button><output>${r.n}</output><button data-p="1" aria-label="Un chapitre de plus" ${r.n > 29 ? 'disabled' : ''}>+</button></span></div></div>
+          ${hist ? '' : `<div><span class="etiquette">Chapitres</span><span class="pas"><button data-p="-1" aria-label="Un chapitre de moins" ${r.n < 2 ? 'disabled' : ''}>−</button><output>${r.n}</output><button data-p="1" aria-label="Un chapitre de plus" ${r.n > 29 ? 'disabled' : ''}>+</button></span></div>`}</div>
         <div class="jours">${J.map(([d, t, nom]) => `<button data-j="${d}" aria-label="${nom}" aria-pressed="${r.j.includes(d)}">${t}</button>`).join('')}</div>
-        ${S.rdvs.length > 1 ? '<button class="nu petit" data-a="oter">Supprimer ce créneau</button>' : ''}</div>`).join('')
-      + (S.rdvs.some((r, i) => S.rdvs.some((x, k) => k > i && memeJour(x, r) && minutes(x.h) - minutes(r.h) < r.n * MINUTES_CHAPITRE)) ? '<p class="doux">Deux créneaux sont très proches. Si le second sonne pendant ta lecture, il commencera juste après.</p>' : '')
+        ${rs.length > 1 ? '<button class="nu petit" data-a="oter">Supprimer ce créneau</button>' : ''}</div>`).join('')
+      + (rs.some(r => S.rdvs.some(x => x !== r && minutes(x.h) >= minutes(r.h) && memeJour(x, r) && minutes(x.h) - minutes(r.h) < r.n * MINUTES_CHAPITRE)) ? '<p class="doux">Deux créneaux sont très proches. Si le second sonne pendant ta lecture, il commencera juste après.</p>' : '')
       + `<button class="large" data-a="ajout">Ajouter un créneau</button>
-      <p class="doux">${rythme()}</p>
-      ${parJour() < but - .01 ? `<div class="note pile"><p>Pour ${OBJECTIF} fois dans l’année, il faut ${pluriel(but, 'chapitre')} par jour.</p><button class="large" data-a="but">Passer à ${but} par jour, en ${but > 3 ? '3 créneaux' : '1 créneau'}</button></div>` : ''}`;
+      ${hist ? '' : `<p class="doux">${rythme()}</p>`}
+      ${!hist && parJour() < but - .01 ? `<div class="note pile"><p>Pour ${OBJECTIF} fois dans l’année, il faut ${pluriel(but, 'chapitre')} par jour.</p><button class="large" data-a="but">Passer à ${but} par jour, en ${but > 3 ? '3 créneaux' : '1 créneau'}</button></div>` : ''}`;
     el.querySelectorAll('[data-i]').forEach(k => {
-      const r = S.rdvs[k.dataset.i];
+      const r = rs[k.dataset.i];
       $('input', k).onchange = e => {
         // Nouvelle heure, nouveau créneau : une lecture déjà faite aujourd'hui ne l'annule pas.
         if (e.target.value && occupe(r, e.target.value)) { dessiner(); return dire('Tu as déjà un créneau à cette heure'); }
@@ -807,12 +837,13 @@ function blocRdv(el) {
       k.querySelectorAll('[data-j]').forEach(b => b.onclick = () => { const d = +b.dataset.j; if (!r.j.includes(d) && occupe(r, r.h, [d])) return dire('Tu as déjà un créneau à cette heure ce jour-là'); if (!r.j.includes(d)) r.j.push(d); else if (r.j.length > 1) r.j = r.j.filter(x => x !== d); maj(); });
       const o = $('[data-a=oter]', k); if (o) o.onclick = () => { S.rdvs = S.rdvs.filter(x => x !== r); maj(); };
     });
-    $('[data-a=ajout]', el).onclick = () => { S.rdvs.push({ id: 'r' + Date.now(), h: heureLibre(), n: 3, j: [1, 2, 3, 4, 5, 6, 0] }); maj(); if (S.pret) dire('Créneau ajouté. Tu peux changer son heure.'); };
+    $('[data-a=ajout]', el).onclick = () => { S.rdvs.push({ id: 'r' + Date.now(), h: heureLibre(), n: hist ? 1 : 3, j: [1, 2, 3, 4, 5, 6, 0], ...(hist && { hist: 1 }) }); maj(); if (S.pret) dire('Créneau ajouté. Tu peux changer son heure.'); };
     const b = $('[data-a=but]', el);
     if (b) b.onclick = () => {
-      const h1 = S.rdvs[0].h, tous = [1, 2, 3, 4, 5, 6, 0];
-      if (but <= 3) S.rdvs = [{ ...S.rdvs[0], n: but, j: tous }];
-      else { const t = Math.floor(but / 3); S.rdvs = [{ id: S.rdvs[0].id, h: h1 < '12:00' ? h1 : '06:00', n: but - 2 * t, j: tous }, { id: 'midi', h: '12:30', n: t, j: tous }, { id: 'soir', h: '20:00', n: t, j: tous }]; }
+      const h1 = rs[0].h, tous = [1, 2, 3, 4, 5, 6, 0], histoires = S.rdvs.filter(r => r.hist);
+      if (but <= 3) S.rdvs = [{ ...rs[0], n: but, j: tous }];
+      else { const t = Math.floor(but / 3); S.rdvs = [{ id: rs[0].id, h: h1 < '12:00' ? h1 : '06:00', n: but - 2 * t, j: tous }, { id: 'midi', h: '12:30', n: t, j: tous }, { id: 'soir', h: '20:00', n: t, j: tous }]; }
+      S.rdvs.push(...histoires);
       maj();
     };
   };
@@ -826,7 +857,7 @@ function blocParcours(el) {
     el.innerHTML = `<label><span>Ce que je lis</span><select id="p">${Object.entries(PARCOURS).map(([k, [t]]) => `<option value="${k}" ${k === S.parcours ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <div class="rang"><label class="grandir"><span>Prochain livre</span><select id="l">${ls.map(l => `<option value="${l}" ${l === S.pos[0] ? 'selected' : ''}>${nomLivre(l)}</option>`).join('')}</select></label>
       <label style="width:7rem"><span>Chapitre</span><select id="c">${suite(1, nbChap(S.pos[0])).map(c => `<option ${c === S.pos[1] ? 'selected' : ''}>${c}</option>`).join('')}</select></label></div>`;
-    const maj = () => { if (S.encours && !S.encours.verrou) S.encours = null; sauver(); dessiner(); };
+    const maj = () => { if (S.encours && !S.encours.verrou && !S.encours.hist) S.encours = null; else if (S.encours) delete S.encours.avant; sauver(); dessiner(); };
     $('#p', el).onchange = e => { S.parcours = e.target.value; const ls = listeParcours(); if (!ls.includes(S.pos.join('.'))) S.pos = ls[0].split('.').map(Number); maj(); };
     $('#l', el).onchange = e => { S.pos = [+e.target.value, 1]; maj(); };
     $('#c', el).onchange = e => { S.pos[1] = +e.target.value; maj(); };

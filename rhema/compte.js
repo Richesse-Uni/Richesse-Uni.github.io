@@ -16,8 +16,8 @@ const Compte = (() => {
     notes: [x => x.id, (a, b) => (b.d || '').localeCompare(a.d || '')],
     retenus: [x => x.r, (a, b) => (a.d || '').localeCompare(b.d || '')],
   };
-  const OBJETS = ['marques', 'traits', 'tags', 'vue', 'profil'];
-  const VALEURS = ['nom', 'photo', 'pret', 'exiger3', 'guide', 'rdvs', 'parcours', 'pos', 'histo', 'courriel', 'courrielVu']; // le reste dépend du téléphone (autorisations, lecture en cours)
+  const OBJETS = ['marques', 'traits', 'tags', 'hist', 'vue', 'profil'];
+  const VALEURS = ['nom', 'photo', 'pret', 'exiger3', 'guide', 'rdvs', 'parcours', 'pos', 'histo', 'histSuite', 'courriel', 'courrielVu']; // le reste dépend du téléphone (autorisations, lecture en cours)
   const objet = x => x && typeof x === 'object' && !Array.isArray(x);
   const canon = x => Array.isArray(x) ? x.map(canon) : objet(x) ? Object.fromEntries(Object.keys(x).sort().filter(k => x[k] !== undefined).map(k => [k, canon(x[k])])) : x;
   const pareil = (a, b) => a === b || JSON.stringify(canon(a)) === JSON.stringify(canon(b));
