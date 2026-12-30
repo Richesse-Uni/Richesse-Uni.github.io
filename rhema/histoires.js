@@ -1461,9 +1461,6 @@ const Histoires = (() => {
     jean: ["Jean", "L’apôtre que Jésus aimait. Exilé à Patmos, il voit le ciel ouvert."],
   };
 
-  // Les tableaux : personnages/h-<histoire>.webp et p-<personnage>.webp. Le peintre est James Tissot, sauf pour ceux-ci.
-  const IMAGES = { h: ''.split(' '), p: ''.split(' '), autres: {  } };
-
   const TOUTES = PARTIES.flatMap(p => p.l), PAR_ID = Object.fromEntries(TOUTES.map(h => [h.id, h]));
   /** Les histoires d'un personnage, dans l'ordre de la Bible. */
   const de = k => TOUTES.filter(h => h.qui.includes(k));
@@ -1482,6 +1479,6 @@ const Histoires = (() => {
     return INDEX.map((o, i) => [(o.titre === x ? 8 : 0) + 2 * o.mots.filter(m => x.includes(m)).length + (k && o.h.qui.includes(k) ? 1 : 0), i]).filter(a => a[0]).sort((a, b) => b[0] - a[0] || a[1] - b[1]).map(a => INDEX[a[1]].h);
   }
 
-  return { PARTIES, TOUTES, PAR_ID, PERSOS, IMAGES, de, nouveau, qui, chercher };
+  return { PARTIES, TOUTES, PAR_ID, PERSOS, de, nouveau, qui, chercher };
 })();
 if (typeof module !== 'undefined') module.exports = Histoires;

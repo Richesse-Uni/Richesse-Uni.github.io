@@ -1,4 +1,4 @@
-// Les histoires de la Bible : des passages réels, une réponse prouvée par un verset, des personnages et des tableaux qui existent.
+// Les histoires de la Bible : des passages réels, une réponse prouvée par un verset, des personnages présentés.
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), path = require('path');
 const R = path.join(__dirname, '../../rhema'), H = require('../../rhema/histoires.js'), memo = {};
 const livre = l => memo[l] = memo[l] || JSON.parse(fs.readFileSync(`${R}/bible/${l}.json`));
@@ -25,11 +25,6 @@ test('chaque question a une bonne réponse, deux autres, et un verset qui la mon
 test('chaque personnage a son nom, sa présentation et au moins une histoire', () => {
   const vus = new Set(H.TOUTES.flatMap(h => h.qui)); assert.deepEqual([...vus].filter(k => !H.PERSOS[k]), []); assert.deepEqual(Object.keys(H.PERSOS).filter(k => !vus.has(k)), []);
   for (const [k, [nom, bio]] of Object.entries(H.PERSOS)) { assert(nom && bio.length > 20 && /[.!?»]$/.test(bio) && !INTERDIT.test(bio), k); assert(H.de(k).length, k); }
-});
-test('les tableaux annoncés sont là, et aucun autre', () => {
-  const dir = `${R}/personnages`, la = fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [], dits = [...H.IMAGES.h.filter(Boolean).map(x => `h-${x}.webp`), ...H.IMAGES.p.filter(Boolean).map(x => `p-${x}.webp`)].sort();
-  assert.deepEqual(la, dits); for (const x of H.IMAGES.h.filter(Boolean)) assert(H.PAR_ID[x], x); for (const x of H.IMAGES.p.filter(Boolean)) assert(H.PERSOS[x], x);
-  for (const f of la) { const n = fs.statSync(`${dir}/${f}`).size; assert(n > 1500 && n < 90000, `${f} ${n}`); } for (const f of Object.keys(H.IMAGES.autres)) assert(la.includes(f + '.webp'), f);
 });
 test('on les retrouve par un nom ou par leurs mots, et une détresse n’en propose pas', () => {
   for (const [q, t] of [['David et Goliath', /Goliath/], ['noé', /Noé/], ['l’histoire de Joseph', /Joseph/], ['le fils prodigue', /prodigue/], ['Pâques', /tombeau vide/], ['la baleine', /Jonas/], ['Bethsabée', /Bath/], ['la Pentecôte', /Pentecôte/]]) assert(t.test(H.chercher(q)[0]?.titre), q);

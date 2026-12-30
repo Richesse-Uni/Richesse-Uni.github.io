@@ -3,7 +3,6 @@
    S.hist = { histoire: { d: le dernier jour où elle a été lue ou écoutée, s: ses bonnes réponses } } ; S.histSuite : l'histoire choisie pour le prochain créneau. */
 'use strict';
 const RECIT = id => Histoires.PAR_ID[id], titreRecit = id => RECIT(id).titre;
-const CREDIT_IMAGES = 'Tableaux des histoires : James Tissot, Gustave Doré et d’autres peintres du passé (domaine public), par <a href="https://commons.wikimedia.org">Wikimedia Commons</a>. Personne ne connaît le vrai visage de ces personnages : ces peintres les ont imaginés.';
 const dureeRecit = h => `${Math.max(1, Math.round(h.n / 130))} min`; // à voix haute, en moyenne
 const refRecit = h => titrePassage(h.p);
 const premierVerset = h => { const m = morceau(h.p[0]); return `${m.r}.${m.a}`; };
@@ -15,13 +14,10 @@ function recitFait(id) { S.hist[id] = { ...S.hist[id], d: jour() }; if (S.histSu
 /** Celle qui a été choisie, sinon la première pas encore lue. Quand tout est lu, la plus ancienne revient. */
 const recitSuivant = () => RECIT(S.histSuite) || Histoires.TOUTES.find(h => !recitLu(h.id)) || Histoires.TOUTES.reduce((a, h) => S.hist[h.id].d < S.hist[a.id].d ? h : a);
 
-/* ---------- Images ---------- */
-const peintre = f => Histoires.IMAGES.autres[f] || 'James Tissot';
-const imageRecit = (h, t = 480) => Histoires.IMAGES.h.includes(h.id) ? `<img src="personnages/h-${h.id}.webp" width="${t}" height="${Math.round(t * .75)}" alt="" loading="lazy">` : pochette(morceau(h.p[0]).l);
-const tableau = id => Histoires.IMAGES.h.includes(id) ? `<figure class="tableau"><img src="personnages/h-${id}.webp" width="480" height="360" alt="Tableau : ${esc(titreRecit(id))}"><figcaption>${peintre('h-' + id)}</figcaption></figure>` : '';
-/** Le portrait d'un personnage ; sans tableau, l'initiale de son nom. */
-const portrait = k => `<span class="portrait">${Histoires.IMAGES.p.includes(k) ? `<img src="personnages/p-${k}.webp" width="240" height="240" alt="" loading="lazy">` : `<b aria-hidden="true">${esc(Histoires.PERSOS[k][0].replace(/^(La|Le|Les|Un|Une) /, '')[0].toUpperCase())}</b>`}</span>`;
-const vignette = h => `<span class="vignette">${imageRecit(h)}${recitLu(h.id) ? '<i class="lue" role="img" aria-label="Déjà lue">✓</i>' : ''}</span>`;
+/* ---------- Cartes ---------- */
+/** Le médaillon d'un personnage : l'initiale de son nom. */
+const portrait = k => `<span class="portrait"><b aria-hidden="true">${esc(Histoires.PERSOS[k][0].replace(/^(La|Le|Les|Un|Une) /, '')[0].toUpperCase())}</b></span>`;
+const vignette = h => `<span class="vignette">${pochette(morceau(h.p[0]).l)}${recitLu(h.id) ? '<i class="lue" role="img" aria-label="Déjà lue">✓</i>' : ''}</span>`;
 
 const ligneHistoire = h => `<li><a class="ligne recit-ligne" href="#/histoire/${h.id}">${vignette(h)}<span class="grandir"><strong>${esc(h.titre)}</strong><span class="doux petit">${refRecit(h)}, ${dureeRecit(h)}</span></span></a></li>`;
 const carteHistoire = h => `<a class="recit" href="#/histoire/${h.id}">${vignette(h)}<strong>${esc(h.titre)}</strong><span class="doux petit">${refRecit(h)}</span></a>`;
@@ -149,7 +145,7 @@ Object.assign(VUES, {
     if (p0 !== passage) return;
     const tout = Histoires.TOUTES, i = tout.indexOf(h), part = Histoires.PARTIES.find(p => p.k === h.partie), x = S.hist[id] || {}, choisie = S.histSuite === id;
     feuillet = null;
-    poser(`<div class="pile-l"><header class="pile">${tableau(id)}<p class="petit"><a href="#/histoires/${part.k}">${esc(part.titre)}</a></p><h1>${esc(h.titre)}</h1><p class="doux">${refRecit(h)}, environ ${dureeRecit(h)} à voix haute${x.d ? '. Déjà lue ou écoutée' : ''}</p></header>
+    poser(`<div class="pile-l"><header class="pile"><p class="petit"><a href="#/histoires/${part.k}">${esc(part.titre)}</a></p><h1>${esc(h.titre)}</h1><p class="doux">${refRecit(h)}, environ ${dureeRecit(h)} à voix haute${x.d ? '. Déjà lue ou écoutée' : ''}</p></header>
       <div class="pile"><div class="rang deux voies"><button class="principal" data-a="ecouter">${icone('ecouter')}Écouter</button><button data-a="lire">${icone('reciter')}${recitEnCours(id) ? 'Reprendre la lecture' : 'Lire à voix haute'}</button></div>
         <a class="bouton large" href="#/histoire/${id}/questions">Répondre aux questions de Rhema${x.s === undefined ? '' : ` (${x.s} sur ${h.q.length})`}</a></div>
       ${bulle({ pose: 'lecture', texte: h.dit }, ECOUTER)}
@@ -169,14 +165,14 @@ Object.assign(VUES, {
   personnages() {
     const vus = new Set(), noms = Object.keys(Histoires.PERSOS), grille = l => `<div class="persos">${l.map(cartePerso).join('')}</div>`;
     const parts = Histoires.PARTIES.map(p => [p, [...new Set(p.l.flatMap(h => h.qui))].filter(k => !vus.has(k) && vus.add(k))]).filter(x => x[1].length);
-    poser(`<div class="pile-l"><header class="pile"><h1>Les personnages</h1><p class="doux">Rangés selon leur première histoire. Personne ne connaît leur vrai visage : ces tableaux les imaginent.</p>${champFiltre('Un nom')}</header><div id="h-res"></div>
+    poser(`<div class="pile-l"><header class="pile"><h1>Les personnages</h1><p class="doux">Rangés selon leur première histoire.</p>${champFiltre('Un nom')}</header><div id="h-res"></div>
       <div id="h-tout" class="pile-l">${parts.map(([p, l]) => `<section class="pile"><h2>${esc(p.titre)}</h2>${grille(l)}</section>`).join('')}</div><a class="bouton large" href="#/histoires">Les histoires</a></div>`, { actif: 'bible' });
     filtrer(grille, noms, k => Histoires.PERSOS[k][0]);
   },
   personnage(k) {
     const x = Histoires.PERSOS[k]; if (!x) return aller('#/personnages');
-    const l = Histoires.de(k), avec = [...new Set(l.flatMap(h => h.qui))].filter(y => y !== k).slice(0, 12), img = Histoires.IMAGES.p.includes(k);
-    poser(`<div class="pile-l"><header class="fiche-perso">${portrait(k)}<h1>${esc(x[0])}</h1>${img ? `<p class="doux petit">Tableau de ${peintre('p-' + k)}</p>` : ''}</header>
+    const l = Histoires.de(k), avec = [...new Set(l.flatMap(h => h.qui))].filter(y => y !== k).slice(0, 12);
+    poser(`<div class="pile-l"><header class="fiche-perso">${portrait(k)}<h1>${esc(x[0])}</h1></header>
       ${bulle({ pose: 'invite', texte: x[1] }, ECOUTER)}
       <section class="pile"><h2>${l.length > 1 ? `Ses ${l.length} histoires` : 'Son histoire'}</h2><ul class="liste">${l.map(ligneHistoire).join('')}</ul></section>
       ${avec.length ? `<section class="pile"><h2>Dans les mêmes histoires</h2><div class="rayon">${avec.map(cartePerso).join('')}</div></section>` : ''}
