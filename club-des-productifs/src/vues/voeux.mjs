@@ -1,0 +1,17 @@
+// Surprise temporaire de Nouvel An, sur l'accueil et l'entrée de l'administration.
+// Elle n'existe que sur le site de démonstration et disparaît seule à la date ci-dessous.
+// Pour la retirer avant : VOEUX=non dans les variables d'environnement, ou supprimer ce fichier,
+// public/js/voeux.js, public/css/voeux.css et les appels dans commun.mjs.
+import { html } from '../outils.mjs';
+import { config } from '../config.mjs';
+
+const FIN = Date.parse('2027-01-16T00:00:00+01:00');
+export const voeuxActifs = (maintenant = Date.now()) => process.env.VOEUX !== 'non' && config().prestataire === 'simulation' && maintenant < FIN;
+
+export const voeuxTete = (v) => html`<link rel="stylesheet" href="/css/voeux.css?v=${v}"><script src="/js/voeux.js?v=${v}"></script>`;
+export const voeux = html`<div class="voeux" role="dialog" aria-modal="true" aria-label="Message de bonne année"><button type="button" class="voeux-carte">
+<span class="voeux-an">2027</span>
+<span class="voeux-titre">Très bonne année à toi,</span>
+<span class="voeux-texte">ma tutrice préférée et ma seule tutrice</span>
+<span class="voeux-suite">Cette année, nous sommes <b>insaisissables</b></span>
+<span class="voeux-ouvrir">Touche pour ouvrir</span></button></div>`;

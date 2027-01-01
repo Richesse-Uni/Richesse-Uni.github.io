@@ -1,0 +1,18 @@
+/* Surprise temporaire de Nouvel An (voir src/vues/voeux.mjs) */
+.voeux{display:none;grid-template-columns:minmax(0,1fr);justify-items:center;position:fixed;inset:0;z-index:2000;place-items:center;padding:1.25rem;overflow:auto;background:#040e28e6;transition:opacity .7s}
+.voeux-ouvert{overflow:hidden}.voeux-ouvert .voeux,.voeux.part{display:grid}
+.voeux.part{opacity:0;pointer-events:none}
+.voeux-carte{display:grid;justify-items:center;gap:.9rem;width:min(600px,100%);padding:2.2rem 1.1rem 2rem;border:3px solid #e2ad4c;border-radius:26px;background:linear-gradient(135deg,#040e28,#0b1a42 45%,#1d3679);color:#fff;font:500 1.15rem/1.4 Figtree,system-ui,sans-serif;text-align:center;cursor:pointer;box-shadow:0 30px 80px -20px #000;animation:voeux-appel 1.8s ease-in-out infinite}
+.voeux-carte:focus-visible{outline:2px solid #f3dda0;outline-offset:4px}
+.voeux-an{font:italic 800 1.35rem/1 Kanit,sans-serif;padding:.5rem 1.1rem;border-radius:8px;transform:skewX(-8deg);background:linear-gradient(165deg,#f3d692,#e0ae58 45%,#c08a3a);color:#040e28}
+.voeux-titre{font:italic 800 clamp(2.1rem,9vw,3.5rem)/1.05 Kanit,sans-serif;color:#e2ad4c;text-wrap:balance}
+.voeux-texte{font-size:clamp(1.2rem,4.6vw,1.5rem);font-weight:600;max-width:20ch;text-wrap:balance}
+.voeux-suite{width:100%;margin-top:.3rem;padding-top:1.2rem;border-top:2px dashed #2b3f7c;font:italic 600 clamp(1.25rem,5vw,1.6rem)/1.2 Kanit,sans-serif;color:#f3dda0}
+.voeux-suite b{display:block;margin-top:.2rem;font-weight:800;font-size:clamp(1.9rem,10.5vw,4rem);line-height:1.1;color:#ff3b3b}
+.voeux-ouvrir{margin-top:.5rem;padding:.8rem 1.6rem;border-radius:10px;font-weight:700;background:linear-gradient(165deg,#f3d692,#e0ae58 45%,#c08a3a);color:#040e28}
+.voeux-carte.pouf{animation:voeux-pouf .65s cubic-bezier(.2,1.6,.4,1)}
+.voeux-confettis{position:fixed;inset:0;width:100%;height:100%;z-index:2001;pointer-events:none}
+@keyframes voeux-appel{50%{transform:scale(1.025);box-shadow:0 30px 80px -20px #000,0 0 50px #e2ad4c80}}
+@keyframes voeux-pouf{0%{transform:scale(1)}25%{transform:scale(.86)}60%{transform:scale(1.09)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.voeux-carte,.voeux-carte.pouf{animation:none}}
+@media (max-height:620px){.voeux-carte{gap:.6rem;padding-block:1.2rem}}

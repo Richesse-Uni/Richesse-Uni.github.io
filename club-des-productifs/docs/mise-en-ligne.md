@@ -81,3 +81,7 @@ Les journaux sont en JSON, sans nom, numéro ni clé.
 Avec `PAIEMENT_SIMULATION=oui` et sans clé Stripe, le site devient une démonstration : bandeau en haut des pages, paiements simulés, pages exclues des moteurs de recherche. Sur Netlify, les quatre exemples sont publiés à la première visite, une seule fois.
 
 Gardez la démonstration et le vrai site dans deux projets Netlify séparés : leurs données ne doivent pas se mélanger.
+
+### Surprise de Nouvel An (temporaire)
+
+Une carte de vœux à confettis s'affiche sur l'accueil et à l'entrée de l'administration, une fois par onglet. Elle n'existe que sur la démonstration et disparaît seule le 16 janvier 2027. Pour la retirer avant : variable `VOEUX=non`, puis redéployer. Pour la rejouer : ajouter `#fete` à l'adresse.

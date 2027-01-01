@@ -9,7 +9,7 @@ export async function baseNeuve(nom) {
   url.pathname = `/${nom}`; process.env.DATABASE_URL = url.href;
 }
 export const configurer = (o = {}) => Object.assign(process.env, {
-  SECRET_APPLICATION: 'secret-de-test-secret-de-test-0123456789', ADMIN_IDENTIFIANT: 'fortune', ADMIN_MOT_DE_PASSE: 'mot-de-passe-de-test', URL_SITE: 'http://club.test', ...o });
+  SECRET_APPLICATION: 'secret-de-test-secret-de-test-0123456789', ADMIN_IDENTIFIANT: 'fortune', ADMIN_MOT_DE_PASSE: 'mot-de-passe-de-test', URL_SITE: 'http://club.test', VOEUX: 'non', ...o });
 
 /** Imite les quatre appels Stripe utilisés, clés d'idempotence comprises. */
 export async function fauxStripe() {

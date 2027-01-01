@@ -1,16 +1,17 @@
 import { html, brut } from '../outils.mjs';
 import { config } from '../config.mjs';
 import { icone } from './icones.mjs';
+import { voeux, voeuxActifs, voeuxTete } from './voeux.mjs';
 
 export const NOM = 'Le Club des Productifs';
-const V = '3'; // à augmenter quand les fichiers CSS ou JS changent
+const V = '4'; // à augmenter quand les fichiers CSS ou JS changent
 
 // L'arc doré du logo, seul motif décoratif du site.
 export const arc = (classe = '') => html`<svg class="arc ${classe}" viewBox="0 0 640 640" aria-hidden="true" focusable="false"><defs><linearGradient id="arc-or" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#8f5a1e"/><stop offset=".5" stop-color="#e2ad4c"/><stop offset="1" stop-color="#fbe9a6"/></linearGradient></defs><path d="M20 330A300 300 0 0 1 420 44A270 270 0 0 0 62 330Z" fill="url(#arc-or)"/><path d="M96 500A300 300 0 0 0 560 520A290 290 0 0 1 134 500Z" fill="url(#arc-or)"/></svg>`;
 
 const RESEAUX = { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok', linkedin: 'LinkedIn' };
 
-const tete = ({ titre, description, chemin, image, indexer, feuille, script, donnees }) => {
+const tete = ({ titre, description, chemin, image, indexer, feuille, script, donnees, surprise }) => {
   const url = config().urlSite;
   return html`<head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -24,7 +25,7 @@ ${indexer && html`<meta property="og:url" content="${url}${chemin}">`}
 <meta name="theme-color" content="#040e28">
 <link rel="icon" href="/img/favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="/img/icone-180.png">
 <link rel="preload" href="/polices/kanit-latin-800-italic.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/css/${feuille}.css?v=${V}"><script src="/js/${script}.js?v=${V}" defer></script>
+<link rel="stylesheet" href="/css/${feuille}.css?v=${V}"><script src="/js/${script}.js?v=${V}" defer></script>${surprise && voeuxTete(V)}
 ${donnees && html`<script type="application/ld+json">${brut(JSON.stringify(donnees).replace(/</g, '\\u003c'))}</script>`}
 </head>`;
 };
@@ -39,7 +40,8 @@ const bandeDefilante = html`<div class="defilante" aria-hidden="true"><div>${Arr
 export function page({ contenu, reglages: r, actif, indexer = true, simulation = config().prestataire === 'simulation', ...t }) {
   const lien = (href, nom, ico) => html`<a href="${href}"${actif === href ? brut(' aria-current="page"') : ''}>${icone(ico)}${nom}</a>`;
   const reseaux = Object.entries(RESEAUX).filter(([k]) => r[k]);
-  return html`<!doctype html><html lang="fr">${tete({ ...t, indexer, feuille: 'site', script: 'site' })}<body>
+  const surprise = actif === '/' && voeuxActifs();
+  return html`<!doctype html><html lang="fr">${tete({ ...t, indexer, feuille: 'site', script: 'site', surprise })}<body>${surprise && voeux}
 <a class="evitement" href="#contenu">Aller au contenu</a>
 ${simulation && html`<p class="bandeau-demo">Site en démonstration : les paiements sont simulés, aucun argent n’est encaissé.</p>`}
 <header class="entete"><div class="cadre">${marque}
@@ -61,7 +63,8 @@ ${bandeDefilante}
 /** Page d'administration. */
 export function pageAdmin({ contenu, titre, actif, connecte = true, message }) {
   const lien = (href, nom) => html`<a href="${href}"${actif === href ? brut(' aria-current="page"') : ''}>${nom}</a>`;
-  return html`<!doctype html><html lang="fr">${tete({ titre: `${titre} · Administration`, indexer: false, feuille: 'admin', script: 'admin' })}<body class="${connecte ? '' : 'seul'}">
+  const surprise = (!connecte || actif === '/admin') && voeuxActifs();
+  return html`<!doctype html><html lang="fr">${tete({ titre: `${titre} · Administration`, indexer: false, feuille: 'admin', script: 'admin', surprise })}<body class="${connecte ? '' : 'seul'}">${surprise && voeux}
 ${connecte && html`<header class="barre">${marque}<nav aria-label="Administration">${lien('/admin', 'Tableau de bord')}${lien('/admin/evenements', 'Événements')}${lien('/admin/inscriptions', 'Inscriptions')}${lien('/admin/reglages', 'Réglages')}</nav>
 <div class="barre-bas"><a href="/" target="_blank" rel="noopener">Voir le site</a><form method="post" action="/admin/deconnexion"><button class="lien">Se déconnecter</button></form></div></header>`}
 <main id="contenu">${message && html`<p class="message ${message.erreur ? 'message-erreur' : ''}" role="status">${message.texte}</p>`}${contenu}</main></body></html>`;

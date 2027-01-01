@@ -77,6 +77,25 @@ test('Contraste des textes conforme (4,5:1 ou 3:1 en grand)', o, async () => {
     assert.deepEqual(faibles, [], u);
   }
 });
+test('surprise de Nouvel An : sur les deux liens, une fois, puis le site est libre', o, async () => {
+  const { voeuxActifs } = await import('../src/vues/voeux.mjs');
+  process.env.VOEUX = '';
+  try {
+    assert.equal(voeuxActifs(Date.parse('2027-01-10')), true); assert.equal(voeuxActifs(Date.parse('2027-01-17')), false);
+    process.env.STRIPE_SECRET_KEY = 'sk_x'; assert.equal(voeuxActifs(Date.parse('2027-01-10')), false); process.env.STRIPE_SECRET_KEY = '';
+    if (!voeuxActifs()) return; // la surprise est terminée
+    const p = await mobile(), erreurs = []; p.on('pageerror', (e) => erreurs.push(e.message)); p.on('console', (m) => m.type() === 'error' && erreurs.push(m.text()));
+    for (const u of ['/', '/admin']) {
+      await p.goto(U + u); assert.match(await p.textContent('.voeux-carte'), /insaisissables/);
+      assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('.voeux-suite b')).color), 'rgb(255, 59, 59)');
+      await p.touchscreen.tap(180, 370); await p.waitForSelector('.voeux-confettis', { state: 'attached' });
+      await p.touchscreen.tap(180, 370); await p.waitForSelector('.voeux', { state: 'detached' });
+      assert.equal(await p.evaluate(() => !document.querySelector('main').inert), true);
+      await p.reload(); assert.equal(await p.isVisible('.voeux'), false);
+    }
+    await p.goto(`${U}/evenements`); assert.equal(await p.locator('.voeux').count(), 0); assert.deepEqual(erreurs, []);
+  } finally { process.env.VOEUX = 'non'; process.env.STRIPE_SECRET_KEY = ''; }
+});
 test('démonstration : exemples publiés une seule fois, hors des moteurs de recherche', o, async () => {
   const { preparerDemonstration } = await import('../src/exemples.mjs');
   await bd.requete('TRUNCATE evenements CASCADE');
