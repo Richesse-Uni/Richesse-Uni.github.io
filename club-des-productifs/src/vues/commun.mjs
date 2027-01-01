@@ -4,7 +4,7 @@ import { icone } from './icones.mjs';
 import { voeux, voeuxActifs, voeuxTete } from './voeux.mjs';
 
 export const NOM = 'Le Club des Productifs';
-const V = '4'; // à augmenter quand les fichiers CSS ou JS changent
+const V = '5'; // à augmenter quand les fichiers CSS ou JS changent
 
 // L'arc doré du logo, seul motif décoratif du site.
 export const arc = (classe = '') => html`<svg class="arc ${classe}" viewBox="0 0 640 640" aria-hidden="true" focusable="false"><defs><linearGradient id="arc-or" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#8f5a1e"/><stop offset=".5" stop-color="#e2ad4c"/><stop offset="1" stop-color="#fbe9a6"/></linearGradient></defs><path d="M20 330A300 300 0 0 1 420 44A270 270 0 0 0 62 330Z" fill="url(#arc-or)"/><path d="M96 500A300 300 0 0 0 560 520A290 290 0 0 1 134 500Z" fill="url(#arc-or)"/></svg>`;
@@ -41,7 +41,7 @@ export function page({ contenu, reglages: r, actif, indexer = true, simulation =
   const lien = (href, nom, ico) => html`<a href="${href}"${actif === href ? brut(' aria-current="page"') : ''}>${icone(ico)}${nom}</a>`;
   const reseaux = Object.entries(RESEAUX).filter(([k]) => r[k]);
   const surprise = actif === '/' && voeuxActifs();
-  return html`<!doctype html><html lang="fr">${tete({ ...t, indexer, feuille: 'site', script: 'site', surprise })}<body>${surprise && voeux}
+  return html`<!doctype html><html lang="fr">${tete({ ...t, indexer, feuille: 'site', script: 'site', surprise })}<body>${surprise && voeux('site')}
 <a class="evitement" href="#contenu">Aller au contenu</a>
 ${simulation && html`<p class="bandeau-demo">Site en démonstration : les paiements sont simulés, aucun argent n’est encaissé.</p>`}
 <header class="entete"><div class="cadre">${marque}
@@ -64,7 +64,7 @@ ${bandeDefilante}
 export function pageAdmin({ contenu, titre, actif, connecte = true, message }) {
   const lien = (href, nom) => html`<a href="${href}"${actif === href ? brut(' aria-current="page"') : ''}>${nom}</a>`;
   const surprise = (!connecte || actif === '/admin') && voeuxActifs();
-  return html`<!doctype html><html lang="fr">${tete({ titre: `${titre} · Administration`, indexer: false, feuille: 'admin', script: 'admin', surprise })}<body class="${connecte ? '' : 'seul'}">${surprise && voeux}
+  return html`<!doctype html><html lang="fr">${tete({ titre: `${titre} · Administration`, indexer: false, feuille: 'admin', script: 'admin', surprise })}<body class="${connecte ? '' : 'seul'}">${surprise && voeux('admin')}
 ${connecte && html`<header class="barre">${marque}<nav aria-label="Administration">${lien('/admin', 'Tableau de bord')}${lien('/admin/evenements', 'Événements')}${lien('/admin/inscriptions', 'Inscriptions')}${lien('/admin/reglages', 'Réglages')}</nav>
 <div class="barre-bas"><a href="/" target="_blank" rel="noopener">Voir le site</a><form method="post" action="/admin/deconnexion"><button class="lien">Se déconnecter</button></form></div></header>`}
 <main id="contenu">${message && html`<p class="message ${message.erreur ? 'message-erreur' : ''}" role="status">${message.texte}</p>`}${contenu}</main></body></html>`;
