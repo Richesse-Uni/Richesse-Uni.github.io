@@ -8,7 +8,11 @@ export const STATUTS = { brouillon: 'Brouillon', publie: 'Publié', cloture: 'Cl
 
 // Une place est prise par une inscription confirmée, ou tenue pendant qu'un paiement est en cours.
 export const PLACE_PRISE = `(i.statut = 'confirmee' OR (i.statut = 'en_attente' AND i.reservation_jusqua > now()))`;
-const AVEC_PLACES = `SELECT e.*, (SELECT count(*) FROM inscriptions i WHERE i.evenement_id = e.id AND ${PLACE_PRISE})::int AS occupees FROM evenements e`;
+const AVEC_PLACES = `SELECT e.*, EXISTS (SELECT 1 FROM reglages WHERE cle IN ('virement_wero','virement_whatsapp','virement_iban') AND valeur <> '') AS virement_actif, (SELECT count(*) FROM inscriptions i WHERE i.evenement_id = e.id AND ${PLACE_PRISE})::int AS occupees FROM evenements e`;
+
+// Wero et le virement SEPA ne transportent que des euros.
+export const virementPossible = (ev) => ev.prix > 0 && ev.devise === 'EUR' && !!ev.virement_actif;
+export const cartePossible = () => !!config().prestataire;
 
 export const placesRestantes = (ev) => (ev.capacite == null ? Infinity : Math.max(0, ev.capacite - ev.occupees));
 export const finInscriptions = (ev) => ev.cloture_inscriptions ?? ev.debut;
@@ -65,7 +69,7 @@ export function manques(ev) {
   if (!ev.debut) m.push('la date et l’heure de début');
   if (!ev.lien_whatsapp) m.push('le lien d’invitation WhatsApp');
   if (ev.format !== 'en_ligne' && !ev.lieu.trim()) m.push('le lieu');
-  if (ev.prix > 0 && !config().prestataire) m.push('le compte de paiement (aucun prestataire n’est encore configuré)');
+  if (ev.prix > 0 && !cartePossible() && !virementPossible(ev)) m.push('un moyen de paiement (virement dans les réglages, ou carte avec Stripe)');
   return m;
 }
 

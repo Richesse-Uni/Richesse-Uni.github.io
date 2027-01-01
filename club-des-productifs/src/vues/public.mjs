@@ -1,8 +1,8 @@
-import { html, brut, texteMisEnForme, lignes, montant, quand, jourMois, dateHeure, PAYS, nomPays, FUSEAUX } from '../outils.mjs';
+import { html, brut, texteMisEnForme, lignes, montant, quand, jourMois, dateHeure, telephoneLisible, PAYS, nomPays, FUSEAUX } from '../outils.mjs';
 import { config } from '../config.mjs';
-import { TYPES, FORMATS, etatPublic, placesRestantes, finInscriptions } from '../evenements.mjs';
+import { TYPES, FORMATS, etatPublic, placesRestantes, finInscriptions, virementPossible, cartePossible } from '../evenements.mjs';
 import { reservationActive, reprenable } from '../inscriptions.mjs';
-import { lienAssistance } from '../reglages.mjs';
+import { lienAssistance, lienAssistancePrive, lienWhatsApp, joursVirement } from '../reglages.mjs';
 import { page, arc, NOM } from './commun.mjs';
 import { icone } from './icones.mjs';
 import { calendrier } from './calendrier.mjs';
@@ -125,8 +125,14 @@ export const champTelephone = (v, erreurs) => html`<div class="champ"><label for
 <input id="telephone" name="telephone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="25" value="${v.telephone}"${erreurs.telephone ? brut(' aria-invalid="true" aria-describedby="telephone-erreur"') : ''}></div>
 ${erreurs.telephone && html`<p class="erreur" id="telephone-erreur">${erreurs.telephone}</p>`}</div>`;
 
-function formulaire(ev, v, erreurs) {
-  const choix = lignes(ev.choix_difficulte), payant = ev.prix > 0;
+const enJours = (n) => `${n} jour${n > 1 ? 's' : ''}`;
+const nomVirement = (r) => (r.virement_wero ? (r.virement_iban || r.virement_whatsapp ? 'Wero ou RIB' : 'Wero') : 'avec le RIB');
+const choixPaiement = (r, v) => html`<fieldset class="moyens"><legend>Comment souhaitez-vous payer ?</legend>
+<label><input type="radio" name="paiement" value="virement"${v.paiement === 'carte' ? '' : brut(' checked')}><span><b>Par virement</b>${nomVirement(r)}. Votre place est tenue ${enJours(joursVirement(r))}.</span></label>
+<label><input type="radio" name="paiement" value="carte"${v.paiement === 'carte' ? brut(' checked') : ''}><span><b>Par carte bancaire</b>Place confirmée tout de suite.</span></label></fieldset>`;
+
+function formulaire(ev, v, erreurs, r) {
+  const choix = lignes(ev.choix_difficulte), payant = ev.prix > 0, virement = virementPossible(ev), carteOk = cartePossible();
   return html`<form class="formulaire" method="post" action="/evenements/${ev.slug}#inscription">
 ${Object.keys(erreurs).length > 0 && html`<p class="alerte" role="alert" tabindex="-1" data-focus>${erreurs.general ?? 'Votre inscription n’est pas encore enregistrée. Corrigez les champs signalés ci-dessous.'}</p>`}
 <div class="champs-2">${champ({ nom: 'prenom', libelle: 'Prénom', v, erreurs, required: true, maxlength: 60, autocomplete: 'given-name' })}${champ({ nom: 'nom', libelle: 'Nom', v, erreurs, required: true, maxlength: 80, autocomplete: 'family-name' })}</div>
@@ -138,9 +144,9 @@ ${ev.demander_difficulte && (choix.length
 <div class="piege" aria-hidden="true"><label for="site_web">Ne pas remplir</label><input id="site_web" name="site_web" tabindex="-1" autocomplete="off"></div>
 <div class="info-donnees"><p>Votre nom et votre numéro servent à gérer votre inscription à cet événement. En rejoignant le groupe WhatsApp, votre numéro et des éléments de votre profil peuvent être visibles par les autres membres. <a href="/confidentialite">Politique de confidentialité</a></p></div>
 <label class="case"><input type="checkbox" name="accord_actualites" value="oui"${v.accord_actualites ? brut(' checked') : ''}><span>J’accepte de recevoir sur WhatsApp les prochaines actualités du Club. Facultatif, sans effet sur votre inscription.</span></label>
+${virement && carteOk && choixPaiement(r, v)}
 <button class="bouton bouton-large">${payant ? `Continuer vers le paiement · ${prix(ev)}` : 'Valider mon inscription'}</button>
-
-${payant && html`<p class="securise">${icone('cadenas')}<span><b>Paiement sécurisé.</b> Vous réglez sur la page de notre prestataire, qui peut demander votre e-mail pour le reçu. Votre place est tenue 30 minutes. <a href="/conditions">Conditions et remboursement</a></span></p>`}</form>`;
+${payant && html`<p class="securise">${icone('cadenas')}<span>${virement && html`<b>Virement.</b> ${carteOk ? 'Les indications s’affichent' : `Votre place est tenue ${enJours(joursVirement(r))}. Les indications pour payer s’affichent`} juste après ce formulaire. `}${carteOk && html`<b>${virement ? 'Carte.' : 'Paiement sécurisé.'}</b> Vous réglez sur la page de notre prestataire, qui peut demander votre e-mail pour le reçu. Votre place est tenue 30 minutes. `}<a href="/conditions">Conditions et remboursement</a></span></p>`}</form>`;
 }
 
 export function fiche({ ev, reglages: r, valeurs = {}, erreurs = {}, mienne, abandon, apercu, lienMien }) {
@@ -175,13 +181,29 @@ ${q.heures && html`<div><dt>Horaires</dt><dd>${q.heures}${ev.debut && html`<span
 <div class="billet-bas"><b class="prix">${prix(ev)}</b>${etat === 'ouvert' && !mienne && html`<a class="bouton" href="#inscription">Je m’inscris</a>`}<button class="bouton bouton-contour" type="button" data-partager="${url}" data-titre="${ev.titre}">Partager</button></div></aside></div>
 <section class="bande bande-inscription" id="inscription"><div class="cadre cadre-etroit panneau">
 ${mienne && mienne.statut === 'confirmee' ? html`<h2>Vous êtes déjà inscrit(e)</h2><p>Votre place est confirmée. Votre page personnelle contient votre référence et l’accès au groupe WhatsApp.</p><p><a class="bouton" href="${lienMien}">Voir mon inscription</a></p>`
-    : reprise && (etat === 'ouvert' || reservationActive(mienne)) ? html`<h2>${reservationActive(mienne) ? 'Votre place vous attend' : 'Votre réservation a expiré'}</h2><p>${abandon ? 'Le paiement n’a pas été finalisé : rien n’a été débité. ' : ''}${reservationActive(mienne) ? 'Terminez le paiement pour confirmer votre inscription.' : 'Des places sont encore disponibles, vous pouvez relancer le paiement.'}</p>${repriseBouton(lienMien)}`
-    : etat === 'ouvert' ? html`<h2>Inscription</h2>${abandon && html`<p class="alerte" role="status">Le paiement n’a pas été finalisé : rien n’a été débité. Pour reprendre, remplissez le formulaire avec le même numéro.</p>`}${formulaire(ev, valeurs, erreurs)}`
+    : reprise && (etat === 'ouvert' || reservationActive(mienne)) ? html`<h2>${reservationActive(mienne) ? 'Votre place vous attend' : 'Votre réservation a expiré'}</h2><p>${abandon ? 'Le paiement n’a pas été finalisé : rien n’a été débité. ' : ''}${reservationActive(mienne) ? 'Terminez le paiement pour confirmer votre inscription.' : 'Des places sont encore disponibles, vous pouvez relancer le paiement.'}</p>${virementPossible(ev) ? html`<p><a class="bouton" href="${lienMien}">Terminer mon inscription</a></p>` : repriseBouton(lienMien)}`
+    : etat === 'ouvert' ? html`<h2>Inscription</h2>${abandon && html`<p class="alerte" role="status">Le paiement n’a pas été finalisé : rien n’a été débité. Pour reprendre, remplissez le formulaire avec le même numéro.</p>`}${formulaire(ev, valeurs, erreurs, r)}`
     : html`<h2>${messages[etat][0]}</h2><p>${messages[etat][1]}</p><p><a class="bouton bouton-discret" href="/evenements">Voir le programme</a></p>`}
 </div></section>${etat === 'ouvert' && !mienne && html`<div class="barre-mobile"><span><b class="prix">${prix(ev)}</b>${places(ev)}</span><a class="bouton" href="#inscription">Je m’inscris</a></div>`}`,
   });
 }
 const repriseBouton = (lien) => html`<form method="post" action="${lien}/payer"><button class="bouton">Reprendre le paiement</button></form>`;
+
+const boutonPost = (action, texte, classe = '') => html`<form method="post" action="${action}"><button class="bouton ${classe}">${texte}</button></form>`;
+
+// Coordonnées de paiement : montrées seulement sur la page personnelle, après l'inscription.
+function coordonnees(i, ev, r) {
+  const somme = montant(i.montant, i.devise), titulaire = r.virement_titulaire || r.responsable_nom;
+  const copier = (v, quoi) => html`<button class="lien" type="button" data-copier="${v}" aria-label="Copier ${quoi}">Copier</button>`;
+  const demande = r.virement_whatsapp && !r.virement_iban && lienWhatsApp(r.virement_whatsapp, `Bonjour, je suis ${i.prenom} ${i.nom}. Je viens de m’inscrire à « ${ev.titre} » (référence ${i.reference}). Pouvez-vous m’envoyer le RIB pour mon virement de ${somme} ? Merci !`);
+  return html`${config().prestataire === 'simulation' && html`<p class="alerte">Démonstration : ces coordonnées sont des exemples. N’envoyez pas d’argent.</p>`}
+<dl class="recap recap-virement"><div><dt>Montant</dt><dd>${somme}</dd></div><div><dt>À écrire dans le message</dt><dd class="reference">${i.reference} ${copier(i.reference, 'la référence')}</dd></div></dl>
+<div class="virement">
+${r.virement_wero && html`<section><h3>Avec Wero</h3><p>Dans l’application de votre banque, envoyez ${somme} à ce numéro :</p><p class="coordonnee">${telephoneLisible(r.virement_wero)} ${copier(r.virement_wero, 'le numéro Wero')}</p><p class="aide">Bénéficiaire : ${titulaire}</p></section>`}
+${r.virement_iban ? html`<section><h3>Avec le RIB</h3><p>Faites un virement, instantané si possible, vers ce compte :</p><p class="coordonnee">${r.virement_iban} ${copier(r.virement_iban.replaceAll(' ', ''), 'l’IBAN')}</p><p class="aide">Titulaire : ${titulaire}${r.virement_bic && html`<br>BIC : ${r.virement_bic}`}</p></section>`
+    : demande && html`<section><h3>Avec le RIB</h3><p>Demandez le RIB sur WhatsApp. Le message est déjà écrit, il suffit de l’envoyer.</p><p><a class="bouton bouton-marine" href="${demande}" target="_blank" rel="noopener">Recevoir le RIB sur WhatsApp</a></p></section>`}
+</div>`;
+}
 
 const blocWhatsApp = (ev, r, reference) => {
   const aide = lienAssistance(r, `Bonjour, je n’arrive pas à rejoindre le groupe WhatsApp de « ${ev.titre} ».${reference ? ` Ma référence : ${reference}.` : ''}`);
@@ -190,10 +212,10 @@ const blocWhatsApp = (ev, r, reference) => {
 <a class="bouton bouton-whatsapp" href="${ev.lien_whatsapp}" target="_blank" rel="noopener noreferrer">Rejoindre le groupe WhatsApp</a>
 <details><summary>Le bouton ne fonctionne pas ?</summary><p>Réessayez avec le bouton ci-dessus, ou copiez le lien et ouvrez-le dans WhatsApp sur votre téléphone.</p><p><button class="bouton bouton-discret" type="button" data-copier="${ev.lien_whatsapp}">Copier le lien du groupe</button>${aide && html` <a href="${aide}" target="_blank" rel="noopener">Demander de l’aide sur WhatsApp</a>`}</p></details></div>`;
 };
-const aideContact = (r, texte) => { const l = lienAssistance(r, texte); return l && html`<p><a href="${l}" target="_blank" rel="noopener">Contacter le Club sur WhatsApp</a></p>`; };
+const aideContact = (r, texte, lienAide = lienAssistance) => { const l = lienAide(r, texte); return l && html`<p><a href="${l}" target="_blank" rel="noopener">Contacter le Club sur WhatsApp</a></p>`; };
 
-export function monInscription({ i, ev, reglages: r, lien, retour }) {
-  const q = quand(ev);
+export function monInscription({ i, paiement, ev, reglages: r, lien, retour }) {
+  const q = quand(ev), virement = i.devise === 'EUR' && ev.virement_actif, parVirement = virement && paiement?.prestataire === 'virement';
   const recap = html`<dl class="recap"><div><dt>Événement</dt><dd>${ev.titre}</dd></div><div><dt>Date</dt><dd>${q.date}${q.heures && html`<br>${q.heures}`}</dd></div><div><dt>Format</dt><dd>${ou(ev)}</dd></div>
 <div><dt>Participant</dt><dd>${i.prenom} ${i.nom}</dd></div>${i.montant > 0 && html`<div><dt>Tarif</dt><dd>${montant(i.montant, i.devise)}</dd></div>`}<div><dt>Référence</dt><dd class="reference">${i.reference} <button class="lien" type="button" data-copier="${i.reference}">Copier</button></dd></div></dl>`;
   let titre, corps;
@@ -201,16 +223,26 @@ export function monInscription({ i, ev, reglages: r, lien, retour }) {
     titre = `C’est confirmé, ${i.prenom}.`;
     corps = html`${blocWhatsApp(ev, r, i.reference)}${recap}<p class="aide">Conservez votre référence : avec votre numéro, elle permet de <a href="/mon-inscription">retrouver cette page</a> à tout moment.</p>`;
   } else if (i.statut_paiement === 'rembourse') {
-    titre = 'Inscription annulée et remboursée'; corps = html`<p>Le remboursement a été demandé. Selon votre banque, il peut mettre quelques jours à apparaître.</p>${recap}${aideContact(r, `Bonjour, une question sur mon remboursement ${i.reference}.`)}`;
+    titre = 'Inscription annulée et remboursée'; corps = html`<p>Le remboursement a été demandé. Selon votre banque, il peut mettre quelques jours à apparaître.</p>${recap}${aideContact(r, `Bonjour, une question sur mon remboursement ${i.reference}.`, lienAssistancePrive)}`;
+  } else if (parVirement && reservationActive(i) && paiement.annonce_le) {
+    const prevenir = lienAssistancePrive(r, `Bonjour, je suis ${i.prenom} ${i.nom}. J’ai fait le virement de ${montant(i.montant, i.devise)} pour « ${ev.titre} ». Ma référence : ${i.reference}.`);
+    titre = `Merci, ${i.prenom}. Virement en cours de vérification`;
+    corps = html`<p>Le Club vérifie que l’argent est bien arrivé, puis confirme votre place. Elle reste tenue en attendant : ne payez pas une seconde fois.</p><p>L’accès au groupe WhatsApp s’affichera sur cette page. Gardez votre référence pour la retrouver.</p>
+<div class="actions">${prevenir && html`<a class="bouton" href="${prevenir}" target="_blank" rel="noopener">Prévenir le Club sur WhatsApp</a>`}<a class="bouton bouton-discret" href="${lien}">Actualiser</a></div>${recap}`;
+  } else if (parVirement && reservationActive(i)) {
+    titre = `Plus qu’une étape, ${i.prenom} : le virement`;
+    corps = html`<p>Votre place est tenue jusqu’au <b>${dateHeure(i.reservation_jusqua, ev.fuseau)}</b>. Elle sera confirmée dès que le Club aura reçu l’argent.</p>${coordonnees(i, ev, r)}
+<div class="apres-virement"><h3>C’est envoyé ?</h3><p>Dites-le ici pour que le Club vérifie et garde votre place.</p>${boutonPost(`${lien}/virement-fait`, 'J’ai fait le virement')}</div>
+${cartePossible() && html`<details class="autre-moyen"><summary>Je préfère payer par carte</summary><p>Si vous avez déjà envoyé le virement, ne payez pas aussi par carte.</p>${boutonPost(`${lien}/payer`, 'Payer par carte', 'bouton-discret')}</details>`}${recap}`;
   } else if (reprenable(i)) {
     const active = reservationActive(i), refus = i.statut_paiement === 'refuse';
     titre = refus ? 'Paiement refusé' : active ? 'Paiement en attente' : 'Réservation expirée';
     corps = html`<p>${refus ? 'Votre banque a refusé le paiement : rien n’a été débité. Vous pouvez réessayer, avec une autre carte si besoin.'
       : active ? (retour ? 'Nous n’avons pas encore reçu la confirmation du paiement. Si vous venez de payer, actualisez cette page dans un instant : ne payez pas une seconde fois.' : 'Votre place est tenue pendant le paiement. L’accès au groupe WhatsApp s’affichera ici dès que le paiement sera validé.')
-      : 'Le paiement n’a pas été finalisé à temps et la place a été remise à disposition. Vous pouvez relancer le paiement s’il reste de la place.'}</p>
-<div class="actions">${retour && !refus && html`<a class="bouton" href="${lien}?retour=paiement">Actualiser</a>`}${(!retour || refus) && repriseBouton(lien)}</div>${recap}${aideContact(r, `Bonjour, une question sur mon paiement ${i.reference}.`)}`;
+      : `Le paiement n’a pas été finalisé à temps et la place a été remise à disposition. ${parVirement ? 'Si vous avez déjà envoyé le virement, ne le refaites pas : contactez le Club. Sinon, vous' : 'Vous'} pouvez relancer le paiement s’il reste de la place.`}</p>
+<div class="actions">${retour && !refus && html`<a class="bouton" href="${lien}?retour=paiement">Actualiser</a>`}${(!retour || refus) && html`${virement && boutonPost(`${lien}/virement`, 'Payer par virement')}${cartePossible() && (virement ? boutonPost(`${lien}/payer`, 'Payer par carte', 'bouton-discret') : repriseBouton(lien))}`}</div>${recap}${aideContact(r, `Bonjour, une question sur mon paiement ${i.reference}.`, lienAssistancePrive)}`;
   } else {
-    titre = 'Inscription annulée'; corps = html`<p>Cette inscription n’est plus active.</p>${recap}${aideContact(r, `Bonjour, une question sur mon inscription ${i.reference}.`)}`;
+    titre = 'Inscription annulée'; corps = html`<p>Cette inscription n’est plus active.</p>${recap}${aideContact(r, `Bonjour, une question sur mon inscription ${i.reference}.`, lienAssistancePrive)}`;
   }
   return simple({ titre, onglet: 'Mon inscription', corps, r, classe: `suivi-${i.statut}` });
 }
@@ -220,6 +252,11 @@ export const dejaInscrit = ({ ev, reglages: r }) => simple({
   corps: ev.prix === 0
     ? html`<p>Votre place pour « ${ev.titre} » est bien confirmée, il n’y a rien à refaire.</p>${blocWhatsApp(ev, r)}`
     : html`<p>Une inscription confirmée existe déjà pour « ${ev.titre} » avec ce numéro. Rien n’a été débité. Pour retrouver l’accès au groupe WhatsApp, utilisez votre référence.</p><p><a class="bouton" href="/mon-inscription">Retrouver mon inscription</a></p>${aideContact(r, `Bonjour, je suis inscrit(e) à « ${ev.titre} » et je n’ai plus ma référence.`)}`,
+});
+
+export const dejaEnCours = ({ ev, reglages: r }) => simple({
+  titre: 'Une inscription est déjà en cours', r,
+  corps: html`<p>Une place pour « ${ev.titre} » est déjà tenue avec ce numéro, en attendant le paiement. Pour la retrouver et voir comment payer, utilisez votre référence.</p><p><a class="bouton" href="/mon-inscription">Retrouver mon inscription</a></p>${aideContact(r, `Bonjour, j’ai une inscription en cours à « ${ev.titre} » et je n’ai plus ma référence.`)}`,
 });
 
 export const retrouver = ({ valeurs = {}, erreurs = {}, reglages: r }) => simple({
@@ -259,6 +296,7 @@ ${r.fondatrice_photo ? html`<img class="portrait" src="${r.fondatrice_photo}" al
 
 export function contact({ reglages: r }) {
   const wa = lienAssistance(r, 'Bonjour, j’ai une question sur le Club des Productifs.');
+  const virement = !!(r.virement_wero || r.virement_whatsapp || r.virement_iban);
   const question = (q, rep) => html`<details><summary>${q}</summary><p>${rep}</p></details>`;
   return page({
     reglages: r, titre: 'Contact', chemin: '/contact', actif: '/contact', description: 'Une question sur un événement, une inscription ou un paiement ? Contactez le Club des Productifs.',
@@ -266,8 +304,9 @@ export function contact({ reglages: r }) {
 <section class="bande"><div class="cadre programme"><div class="panneau questions"><h2>Questions fréquentes</h2>
 ${question('Comment rejoindre le groupe WhatsApp ?', 'Le bouton apparaît sur votre page de confirmation, une fois l’inscription validée. Il ouvre WhatsApp, et c’est vous qui confirmez votre entrée dans le groupe.')}
 ${question('J’ai fermé la page avant de rejoindre le groupe.', html`Votre référence et votre numéro suffisent pour <a href="/mon-inscription">retrouver votre inscription</a>.`)}
-${question('Le paiement est-il sécurisé ?', 'Oui. Vous payez sur la page d’un prestataire spécialisé. Le Club ne reçoit et ne conserve aucune donnée de carte bancaire.')}
-${question('Mon paiement a échoué. Ma place est-elle perdue ?', 'Elle reste tenue une trentaine de minutes. Reprenez le paiement depuis la page de votre inscription, sans remplir le formulaire à nouveau.')}
+${virement && question('Comment payer par virement ?', `Après l’inscription, votre page personnelle indique comment payer (${nomVirement(r)}). Écrivez votre référence dans le message du virement, puis appuyez sur « J’ai fait le virement ». Votre place est tenue ${enJours(joursVirement(r))}, et confirmée quand le Club a reçu l’argent.`)}
+${(cartePossible() || !virement) && question(virement ? 'Le paiement par carte est-il sécurisé ?' : 'Le paiement est-il sécurisé ?', 'Oui. Vous payez sur la page d’un prestataire spécialisé. Le Club ne reçoit et ne conserve aucune donnée de carte bancaire.')}
+${(cartePossible() || !virement) && question(virement ? 'Mon paiement par carte a échoué. Ma place est-elle perdue ?' : 'Mon paiement a échoué. Ma place est-elle perdue ?', 'Elle reste tenue une trentaine de minutes. Reprenez le paiement depuis la page de votre inscription, sans remplir le formulaire à nouveau.')}
 ${question('Puis-je être remboursé(e) ?', html`Les règles d’annulation et de remboursement sont sur la page <a href="/conditions">Conditions</a>.`)}
 ${question('Faut-il une adresse e-mail ?', 'Non, le Club ne vous la demande pas. Pour un événement payant, le prestataire de paiement peut en demander une pour envoyer le reçu.')}</div>
 <aside class="encart-dore"><h2>${icone('message')}Contact direct</h2>
@@ -279,13 +318,13 @@ ${wa && html`<a class="bouton" href="${wa}" target="_blank" rel="noopener">Écri
 const info = (v) => v || html`<mark>À compléter</mark>`;
 const legale = (r, titre, chemin, corps) => simple({ titre, r, chemin, indexer: true, description: `${titre} du site ${NOM}.`, corps });
 export const mentions = ({ reglages: r }) => legale(r, 'Mentions légales', '/mentions-legales', html`<h2>Éditeur du site</h2><p>${info(r.responsable_nom)}<br>${info(r.responsable_statut)}<br>${info(r.responsable_adresse)}</p><h2>Contact</h2><p>WhatsApp : ${info(r.contact_whatsapp)}<br>E-mail : ${info(r.contact_email)}</p><h2>Hébergement</h2><p>${info(r.hebergeur)}</p>`);
-export const conditions = ({ reglages: r }) => legale(r, 'Conditions', '/conditions', html`${r.conditions ? texteMisEnForme(r.conditions) : html`<p><mark>À compléter</mark> : conditions de participation, d’annulation et de remboursement.</p>`}<h2>Paiement</h2><p>Les paiements sont traités par un prestataire sécurisé. Le Club ne reçoit et ne conserve aucune donnée de carte bancaire. L’inscription est confirmée uniquement lorsque le paiement est validé.</p>`);
+export const conditions = ({ reglages: r }) => legale(r, 'Conditions', '/conditions', html`${r.conditions ? texteMisEnForme(r.conditions) : html`<p><mark>À compléter</mark> : conditions de participation, d’annulation et de remboursement.</p>`}<h2>Paiement</h2>${(r.virement_wero || r.virement_whatsapp || r.virement_iban) && html`<p>Le paiement se fait par virement (${nomVirement(r)}), dans un délai de ${enJours(joursVirement(r))}. L’inscription est confirmée quand le Club a reçu l’argent ; passé ce délai, la place est rendue.</p>`}<p>Les paiements par carte sont traités par un prestataire sécurisé. Le Club ne reçoit et ne conserve aucune donnée de carte bancaire. L’inscription est confirmée uniquement lorsque le paiement est validé.</p>`);
 export const confidentialite = ({ reglages: r }) => legale(r, 'Confidentialité', '/confidentialite', html`
 <h2>Responsable</h2><p>${info(r.responsable_nom)}, ${info(r.responsable_adresse)}. Contact : ${info(r.contact_email)}</p>
 <h2>Données et finalités</h2><ul><li>Prénom, nom et numéro WhatsApp : gérer votre inscription, éviter les doublons et vous donner accès au groupe de l’événement.</li><li>Pays de résidence et difficulté principale, si vous les indiquez : adapter le contenu de l’événement.</li><li>Montant et état du paiement : confirmer votre place et tenir la comptabilité. Aucune donnée de carte bancaire n’est conservée par le Club.</li><li>Accord pour les actualités, s’il est donné : vous annoncer les prochains événements sur WhatsApp.</li></ul>
 <h2>Bases légales</h2><p>L’inscription repose sur l’exécution de votre demande, la comptabilité sur une obligation légale, et les actualités sur votre consentement, que vous pouvez <a href="/desinscription">retirer à tout moment</a>.</p>
 <h2>Groupes WhatsApp</h2><p>Selon le type de groupe, votre numéro et certains éléments de votre profil peuvent être visibles par les autres membres. WhatsApp applique sa propre politique de confidentialité.</p>
-<h2>Destinataires</h2><p>L’équipe du Club, l’hébergeur du site et, pour les événements payants, le prestataire de paiement.</p>
+<h2>Destinataires</h2><p>L’équipe du Club, l’hébergeur du site et, pour les événements payants, le prestataire de paiement ou la banque du Club.</p>
 <h2>Durée de conservation</h2><p>${r.conservation_mois ? `Votre identité est effacée ${r.conservation_mois} mois après la fin de l’événement. Les montants encaissés sont conservés pour la durée légale applicable à la comptabilité.` : html`<mark>À compléter</mark>`}</p>
 <h2>Vos droits</h2><p>Vous pouvez demander l’accès, la rectification, l’effacement ou la limitation de vos données, ou vous opposer à leur traitement, en écrivant au contact ci-dessus. Vous pouvez aussi saisir l’autorité de protection des données de votre pays (en France, la CNIL).</p>
 <h2>Cookies</h2><p>Le site utilise uniquement un cookie technique, qui permet de retrouver votre inscription depuis le même appareil. Aucun cookie publicitaire ni de mesure d’audience.</p>`);

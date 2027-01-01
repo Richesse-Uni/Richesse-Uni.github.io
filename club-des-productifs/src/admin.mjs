@@ -1,10 +1,10 @@
 import { config } from './config.mjs';
 import { requete, une } from './bd.mjs';
 import { autorise, connecter, deconnecter, sessionValide, cheminInscription } from './securite.mjs';
-import { DEVISES, FUSEAUX, lireMontant, depuisChampDate, versChampDate, texteCourt, slugifier, estUuid, normaliserTelephone, montantDecimal, nomPays, dateHeure, journaliser } from './outils.mjs';
+import { DEVISES, FUSEAUX, lireMontant, depuisChampDate, versChampDate, texteCourt, slugifier, estUuid, normaliserTelephone, normaliserIban, montantDecimal, nomPays, dateHeure, journaliser } from './outils.mjs';
 import * as ev from './evenements.mjs';
 import * as ins from './inscriptions.mjs';
-import { ErreurPaiement } from './prestataires.mjs';
+import { ErreurPaiement, MOYENS } from './prestataires.mjs';
 import { REGLAGES, lireReglages, ecrireReglage, reglagesManquants } from './reglages.mjs';
 import * as vue from './vues/admin.mjs';
 import { pageHtml, rediriger, lireCookies, formulaire, ajouterCookie } from './http.mjs';
@@ -19,9 +19,10 @@ const MESSAGES = {
   enregistre: 'Modifications enregistrées.', cree: 'Événement créé en brouillon. Complétez-le puis publiez-le.', duplique: 'Copie créée en brouillon, avec sa propre adresse. Choisissez une nouvelle date.',
   publier: 'Événement publié. Son lien peut être partagé.', depublier: 'Événement dépublié : la page n’est plus visible.', cloturer: 'Inscriptions closes.', archiver: 'Événement archivé. L’historique est conservé.',
   annulee: 'Inscription annulée, la place est libérée. Pensez à retirer la personne du groupe WhatsApp.', remboursee: 'Remboursement demandé au prestataire. Pensez à retirer la personne du groupe WhatsApp.',
+  virement: 'Virement reçu : l’inscription est confirmée. Prévenez la personne avec le bouton WhatsApp.', rendu: 'Remboursement noté, la place est libérée. Pensez à retirer la personne du groupe WhatsApp.',
   verifiee: 'État du paiement vérifié auprès du prestataire.', anonymisee: 'Identité effacée.',
 };
-const ERREURS = { action: 'Cette action n’est pas possible dans l’état actuel.', prestataire: 'Le prestataire de paiement n’a pas accepté la demande. Rien n’a été modifié : réessayez ou consultez son tableau de bord.' };
+const ERREURS = { complet: 'La place avait été rendue et l’événement est maintenant complet. Ajoutez une place à l’événement puis confirmez, ou renvoyez le virement.', action: 'Cette action n’est pas possible dans l’état actuel.', prestataire: 'Le prestataire de paiement n’a pas accepté la demande. Rien n’a été modifié : réessayez ou consultez son tableau de bord.' };
 const lireMessage = (url) => {
   const ok = MESSAGES[url.searchParams.get('ok')], err = ERREURS[url.searchParams.get('erreur')];
   return err ? { texte: err, erreur: true } : ok ? { texte: ok } : null;
@@ -76,7 +77,7 @@ async function lireEvenement(f, avant) {
   const img = await enregistrerImage(f.get('image'));
   if (img.erreur) err.image = img.erreur; else if (img.chemin) d.visuel = img.chemin;
   if (avant && ['publie', 'cloture'].includes(avant.statut) && !Object.keys(err).length) {
-    const m = ev.manques(d);
+    const m = ev.manques({ ...d, virement_actif: avant.virement_actif });
     if (m.length) err.general = `Cet événement est en ligne, il ne peut pas rester sans : ${m.join(', ')}.`;
   }
   // Les champs tels que saisis, pour les réafficher en cas d'erreur.
@@ -146,10 +147,11 @@ const cellule = (v) => { let s = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.
 async function exporter(url) {
   const { sql, p } = filtresInscriptions(url);
   const l = await requete(`SELECT i.*, e.titre, e.slug, e.debut, e.fuseau, (SELECT sum(rembourse) FROM paiements x WHERE x.inscription_id = i.id)::int AS rembourse,
-    (SELECT max(encaisse_le) FROM paiements x WHERE x.inscription_id = i.id) AS encaisse_le ${sql} ORDER BY i.cree_le DESC`, p);
-  const entetes = ['Référence', 'Événement', 'Date de l’événement', 'Prénom', 'Nom', 'Téléphone WhatsApp', 'Pays', 'Difficulté principale', 'Accord actualités', 'Statut', 'Paiement', 'Montant', 'Remboursé', 'Devise', 'Payé le', 'Inscrit le'];
+    (SELECT max(encaisse_le) FROM paiements x WHERE x.inscription_id = i.id) AS encaisse_le,
+    (SELECT prestataire FROM paiements x WHERE x.inscription_id = i.id ORDER BY (encaisse_le IS NULL), tentative DESC LIMIT 1) AS moyen ${sql} ORDER BY i.cree_le DESC`, p);
+  const entetes = ['Référence', 'Événement', 'Date de l’événement', 'Prénom', 'Nom', 'Téléphone WhatsApp', 'Pays', 'Difficulté principale', 'Accord actualités', 'Statut', 'Paiement', 'Montant', 'Remboursé', 'Devise', 'Payé le', 'Inscrit le', 'Moyen de paiement'];
   const corps = l.map((i) => [i.reference, i.titre, i.debut ? dateHeure(i.debut, i.fuseau) : '', i.prenom, i.nom, i.anonymisee_le ? '' : i.telephone.replace(/^\+/, '00'), nomPays(i.pays), i.difficulte, i.accord_actualites ? 'Oui' : 'Non',
-    ins.STATUTS_INSCRIPTION[i.statut], ins.STATUTS_PAIEMENT[i.statut_paiement], montantDecimal(i.montant, i.devise), montantDecimal(i.rembourse ?? 0, i.devise), i.montant ? i.devise : '', i.encaisse_le ? dateHeure(i.encaisse_le) : '', dateHeure(i.cree_le)]);
+    ins.STATUTS_INSCRIPTION[i.statut], ins.STATUTS_PAIEMENT[i.statut_paiement], montantDecimal(i.montant, i.devise), montantDecimal(i.rembourse ?? 0, i.devise), i.montant ? i.devise : '', i.encaisse_le ? dateHeure(i.encaisse_le) : '', dateHeure(i.cree_le), MOYENS[i.moyen] ?? '']);
   await noter('Export des inscriptions', null, `${l.length} lignes`);
   // BOM + point-virgule : Excel en français ouvre le fichier directement en colonnes.
   return new Response('\ufeff' + [entetes, ...corps].map((r) => r.map(cellule).join(';')).join('\r\n') + '\r\n', {
@@ -175,11 +177,17 @@ async function routeInscriptions(req, s, url) {
   }
   try {
     if (s[1] === 'annuler') { if (!(await ins.annuler(i.id))) return rediriger(`${ici}?erreur=action`); await noter('Inscription annulée', i.id); return rediriger(`${ici}?ok=annulee`); }
+    if (s[1] === 'virement-recu') {
+      const x = await ins.confirmerVirement(i.id);
+      if (x !== 'confirmee') return rediriger(`${ici}?erreur=${x ?? 'action'}`);
+      await noter('Virement reçu', i.id); return rediriger(`${ici}?ok=virement`);
+    }
     if (s[1] === 'verifier') { await ins.verifierPaiement(i.id); return rediriger(`${ici}?ok=verifiee`); }
     if (s[1] === 'rembourser') {
       const id = (await formulaire(req)).get('paiement');
-      if (!(await une('SELECT 1 FROM paiements WHERE id::text = $1 AND inscription_id = $2', [id, i.id])) || !(await ins.rembourser(id))) return rediriger(`${ici}?erreur=action`);
-      await noter('Paiement remboursé', i.id); return rediriger(`${ici}?ok=remboursee`);
+      const p = await une('SELECT prestataire FROM paiements WHERE id::text = $1 AND inscription_id = $2', [id, i.id]);
+      if (!p || !(await ins.rembourser(id))) return rediriger(`${ici}?erreur=action`);
+      await noter('Paiement remboursé', i.id); return rediriger(`${ici}?ok=${p.prestataire === 'virement' ? 'rendu' : 'remboursee'}`);
     }
     if (s[1] === 'anonymiser') {
       if (i.statut === 'en_attente' || !(await ins.anonymiser(i.id))) return rediriger(`${ici}?erreur=action`);
@@ -207,8 +215,10 @@ async function tableau(url) {
     FROM evenements e LEFT JOIN inscriptions i ON i.evenement_id = e.id AND i.cree_le >= $1 WHERE e.statut <> 'brouillon' GROUP BY e.id ORDER BY (e.statut = 'archive'), e.debut DESC NULLS LAST LIMIT 30`, [depuis]);
   const alertes = await requete(`SELECT p.a_traiter, p.montant, p.devise, i.id, i.prenom, i.nom, e.titre FROM paiements p JOIN inscriptions i ON i.id = p.inscription_id JOIN evenements e ON e.id = i.evenement_id
     WHERE p.a_traiter IS NOT NULL AND p.statut = 'paye' ORDER BY p.encaisse_le DESC`);
+  const virements = await requete(`SELECT p.montant, p.devise, p.annonce_le, p.session_expire_le, i.id, i.prenom, i.nom, i.reference, e.titre FROM paiements p JOIN inscriptions i ON i.id = p.inscription_id JOIN evenements e ON e.id = i.evenement_id
+    WHERE p.prestataire = 'virement' AND p.statut = 'en_attente' AND i.statut = 'en_attente' ORDER BY p.annonce_le NULLS LAST, p.cree_le LIMIT 100`);
   const r = await lireReglages();
-  return pageHtml(vue.tableauDeBord({ cle, periodes: PERIODES, compte, argent, parEvenement, alertes, objectif: Number(r.objectif_mensuel) || 0, euros, manquants: reglagesManquants(r), prestataire: config().prestataire,
+  return pageHtml(vue.tableauDeBord({ virements, virementActif: !!(r.virement_wero || r.virement_whatsapp || r.virement_iban), cle, periodes: PERIODES, compte, argent, parEvenement, alertes, objectif: Number(r.objectif_mensuel) || 0, euros, manquants: reglagesManquants(r), prestataire: config().prestataire,
     webhookAbsent: config().prestataire === 'stripe' && !config().stripe.secretWebhook }));
 }
 
@@ -226,6 +236,8 @@ async function routeReglages(req, url) {
     if (v && d.type === 'number' && !/^\d{1,6}$/.test(v)) err[cle] = 'Indiquez un nombre entier.';
     if (v && d.type === 'email' && !/^\S+@\S+\.\S+$/.test(v)) err[cle] = 'Cette adresse e-mail n’est pas valide.';
     if (v && d.type === 'tel') { const n = normaliserTelephone(v, 'FR'); if (n) v = n; else err[cle] = 'Indiquez le numéro au format international, avec le +.'; }
+    if (v && d.type === 'iban') { const n = normaliserIban(v); if (n) v = n; else err[cle] = 'Cet IBAN n’est pas valide. Recopiez-le exactement depuis votre RIB.'; }
+    if (v && d.type === 'bic') { v = v.replace(/\s/g, '').toUpperCase(); if (!/^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/.test(v)) err[cle] = 'Un BIC compte 8 ou 11 caractères.'; }
     r[cle] = v;
   }
   if (Object.keys(err).length) return pageHtml(vue.reglages({ r, erreurs: err }), 422);

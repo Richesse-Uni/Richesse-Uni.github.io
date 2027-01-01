@@ -62,7 +62,7 @@ const enregistrerInscription = (evenementId, d) => transaction(async (c) => {
   return { issue: gratuit ? 'confirmee' : 'a_payer', inscription, ev };
 });
 
-const derniereTentative = (id, c) => une('SELECT * FROM paiements WHERE inscription_id = $1 ORDER BY tentative DESC LIMIT 1', [id], c);
+export const derniereTentative = (id, c) => une('SELECT * FROM paiements WHERE inscription_id = $1 ORDER BY tentative DESC LIMIT 1', [id], c);
 
 /** Demande au prestataire où en est le paiement, et applique la réponse. */
 export async function verifierPaiement(inscriptionId) {
@@ -81,6 +81,7 @@ async function appliquerEtat(p, s) {
  * Issues : { url } | { confirmee: true } | { complet: true } | { ferme: true }
  */
 export async function ouvrirPaiement(inscriptionId) {
+  prestataire(); // sans paiement par carte, rien à ouvrir
   const avant = await derniereTentative(inscriptionId);
   const quasiExpiree = avant && avant.session_expire_le - Date.now() < 2 * 60_000;
   if (avant?.session && avant.statut === 'en_attente') {
@@ -99,7 +100,7 @@ export async function ouvrirPaiement(inscriptionId) {
     const p = await derniereTentative(i.id, c);
     if (p?.statut === 'en_attente') {
       if (p.session) return { url: p.url };
-      if (Date.now() - p.cree_le < 45_000) return { paiement: p, i, ev }; // ouverture en cours : même clé, même page
+      if (p.prestataire !== 'virement' && Date.now() - p.cree_le < 45_000) return { paiement: p, i, ev }; // ouverture en cours : même clé, même page
       await requete(`UPDATE paiements SET statut = 'expire' WHERE id = $1`, [p.id], c); // page jamais transmise au participant
     }
     if (!reservationActive(i)) {
@@ -144,9 +145,70 @@ export const enregistrerPaye = ({ session, paiementExterne, montant, devise }) =
     [p.id, paiementExterne, montant, devise, anomalie], c);
   if (!anomalie) await requete(`UPDATE inscriptions SET statut = 'confirmee', statut_paiement = 'paye', confirmee_le = now(), annulee_le = NULL,
     reservation_jusqua = NULL WHERE id = $1`, [i.id], c);
+  if (!anomalie) await fermerVirements(i.id, c);
   journaliser(anomalie ? 'alerte' : 'info', { evenement: 'paiement_recu', inscription: i.id, anomalie });
   return true;
 });
+
+// --- Virement : le site ne voit pas le compte bancaire, c'est l'administration qui confirme la réception ---
+const fermerVirements = (id, c) => requete(`UPDATE paiements SET statut = 'expire' WHERE inscription_id = $1 AND statut = 'en_attente' AND session IS NULL`, [id], c);
+const fermerPageCarte = async (id) => {
+  const p = await derniereTentative(id);
+  if (p?.session && p.statut === 'en_attente') await appliquerEtat(p, await prestataire(p.prestataire).expirer(p.session));
+};
+const verrouillerInscription = async (id, c) => {
+  const { evenement_id } = await une('SELECT evenement_id FROM inscriptions WHERE id = $1', [id], c);
+  const ev = await verrouillerEvenement(evenement_id, c);
+  return { ev, i: await inscriptionParId(id, c) };
+};
+
+/** Tient la place le temps du virement. Issues : { attente } | { confirmee } | { complet } | { ferme } */
+export async function choisirVirement(inscriptionId, jours) {
+  await fermerPageCarte(inscriptionId); // un seul moyen de paiement ouvert à la fois
+  return transaction(async (c) => {
+    const { ev, i } = await verrouillerInscription(inscriptionId, c);
+    if (i.statut === 'confirmee') return { confirmee: true };
+    if (!reprenable(i) || i.devise !== 'EUR' || !ev.virement_actif) return { ferme: true };
+    const p = await derniereTentative(i.id, c);
+    if (p?.prestataire === 'virement' && p.statut === 'en_attente' && p.session_expire_le > new Date()) return { attente: true };
+    if (!reservationActive(i)) {
+      const etat = etatPublic(ev);
+      if (etat === 'complet') return { complet: true };
+      if (etat !== 'ouvert') return { ferme: true };
+    }
+    await fermerVirements(i.id, c);
+    const fin = new Date(Math.min(Date.now() + jours * 86400_000, ev.fin ?? ev.debut)); // jamais au-delà de l'événement
+    await requete(`INSERT INTO paiements (inscription_id, tentative, prestataire, montant, devise, session_expire_le) VALUES ($1,$2,'virement',$3,$4,$5)`, [i.id, i.tentative + 1, i.montant, i.devise, fin], c);
+    await requete(`UPDATE inscriptions SET tentative = tentative + 1, statut = 'en_attente', statut_paiement = 'en_attente', annulee_le = NULL, reservation_jusqua = $2 WHERE id = $1`, [i.id, fin], c);
+    return { attente: true };
+  });
+}
+
+/** La personne dit avoir envoyé l'argent : la place reste tenue jusqu'à la réponse de l'administration. */
+export const annoncerVirement = (inscriptionId) => transaction(async (c) => {
+  const { ev, i } = await verrouillerInscription(inscriptionId, c), p = await derniereTentative(inscriptionId, c);
+  if (p?.prestataire !== 'virement' || p.statut !== 'en_attente' || p.annonce_le || !reservationActive(i)) return false;
+  const fin = ev.fin ?? ev.debut;
+  await requete('UPDATE paiements SET annonce_le = now(), session_expire_le = $2 WHERE id = $1', [p.id, fin], c);
+  await requete('UPDATE inscriptions SET reservation_jusqua = $2 WHERE id = $1', [i.id, fin], c);
+  return true;
+});
+
+/** L'administration a vu l'argent sur le compte. Issues : 'confirmee' | 'complet' | null */
+export async function confirmerVirement(inscriptionId) {
+  await fermerPageCarte(inscriptionId);
+  return transaction(async (c) => {
+    const { ev, i } = await verrouillerInscription(inscriptionId, c);
+    const p = await une(`SELECT * FROM paiements WHERE inscription_id = $1 AND prestataire = 'virement' ORDER BY tentative DESC LIMIT 1`, [i.id], c);
+    if (!p || p.encaisse_le || !reprenable(i)) return null;
+    if (!reservationActive(i) && placesRestantes(ev) < 1) return 'complet';
+    await requete(`UPDATE paiements SET statut = 'paye', encaisse_le = now(), paiement_externe = 'virement_' || id WHERE id = $1`, [p.id], c);
+    await requete(`UPDATE inscriptions SET statut = 'confirmee', statut_paiement = 'paye', confirmee_le = now(), annulee_le = NULL, reservation_jusqua = NULL WHERE id = $1`, [i.id], c);
+    await fermerVirements(i.id, c);
+    journaliser('info', { evenement: 'virement_recu', inscription: i.id });
+    return 'confirmee';
+  });
+}
 
 /** Carte refusée : la page de paiement reste ouverte, la personne peut réessayer. */
 export async function enregistrerRefus(paiementId) {
@@ -188,11 +250,12 @@ export async function rembourser(paiementId) {
 }
 
 export async function annuler(inscriptionId) {
-  const p = await derniereTentative(inscriptionId);
-  if (p?.session && p.statut === 'en_attente') await appliquerEtat(p, await prestataire(p.prestataire).expirer(p.session));
-  return une(`UPDATE inscriptions SET statut = 'annulee', annulee_le = now(), reservation_jusqua = NULL, annulation_definitive = true,
+  await fermerPageCarte(inscriptionId);
+  const annulee = await une(`UPDATE inscriptions SET statut = 'annulee', annulee_le = now(), reservation_jusqua = NULL, annulation_definitive = true,
       statut_paiement = CASE WHEN statut_paiement IN ('en_attente','refuse') THEN 'expire' ELSE statut_paiement END
     WHERE id = $1 AND NOT annulation_definitive AND statut_paiement <> 'rembourse' RETURNING *`, [inscriptionId]);
+  if (annulee) await fermerVirements(inscriptionId);
+  return annulee;
 }
 
 /** Efface l'identité, conserve la ligne pour les statistiques et la comptabilité. */

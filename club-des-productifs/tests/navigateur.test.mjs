@@ -77,6 +77,18 @@ test('Contraste des textes conforme (4,5:1 ou 3:1 en grand)', o, async () => {
     assert.deepEqual(faibles, [], u);
   }
 });
+test('virement sur mobile : choix par défaut, consignes lisibles, annonce, confirmation', o, async () => {
+  await bd.requete(`INSERT INTO reglages VALUES ('virement_wero','+33639981234'), ('virement_whatsapp','+33639985678')`);
+  try {
+    const p = await mobile({ viewport: { width: 320, height: 640 } }), erreurs = []; p.on('pageerror', (e) => erreurs.push(e.message)); p.on('console', (m) => m.type() === 'error' && erreurs.push(m.text()));
+    await p.goto(`${U}/evenements/gestion-du-temps`); assert.equal(await p.isChecked('[value=virement]'), true); await remplir(p, '0612345699');
+    await p.waitForSelector('.virement'); assert.match(await p.textContent('h1'), /le virement/); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    const contenu = await p.textContent('main'); assert.match(contenu, /39 98 12 34/); assert.match(contenu, /N’envoyez pas d’argent/);
+    await p.click('text=J’ai fait le virement'); assert.match(await p.textContent('h1'), /vérification/); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); assert.deepEqual(erreurs, []);
+    const a = await mobile(); a.on('dialog', (d) => d.accept()); await a.goto(`${U}/admin`); await a.fill('#identifiant', 'fortune'); await a.fill('#mdp', 'mot-de-passe-de-test'); await a.click('.connexion button');
+    await a.click('text=Virement reçu'); await a.waitForSelector('text=Prévenir sur WhatsApp'); await p.reload(); await p.waitForSelector('.bouton-whatsapp');
+  } finally { await bd.requete(`DELETE FROM reglages WHERE cle LIKE 'virement%'`); }
+});
 test('surprise de Nouvel An : sur les deux liens, une fois, puis le site est libre', o, async () => {
   const { voeuxActifs } = await import('../src/vues/voeux.mjs');
   process.env.VOEUX = '';

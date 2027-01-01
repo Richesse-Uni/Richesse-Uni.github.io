@@ -87,6 +87,14 @@ export function normaliserTelephone(numero, pays) {
 }
 export const telephoneLisible = (n) => parsePhoneNumberFromString(n)?.formatInternational() ?? n;
 
+/** IBAN groupé par quatre s'il est valide (clé de contrôle comprise), sinon null. */
+export function normaliserIban(t) {
+  const s = String(t).replace(/[\s.-]/g, '').toUpperCase();
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(s)) return null;
+  const chiffres = (s.slice(4) + s.slice(0, 4)).replace(/[A-Z]/g, (c) => c.charCodeAt(0) - 55);
+  return BigInt(chiffres) % 97n === 1n ? s.match(/.{1,4}/g).join(' ') : null;
+}
+
 export const slugifier = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/œ/g, 'oe').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 70).replace(/-+$/, '');
 export const estUuid = (t) => /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(t ?? '');
 export const texteCourt = (t, max) => String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, max);

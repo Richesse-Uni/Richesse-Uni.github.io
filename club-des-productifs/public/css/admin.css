@@ -101,3 +101,6 @@ td.actions{flex-wrap:nowrap}
   .fiche fieldset{grid-template-columns:minmax(0,1fr)}.fiche fieldset>*{grid-column:1!important}.fiche legend{grid-row:auto;margin-bottom:.8rem}
 }
 .fiche fieldset>.aide{margin:-.3rem 0 1.15rem}
+/* Virements à vérifier */
+.encart-virements{background:var(--succes-fond)}.encart .virements{list-style:none;padding:0;margin-top:.8rem}
+.virements li{display:flex;flex-wrap:wrap;gap:.8rem;align-items:center;justify-content:space-between;padding:.8rem 0;border-top:1px solid var(--trait)}.virements small{display:block}

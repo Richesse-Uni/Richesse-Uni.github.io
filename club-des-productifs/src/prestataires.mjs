@@ -112,8 +112,12 @@ const simulation = {
   rembourser: async (paiement) => paiement.montant,
 };
 
+// --- Virement : rien à appeler. Le remboursement est fait par l'administration depuis sa banque, le site le note.
+const virement = { nom: 'Virement', rembourser: async (paiement) => paiement.montant };
+export const MOYENS = { stripe: 'Carte (Stripe)', simulation: 'Carte (simulation)', virement: 'Virement' };
+
 export function prestataire(nom = config().prestataire) {
-  const p = { stripe, simulation }[nom];
+  const p = { stripe, simulation, virement }[nom];
   if (!p) throw new ErreurPaiement('Aucun prestataire de paiement n’est configuré.');
   return p;
 }

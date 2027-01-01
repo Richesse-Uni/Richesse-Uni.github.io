@@ -6,7 +6,7 @@ import { normaliserTelephone, texteCourt, paysConnu, lignes, estUuid, journalise
 import * as ev from './evenements.mjs';
 import * as ins from './inscriptions.mjs';
 import { lireNotificationStripe, ErreurPaiement } from './prestataires.mjs';
-import { lireReglages } from './reglages.mjs';
+import { lireReglages, joursVirement } from './reglages.mjs';
 import * as vue from './vues/public.mjs';
 import { admin } from './admin.mjs';
 import { pageHtml, rediriger, lireCookies, formulaire, ajouterCookie } from './http.mjs';
@@ -51,6 +51,7 @@ function lireInscription(f, e) {
     prenom: texteCourt(f.get('prenom'), 60), nom: texteCourt(f.get('nom'), 80), indicatif: texteCourt(f.get('indicatif'), 2), telephone: texteCourt(f.get('telephone'), 25),
     pays: e.demander_pays ? texteCourt(f.get('pays'), 2) : '', difficulte: e.demander_difficulte ? texteCourt(f.get('difficulte'), 500) : '',
     accord_actualites: f.get('accord_actualites') === 'oui',
+    paiement: f.get('paiement') === 'carte' ? 'carte' : 'virement',
   };
   const err = {};
   if (!v.prenom) err.prenom = 'Indiquez votre prénom.';
@@ -73,6 +74,14 @@ async function versPaiement(i, e, r) {
     : { titre: 'Les inscriptions sont closes', texte: `Il n’est plus possible de régler l’inscription à « ${e.titre} ». Rien n’a été débité.`, r }), 409);
 }
 
+async function versVirement(i, e, r) {
+  const p = await ins.choisirVirement(i.id, joursVirement(r));
+  if (p.attente || p.confirmee) return rediriger(cheminInscription(i));
+  return pageHtml(vue.erreurPage(p.complet
+    ? { titre: 'Cet événement est complet', texte: `Votre réservation pour « ${e.titre} » avait expiré et les dernières places ont été prises. Ne faites pas de virement.`, r }
+    : { titre: 'Le virement n’est pas possible', texte: `L’inscription à « ${e.titre} » ne peut plus être réglée par virement.`, r }), 409);
+}
+
 async function sInscrire(req, slug, ip) {
   const e = await ev.parSlug(slug);
   if (!e || ev.etatPublic(e) === 'invisible') return introuvable();
@@ -90,8 +99,11 @@ async function sInscrire(req, slug, ip) {
     // Connaître un numéro ne suffit pas pour voir l'inscription d'une autre personne.
     return proprietaire ? rediriger(cheminInscription(i)) : pageHtml(vue.dejaInscrit({ ev: s.ev, reglages: r }));
   if (s.issue === 'confirmee') return memoriser(req, rediriger(cheminInscription(i)), i);
+  const virement = ev.virementPossible(s.ev) && (f.get('paiement') !== 'carte' || !ev.cartePossible());
+  // Avec le seul numéro d'une autre personne, on ne peut ni voir ni changer sa réservation par virement.
+  if (s.reprise && !proprietaire && (virement || (await ins.derniereTentative(i.id))?.prestataire === 'virement')) return pageHtml(vue.dejaEnCours({ ev: s.ev, reglages: r }));
   let rep;
-  try { rep = await versPaiement(i, e, r); } catch (x) {
+  try { rep = virement ? await versVirement(i, e, r) : await versPaiement(i, e, r); } catch (x) {
     if (!(x instanceof ErreurPaiement)) throw x;
     journaliser('erreur', { ou: 'paiement', inscription: i.id, message: x.message });
     rep = pageHtml(vue.fiche({ ev: e, reglages: r, valeurs: v, erreurs: { general: 'La page de paiement ne répond pas pour le moment. Rien n’a été débité et votre place est tenue : réessayez dans un instant.' } }), 502);
@@ -108,7 +120,14 @@ async function voirInscription(req, id, jeton, url) {
   if (i.statut !== 'confirmee' && ins.reprenable(i)) {
     try { i = await ins.verifierPaiement(i.id); } catch (x) { journaliser('erreur', { ou: 'verification', inscription: i.id, message: x.message }); }
   }
-  return memoriser(req, pageHtml(vue.monInscription({ i, ev: await ev.parId(i.evenement_id), reglages: await lireReglages(), lien: cheminInscription(i), retour })), i);
+  return memoriser(req, pageHtml(vue.monInscription({ i, paiement: await ins.derniereTentative(i.id), ev: await ev.parId(i.evenement_id), reglages: await lireReglages(), lien: cheminInscription(i), retour })), i);
+}
+
+async function virement(req, id, jeton, etape) {
+  const i = await ins.parLienPrive(id, jeton);
+  if (!i) return introuvable();
+  if (etape === 'virement-fait') { await ins.annoncerVirement(i.id); return rediriger(cheminInscription(i)); }
+  return versVirement(i, await ev.parId(i.evenement_id), await lireReglages());
 }
 
 async function payer(req, id, jeton) {
@@ -187,6 +206,7 @@ async function router(req, ip) {
   if (s[0] === 'evenements' && s.length === 2) return GET ? voirFiche(req, s[1], url) : sInscrire(req, s[1], ip);
   if (s[0] === 'inscription' && s.length === 3 && GET) return voirInscription(req, s[1], s[2], url);
   if (s[0] === 'inscription' && s[3] === 'payer' && s.length === 4 && POST) return payer(req, s[1], s[2]);
+  if (s[0] === 'inscription' && ['virement', 'virement-fait'].includes(s[3]) && s.length === 4 && POST) return virement(req, s[1], s[2], s[3]);
   if (s[0] === 'simulation' && s.length === 2) return simulation(req, s[1]);
   if (chemin === '/mon-inscription') return GET ? pageHtml(vue.retrouver({ reglages: await lireReglages() })) : retrouver(req, ip);
   if (chemin === '/desinscription') return GET ? pageHtml(vue.desinscription({ reglages: await lireReglages() })) : seDesinscrire(req, ip);

@@ -289,3 +289,16 @@ mark{background:var(--ambre-fond);color:var(--ambre);padding:.1em .4em;border-ra
 }
 @media (max-width:420px){.mots{grid-template-columns:minmax(0,1fr)}.agenda{padding-inline:1.1rem}.agenda-liste a{grid-template-columns:4rem 1fr auto;gap:.6rem}}
 #inscription p+form{margin-top:1.4rem}.recap dd::first-letter{text-transform:uppercase}
+/* Choix du moyen de paiement et coordonnées de virement */
+.moyens{display:grid;gap:.7rem;margin:1.6rem 0 1.3rem}.moyens legend{font-weight:600;margin-bottom:.6rem;padding:0}
+.moyens label{display:flex;gap:.8rem;align-items:flex-start;padding:.95rem 1.1rem;border-radius:var(--rayon);box-shadow:inset 0 0 0 1px var(--trait);background:#fff;cursor:pointer}
+.moyens label:has(:checked){box-shadow:inset 0 0 0 2px var(--marine);background:var(--succes-fond)}
+.moyens label:has(:focus-visible){outline:3px solid var(--or);outline-offset:2px}
+.moyens input{width:22px;height:22px;flex:none;margin:.15rem 0 0;accent-color:var(--marine)}.moyens b{display:block}
+.recap-virement{margin:1.4rem 0!important}
+.virement{display:grid;gap:1rem;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))}
+.virement section,.apres-virement{background:var(--succes-fond);border-radius:14px;padding:1.2rem 1.3rem}
+.virement h3,.apres-virement h3{font-size:1.3rem;margin:0 0 .5rem}.virement p+p{margin-top:.6rem}
+.coordonnee{font-weight:700;font-size:1.15rem;font-variant-numeric:tabular-nums}.coordonnee .lien{font-weight:400;font-size:1rem;margin-left:.5rem}
+.apres-virement{background:var(--marine);color:#fff;margin-top:1rem}.apres-virement h3{color:var(--or-clair)}.apres-virement .bouton{margin-top:1rem}
+.autre-moyen{margin-top:1.3rem}.autre-moyen summary{cursor:pointer;font-weight:600}.autre-moyen p,.autre-moyen form{margin-top:.7rem}

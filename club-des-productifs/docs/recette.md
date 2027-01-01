@@ -22,6 +22,7 @@
 | R16 | Case décochée par défaut, inscription sans accord, retrait | |
 | R17 | Remboursement, panne du prestataire, place libérée | Remboursement avec les clés de test Stripe |
 | R18 | Historique conservé, inscription impossible | |
+| Virement | Coordonnées privées, place tenue, annonce, confirmation, délai dépassé, passage carte/virement, dernière place, remboursement noté | Un vrai virement Wero et un vrai RIB envoyé sur WhatsApp |
 
 ## Choix faits, à valider par Fortune
 
@@ -31,8 +32,8 @@
 | Signature du Club | Agenda du mois sur l’accueil, fiches en forme de billet, devise du logo en bande défilante |
 | Page Événements | Structure reprise de productivenergy.com/masterclass (bandeau, fiches horizontales, encart latéral), sans son identité visuelle |
 | Page Contact | Ajoutée au plan prévu : contact direct (numéro et e-mail des réglages) et questions fréquentes |
-| Paiement | Stripe, carte bancaire (Apple Pay et Google Pay compris) |
-| Réservation pendant le paiement | 31 minutes pour payer, place tenue 36 minutes |
+| Paiement | Virement (Wero ou RIB) en premier, confirmé à la main ; carte bancaire avec Stripe en second |
+| Réservation pendant le paiement | Carte : 31 minutes pour payer, place tenue 36 minutes. Virement : 3 jours, réglable de 1 à 15 |
 | Champs facultatifs | Pays et difficulté principale, activables pour chaque événement |
 | WhatsApp | Un lien par événement ; un même groupe peut servir plusieurs fois |
 

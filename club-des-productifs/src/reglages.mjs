@@ -11,6 +11,12 @@ export const REGLAGES = {
   fondatrice_nom: { nom: 'Nom affiché', groupe: 'Fondatrice', defaut: 'Fortune MENDOME' },
   fondatrice_texte: { nom: 'Présentation', aide: 'Parcours, convictions, raison d’être du Club. Laissez une ligne vide entre deux paragraphes.', long: true, groupe: 'Fondatrice', essentiel: true },
   fondatrice_photo: { nom: 'Photo', type: 'image', groupe: 'Fondatrice' },
+  virement_wero: { nom: 'Numéro Wero', aide: 'Le numéro de téléphone relié à Wero dans votre banque. Visible seulement après l’inscription, jamais sur une page publique.', type: 'tel', groupe: 'Paiement par virement' },
+  virement_whatsapp: { nom: 'Numéro WhatsApp qui envoie le RIB', aide: 'Conseillé. Le participant touche un bouton : WhatsApp s’ouvre avec un message déjà écrit pour demander le RIB. Votre RIB n’est pas sur le site.', type: 'tel', groupe: 'Paiement par virement' },
+  virement_iban: { nom: 'RIB (IBAN)', aide: 'Facultatif. Laissez vide pour l’envoyer vous-même sur WhatsApp. S’il est rempli, il s’affiche à toute personne inscrite à un événement payant.', type: 'iban', groupe: 'Paiement par virement' },
+  virement_bic: { nom: 'BIC', aide: 'Facultatif, utile pour un virement depuis l’étranger.', type: 'bic', groupe: 'Paiement par virement' },
+  virement_titulaire: { nom: 'Nom du titulaire du compte', aide: 'Le nom que la banque du participant va afficher. Vide : le responsable du site.', groupe: 'Paiement par virement' },
+  virement_jours: { nom: 'Nombre de jours pour faire le virement', aide: 'La place est tenue pendant ce délai (de 1 à 15 jours), puis rendue.', type: 'number', groupe: 'Paiement par virement', defaut: '3' },
   responsable_nom: { nom: 'Responsable du site', aide: 'Personne ou société qui édite le site et traite les données.', groupe: 'Mentions légales', essentiel: true, defaut: 'Fortune MENDOME' },
   responsable_statut: { nom: 'Statut et immatriculation', aide: 'Ex. entreprise individuelle, SIRET…', groupe: 'Mentions légales', essentiel: true },
   responsable_adresse: { nom: 'Adresse', groupe: 'Mentions légales', essentiel: true },
@@ -28,4 +34,8 @@ export async function lireReglages() {
 export const ecrireReglage = (cle, valeur) =>
   requete('INSERT INTO reglages (cle, valeur) VALUES ($1,$2) ON CONFLICT (cle) DO UPDATE SET valeur = excluded.valeur', [cle, valeur]);
 export const reglagesManquants = (r) => Object.entries(REGLAGES).filter(([k, v]) => v.essentiel && !r[k]).map(([k, v]) => ({ cle: k, nom: v.nom }));
-export const lienAssistance = (r, message) => (r.contact_whatsapp ? `https://wa.me/${r.contact_whatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(message)}` : null);
+export const lienWhatsApp = (numero, message) => `https://wa.me/${numero.replace(/\D/g, '')}?text=${encodeURIComponent(message)}`;
+export const lienAssistance = (r, message) => (r.contact_whatsapp ? lienWhatsApp(r.contact_whatsapp, message) : null);
+/** Pour la page personnelle d'un inscrit : le numéro du RIB n'apparaît jamais sur une page publique. */
+export const lienAssistancePrive = (r, message) => lienAssistance({ contact_whatsapp: r.contact_whatsapp || r.virement_whatsapp }, message);
+export const joursVirement = (r) => Math.min(15, Math.max(1, Number(r.virement_jours) || 3));

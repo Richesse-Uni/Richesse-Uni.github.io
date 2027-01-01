@@ -34,7 +34,7 @@ DERRIERE_PROXY=oui npm start
 | `PAIEMENT_SIMULATION` | `oui` pour une démonstration. **Jamais en production** : chacun pourrait valider son inscription sans payer. |
 | `DATABASE_URL` | Base PostgreSQL, si elle n'est pas fournie par Netlify |
 
-Sans clé Stripe ni simulation, le site fonctionne et refuse seulement de publier un événement payant.
+Sans clé Stripe ni simulation, le site fonctionne : les événements payants en euros se règlent par virement, dès que les réglages de virement sont remplis. Stripe est donc facultatif.
 
 ## Stripe
 
