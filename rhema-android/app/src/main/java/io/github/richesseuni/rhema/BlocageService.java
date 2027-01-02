@@ -162,7 +162,7 @@ public class BlocageService extends Service {
                 .setSmallIcon(R.drawable.notif)
                 .setColor(0xFFB86E00)
                 .setContentTitle("C’est l’heure de lire")
-                .setContentText("Lis tes chapitres à voix haute pour débloquer ton téléphone.")
+                .setContentText("Lis à voix haute pour débloquer ton téléphone.")
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setCategory(Notification.CATEGORY_ALARM)

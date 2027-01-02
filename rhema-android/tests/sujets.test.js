@@ -30,11 +30,6 @@ test('elle comprend une demande écrite ou dite avec ses mots', () => {
   for (const [k, s] of Object.entries(S.TOUS)) assert.equal(S.trouver(s.titre)[0], k, s.titre);
   for (const q of ['peur honte mariage argent colère deuil prière']) assert(S.trouver(q).length <= 5);
 });
-test('les histoires existent, et on les retrouve par un nom', () => {
-  for (const h of S.HISTOIRES) for (const r of [h.de, h.a]) { const [l, c] = r.split('.'); assert(texte(`${l}.${c}.1`), h.titre); assert.equal(l, h.de.split('.')[0]); assert(+h.a.split('.')[1] >= +h.de.split('.')[1]); }
-  for (const [q, t] of [['David et Goliath', /Goliath/], ['noé', /Noé/], ['l’histoire de Joseph', /Joseph/], ['le fils prodigue', /prodigue/], ['Pâques', /résurrection/]]) assert(S.histoires(q).some(h => t.test(h.titre)), q);
-  assert.deepEqual(S.histoires('la peur'), []); assert.deepEqual(S.histoires(''), []);
-});
 test('des violences subies : une vraie aide d’abord', () => {
   for (const q of ['mon mari me frappe', 'il m’a violée', 'je suis harcelé à l’école', 'mon père me bat', 'j’ai été agressée', 'violence conjugale']) assert(S.violence(q), q);
   for (const q of ['la violence dans la Bible', 'le combat spirituel', 'je me bats contre le péché', 'David frappe Goliath', 'je suis abattu', '']) assert(!S.violence(q), q);

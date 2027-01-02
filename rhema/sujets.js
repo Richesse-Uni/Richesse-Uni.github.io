@@ -1,4 +1,4 @@
-/* Chercher des versets sur une situation : la peur, la honte, le mariage, la pureté… et les grandes histoires de la Bible.
+/* Chercher des versets sur une situation : la peur, la honte, le mariage, la pureté…
    Les sujets écrits ici s'ajoutent aux thèmes de coeur.js. Eux ne servent jamais au message du jour ni aux rappels : ce que la personne cherche reste entre elle et cette page.
    NOUVEAUX : { cle: [titre, ce que Rhema dit en premier, [[référence, contexte, dans les mots de Rhema]]] } */
 'use strict';
@@ -324,53 +324,6 @@ const Sujets = (() => {
   const TOUS = {};
   for (const [, l] of FAMILLES) for (const k of l) { const n = NOUVEAUX[k]; TOUS[k] = n ? { titre: n[0], accueil: n[1], versets: n[2].map(([ref, contexte, parole]) => ({ ref, contexte, parole })) } : { titre: TITRE[k], accueil: ACCUEIL[k], versets: C.THEMES[k][1] }; }
 
-  /* ---------- Les grandes histoires ---------- */
-  // [titre, premier chapitre, dernier chapitre, ce que Rhema en dit, mots pour la trouver]
-  const HISTOIRES = [
-    ['La création du monde', '1.1', '1.2', 'Au tout début, Dieu parle, et la lumière vient.', 'creation,adam,debut du monde'],
-    ['Adam et Ève au jardin', '1.3', '1.3', 'Une question, un fruit, et tout bascule. Mais Dieu cherche encore l’homme.', 'adam,eve$,serpent,jardin d eden'],
-    ['Caïn et Abel', '1.4', '1.4', 'Deux frères, et une jalousie que l’on n’arrête pas à temps.', 'cain,abel'],
-    ['Noé et le déluge', '1.6', '1.9', 'Un homme construit un bateau immense, loin de la mer.', 'noe$,deluge,arche'],
-    ['La tour de Babel', '1.11', '1.11', 'Des hommes veulent toucher le ciel pour se faire un nom.', 'babel'],
-    ['L’appel d’Abraham', '1.12', '1.12', 'Il quitte tout, sans connaître l’adresse d’arrivée.', 'abraham,abram'],
-    ['Abraham et Isaac', '1.22', '1.22', 'Une montagne, une question d’enfant, et un bélier dans un buisson.', 'isaac,abraham,sacrifice d'],
-    ['Jacob et l’échelle', '1.28', '1.28', 'Il fuit, il dort par terre, et il découvre que Dieu est là.', 'jacob,echelle'],
-    ['Joseph et ses frères', '1.37', '1.50', 'Vendu par les siens, il finit par leur sauver la vie. Une longue et belle histoire.', 'joseph,putiphar,potiphar'],
-    ['Moïse et le buisson en feu', '2.3', '2.4', 'Un feu qui ne brûle pas, et un berger qui a beaucoup d’excuses.', 'moise,buisson'],
-    ['La traversée de la mer Rouge', '2.14', '2.14', 'La mer devant, l’armée derrière. Et Dieu ouvre un passage.', 'mer rouge,moise,pharaon'],
-    ['Les dix commandements', '2.20', '2.20', 'Dix paroles données à un peuple tout juste libéré.', 'commandement,sinai,moise'],
-    ['Les murs de Jéricho', '6.6', '6.6', 'Marcher, se taire, puis crier : un drôle de plan, qui fonctionne.', 'jericho,josue'],
-    ['Gédéon et ses trois cents hommes', '7.6', '7.7', 'Il se croyait trop petit. Dieu lui enlève encore des soldats.', 'gedeon'],
-    ['Samson et Dalila', '7.13', '7.16', 'Une force immense, un secret, et une dernière prière.', 'samson,dalila'],
-    ['Ruth et Naomi', '8.1', '8.4', 'Deux femmes qui ont tout perdu, et une fidélité qui change l’histoire.', 'ruth,naomi,noemi,boaz'],
-    ['Samuel entend son nom', '9.3', '9.3', 'La nuit, un enfant entend une voix, et il croit que c’est quelqu’un d’autre.', 'samuel'],
-    ['David et Goliath', '9.17', '9.17', 'Un berger, une fronde, et un géant qui parle trop.', 'david,goliath,geant'],
-    ['David et Bath-Schéba', '10.11', '10.12', 'La chute d’un roi, puis un prophète courageux, et un vrai retour à Dieu.', 'bath scheba,bathsheba,bethsabee,nathan,adultere de david'],
-    ['La sagesse de Salomon', '11.3', '11.3', 'Dieu lui propose de demander ce qu’il veut. Que répondrais-tu ?', 'salomon'],
-    ['Élie au mont Carmel', '11.18', '11.19', 'Le feu tombe du ciel. Peu après, le prophète est à bout, et Dieu prend soin de lui.', 'elie$,carmel,jezabel'],
-    ['Esther, reine courageuse', '17.1', '17.10', 'Une orpheline devient reine, et elle risque sa vie pour son peuple.', 'esther,mardochee'],
-    ['Job dans l’épreuve', '18.1', '18.2', 'Il perd tout, et il pose à Dieu ses vraies questions.', 'job$'],
-    ['Les trois amis dans la fournaise', '27.3', '27.3', 'Ils sont trois dans le feu. Le roi en compte quatre.', 'fournaise,schadrac,meschac,abed nego'],
-    ['Daniel et les lions', '27.6', '27.6', 'On lui interdit de prier. Il ouvre sa fenêtre et il prie.', 'daniel,lions$'],
-    ['Jonas et le grand poisson', '32.1', '32.4', 'Dieu dit d’aller à l’est. Jonas prend un bateau vers l’ouest.', 'jonas,poisson,ninive,baleine'],
-    ['La naissance de Jésus', '42.1', '42.2', 'Une crèche, des bergers, et une joie pour tout le peuple.', 'noel,naissance de jesus,marie$,bergers'],
-    ['Les mages d’Orient', '40.2', '40.2', 'Ils suivent une étoile, et ils trouvent un enfant.', 'mages,etoile'],
-    ['Jésus calme la tempête', '41.4', '41.4', 'La barque se remplit, et Jésus dort.', 'tempete'],
-    ['Pierre marche sur l’eau', '40.14', '40.14', 'Quelques pas sur les vagues, puis la peur, puis une main.', 'marche sur l eau,marcher sur l eau,pierre$'],
-    ['La femme au puits', '43.4', '43.4', 'En plein midi, elle vient chercher de l’eau. Elle repart en laissant sa cruche.', 'samaritaine,puits'],
-    ['La femme que Jésus relève', '43.8', '43.8', 'Des pierres dans les mains, un silence, et une phrase de Jésus.', 'femme adultere,premiere pierre'],
-    ['Le bon Samaritain', '42.10', '42.10', 'Deux passent sans s’arrêter. Le troisième n’était pas attendu.', 'samaritain$'],
-    ['Le fils prodigue', '42.15', '42.15', 'Il rentre avec un discours tout prêt. Son père court.', 'prodigue,fils perdu'],
-    ['Zachée dans l’arbre', '42.19', '42.19', 'Un homme riche et mal vu grimpe pour voir Jésus.', 'zachee'],
-    ['Lazare sort du tombeau', '43.11', '43.11', 'Jésus arrive quatre jours après. Il pleure, puis il appelle.', 'lazare,marthe'],
-    ['La mort de Jésus', '42.22', '42.23', 'La nuit la plus longue, et des mots de pardon sur une croix.', 'croix$,crucifi,mort de jesus,vendredi saint'],
-    ['La résurrection', '42.24', '42.24', 'Le tombeau est vide, et deux amis marchent sans reconnaître Jésus.', 'resurrection,paques,tombeau vide,emmaus'],
-    ['Pierre pardonné', '43.21', '43.21', 'Un feu, du poisson, et trois fois la même question.', 'pierre$,reniement,renie'],
-    ['La Pentecôte', '44.2', '44.2', 'Un bruit de vent, et des gens timides se mettent à parler.', 'pentecote'],
-    ['Paul sur le chemin de Damas', '44.9', '44.9', 'L’ennemi des croyants tombe par terre, et se relève autrement.', 'paul$,saul$,damas'],
-    ['Paul et Silas en prison', '44.16', '44.16', 'Blessés et enchaînés, ils chantent à minuit.', 'silas,paul$,prison'],
-  ].map(([titre, de, a, parole, mots]) => ({ titre, de, a, parole, mots: mots.split(',').map(m => ' ' + m.replace('$', ' ')) }));
-
   /* ---------- Comprendre la demande ---------- */
   // Des débuts de mots, sans accents ; « $ » : le mot entier. Les mots de coeur.js servent aussi.
   const MOTS = {
@@ -407,13 +360,12 @@ const Sujets = (() => {
     for (const k of ['famille', 'mariage', 'amitie', 'autres']) if (r[k]) r[k] -= 1.5; // « en colère contre ma femme » : d'abord la colère
     return Object.entries(r).sort((a, b) => b[1] - a[1]).slice(0, 5).map(a => a[0]);
   }
-  const histoires = q => { const x = net(q); return x.trim() ? HISTOIRES.filter(h => h.mots.some(m => x.includes(m)) || net(h.titre) === x) : []; };
   /** Quelqu'un subit peut-être des violences : il faut une vraie aide, pas seulement un verset. */
   const violence = q => / (violence conjugale|violences conjugales|abus sexuel|abuse de moi|abuse sexuellement|attouchement|harcel\w*|inceste) | (me|m|nous) (a |ont |)(frappe\w*|bats?|battu\w*|battent|tape\w*|viole\w*|menace\w*|agresse\w*|harcele\w*) | (ete|suis) (viole|violee|battu|battue|frappe|frappee|agresse|agressee|harcele|harcelee) /.test(net(q).replace(/ (je|tu|on) (me|m) /g, ' '));
 
   /** Ce que Rhema propose. À quelqu'un qui souffre ou qui subit des coups : des paroles qui rassurent, jamais un conseil sur le couple ou le pardon. */
   const proposer = q => C.detresse(q) ? ['solitude', 'tristesse', 'valeur', 'peur'] : violence(q) ? ['valeur', 'peur', 'solitude', 'tristesse'] : trouver(q);
 
-  return { NOUVEAUX, FAMILLES, TOUS, HISTOIRES, trouver, proposer, histoires, violence };
+  return { NOUVEAUX, FAMILLES, TOUS, trouver, proposer, violence, net };
 })();
 if (typeof module !== 'undefined') module.exports = Sujets;

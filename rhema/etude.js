@@ -345,12 +345,14 @@ const parole = {
   suite: null, i: 0, joue: false, // i : le verset en cours, à partir de 0
   voulu: null, // ce qu'il faut lire à l'ouverture du chapitre : { r, partie, a, avant }
   reste: 0, depuis: 0, horloge: null, // le minuteur : temps d'écoute restant, en ms ; il ne compte que pendant qu'elle lit
-  /** boucle : '' | 'verset' | 'chapitre' | 'partie'. partie : les seuls versets à lire, à partir de 0. a : le dernier chapitre à lire (« 1.9 »). avant : ce que Rhema dit d'abord. */
-  async lancer(l, c, de = 0, { boucle = '', partie, a, avant } = {}) {
+  /** boucle : '' | 'verset' | 'chapitre' | 'partie'. partie : les seuls versets à lire, à partir de 0. a : le dernier chapitre à lire (« 1.9 »). avant : ce que Rhema dit d'abord.
+      recit : une histoire { id, parts: [{ l, c, partie }], k: la partie en cours }, sur sa propre page (recits.js). */
+  async lancer(l, c, de = 0, { boucle = '', partie, a, avant, recit } = {}) {
+    if (recit) partie = recit.parts[recit.k].partie;
     moi.arreter(); guide.finir(); if (!N) Plume.taire(); this.compter(); this.i = de;
-    const s = this.suite = { l, c, boucle, partie, a, liste: this.numeros(l, c, de, boucle, partie, LIVRES[l - 1][1][c - 1]) }; this.joue = true; this.compter(); this.montrer();
+    const s = this.suite = { l, c, boucle, partie, a, recit, liste: this.numeros(l, c, de, boucle, partie, LIVRES[l - 1][1][c - 1]) }; this.joue = true; this.compter(); this.montrer();
     if (!partie && !S.vue.ecoute) { S.vue.ecoute = true; sauver(); }
-    const tous = await chapVersion(S.vue.version, l, c); if (this.suite !== s || !this.joue) return;
+    const tous = await chapVersion(recit ? 'lsg' : S.vue.version, l, c); if (this.suite !== s || !this.joue) return;
     s.liste = this.numeros(l, c, de, boucle, partie, tous.length);
     const brut = s.liste.map(i => tous[i] || ''); if (avant) brut[0] = `${avant} ${brut[0]}`;
     const vs = brut.map(guide.diction(true));
@@ -375,6 +377,7 @@ const parole = {
     if (this.fini()) return this.sonner();
     if (+t + 1 < s.liste.length) return;
     if (s.boucle) return void setTimeout(() => { if (this.suite === s && this.joue) this.lancer(s.l, s.c, s.boucle === 'verset' ? i : s.boucle === 'partie' ? s.partie[0] : 0, s); }, 500);
+    if (s.recit) return this.partie(1);
     if (s.partie) return this.arreter();
     // Avec un minuteur, elle continue d'un livre à l'autre jusqu'à l'heure choisie.
     if (!this.minute() && (s.a === `${s.l}.${s.c}` || s.c >= nbChap(s.l)) || s.l === 66 && s.c >= nbChap(66)) return this.arreter();
@@ -389,10 +392,17 @@ const parole = {
     history.replaceState(null, '', `#/bible/${l}/${c}`); const boucle = s.boucle === 'partie' ? '' : s.boucle;
     this.lancer(l, c, de < 0 ? LIVRES[l - 1][1][c - 1] - 1 : de, { boucle, a: s.a });
   },
+  /** La partie d'après (1) ou d'avant (-1), dans une histoire. */
+  partie(sens) {
+    const { recit } = this.suite, k = recit.k + sens, p = recit.parts[k]; if (k < 0) return this.lancer(this.suite.l, this.suite.c, this.suite.partie[0], this.suite);
+    if (!p) { this.arreter(); return finEcoute(recit.id); }
+    this.lancer(p.l, p.c, p.partie[sens < 0 ? p.partie.length - 1 : 0], { recit: { ...recit, k } });
+  },
   /** Un verset en arrière (-1) ou en avant (1). Dans une partie répétée, on y reste. */
   sauter(sens) {
     const s = this.suite, k = s.boucle === 'partie' ? s.partie.indexOf(this.i) + sens : 0;
     if (s.boucle === 'partie') return this.lancer(s.l, s.c, s.partie[(k + s.partie.length) % s.partie.length], s);
+    if (s.recit) { const i = s.partie[s.partie.indexOf(this.i) + sens]; return i === undefined ? this.partie(sens) : this.lancer(s.l, s.c, i, s); }
     const i = this.i + sens, o = { boucle: s.boucle, a: s.a };
     if (i < 0) return s.l === 1 && s.c === 1 ? this.lancer(1, 1, 0, o) : this.tourner(-1, -1);
     if (i >= LIVRES[s.l - 1][1][s.c - 1]) return s.l === 66 && s.c === nbChap(66) ? undefined : this.tourner(1, 0);
@@ -412,7 +422,7 @@ const parole = {
   etat() {
     const s = this.suite, el = $('#lecteur [data-e=ou]'); if (!s || !el) return;
     const m = Math.ceil(this.reste / 60000), mots = [{ verset: 'Répète ce verset', chapitre: 'Répète ce chapitre', partie: s.partie && `Répète ${titrePartie(s.partie)}` }[s.boucle], this.minute() && (m > 0 ? `encore ${duree(m)}` : 'bientôt fini')].filter(Boolean).join(', ');
-    const titre = titreVerset(`${s.l}.${s.c}.${this.i + 1}`), sous = mots ? mots[0].toUpperCase() + mots.slice(1) : VERSIONS[S.vue.version][1].split(',')[0];
+    const titre = titreVerset(`${s.l}.${s.c}.${this.i + 1}`), sous = s.recit ? titreRecit(s.recit.id) + (mots ? ', ' + mots : '') : mots ? mots[0].toUpperCase() + mots.slice(1) : VERSIONS[S.vue.version][1].split(',')[0];
     el.innerHTML = `<strong>${titre}</strong><span class="doux">${sous}</span>`; this.annoncer(JSON.stringify({ titre, sous, joue: this.joue }));
   },
   vu: '', eveil: null,
@@ -434,9 +444,9 @@ const parole = {
     const el = $('#lecteur'), s = this.suite; el.hidden = !s; document.body.classList.toggle('ecoute-ouverte', !!s); if (!s) return;
     const b = (k, i, t, nom, actif) => `<button class="nu" data-e="${k}" aria-label="${nom}" ${actif === undefined ? '' : `aria-pressed="${actif}"`}>${icone(i)}<span aria-hidden="true">${t}</span></button>`;
     el.innerHTML = `<div class="rang">${Colombe.image('lecture', 52, '')}<span class="grandir petit" data-e="ou"></span><button data-e="vite" aria-label="Vitesse">${String(S.vue.vitesse).replace('.', ',')} ×</button><button class="nu" data-e="fin" aria-label="Arrêter l’écoute">✕</button></div>
-      <div class="touches">${b('boucle', 'boucle', 'Répéter', 'Répéter en boucle', !!s.boucle)}${b('chap-', 'debut', 'Chapitre', 'Chapitre précédent')}${b('vers-', 'arriere', 'Verset', 'Verset précédent')}<button data-e="joue" class="principal rond" aria-label="${this.joue ? 'Pause' : 'Reprendre l’écoute'}">${icone(this.joue ? 'pause' : 'jouer')}</button>${b('vers+', 'avant', 'Verset', 'Verset suivant')}${b('chap+', 'bout', 'Chapitre', 'Chapitre suivant')}${b('minuteur', 'minuteur', 'Minuteur', 'Minuteur', this.minute())}</div>`;
+      <div class="touches ${s.recit ? 'recit' : ''}">${s.recit ? '' : b('boucle', 'boucle', 'Répéter', 'Répéter en boucle', !!s.boucle) + b('chap-', 'debut', 'Chapitre', 'Chapitre précédent')}${b('vers-', 'arriere', 'Verset', 'Verset précédent')}<button data-e="joue" class="principal rond" aria-label="${this.joue ? 'Pause' : 'Reprendre l’écoute'}">${icone(this.joue ? 'pause' : 'jouer')}</button>${b('vers+', 'avant', 'Verset', 'Verset suivant')}${s.recit ? '' : b('chap+', 'bout', 'Chapitre', 'Chapitre suivant')}${b('minuteur', 'minuteur', 'Minuteur', 'Minuteur', this.minute())}</div>`;
     this.etat();
-    const quand = (k, f) => { $(`[data-e="${k}"]`, el).onclick = f; };
+    const quand = (k, f) => { const x = $(`[data-e="${k}"]`, el); if (x) x.onclick = f; };
     quand('joue', () => { const s = this.suite; if (this.joue) { this.compter(); this.joue = false; this.depuis = 0; this.taire(); this.montrer(); } else this.lancer(s.l, s.c, this.i, s); });
     quand('vite', () => { const v = [.75, 1, 1.25, 1.5], s = this.suite; S.vue.vitesse = v[(v.indexOf(S.vue.vitesse) + 1) % v.length]; sauver(); if (this.joue) { this.taire(); this.lancer(s.l, s.c, this.i, s); } else this.montrer(); });
     quand('fin', () => this.arreter()); quand('boucle', () => this.choisirBoucle()); quand('minuteur', () => this.choisirMinuteur());
@@ -522,6 +532,7 @@ Object.assign(VUES, {
       const bloc = ([t, a, b]) => `<section class="pile"><h3>${t}</h3><div class="etagere">${suite(a, b).map(i => couverture(i, 0, part(i))).join('')}</div></section>`;
       const testament = (id, t, n, f) => `<section class="pile-l testament" id="${id}" tabindex="-1"><header><h2>${t}</h2><p class="doux petit">${n} livres</p></header>${f.map(bloc).join('')}</section>`;
       poser(`<div class="pile-l"><h1>Bible</h1><a class="bouton large champ" href="#/chercher">Chercher un mot, « Jean 3.16 », une situation</a>
+        <a class="bouton large" href="#/histoires">Les histoires et les personnages</a>
         ${S.histo.length ? `<section class="pile"><h2>Ouverts récemment</h2><div class="rayon">${S.histo.slice(0, 8).map(r => couverture(...r.split('.').map(Number))).join('')}</div></section>` : ''}
         <div class="rang deux"><button data-vers="ancien">Ancien Testament</button><button data-vers="nouveau">Nouveau Testament</button></div>
         ${testament('ancien', 'Ancien Testament', 39, FAMILLES.slice(0, 4))}${testament('nouveau', 'Nouveau Testament', 27, FAMILLES.slice(4))}</div>`, { actif: 'bible' });
@@ -589,7 +600,7 @@ Object.assign(VUES, {
     brancherDemande(() => lancer(ou));
     vue.querySelectorAll('[data-q]').forEach(b => b.onclick = () => $('#q').value.trim() ? lancer(b.dataset.q) : VUES.chercher('', b.dataset.q));
     if (!q) { $('#res').innerHTML = `<div class="pile-l">${bulleVide('chercher')}${blocSujets()}</div>`; return direBulle(); }
-    const el = $('#res'), ref = trouverRef(q), sujets = Sujets.proposer(q), hist = Sujets.histoires(q), aide = aideDe(q);
+    const el = $('#res'), ref = trouverRef(q), sujets = Sujets.proposer(q), hist = ref?.c ? [] : Histoires.chercher(q), aide = aideDe(q);
     el.innerHTML = '<p class="doux">Recherche…</p>';
     const textes = sujets.length ? await Promise.all(versetsDe(sujets[0]).map(async v => [v.ref, await texteVerset(v.ref)])) : [];
     const { rs, ms } = plat(q) ? await chercher(q, ou) : { rs: [], ms: [] };
@@ -598,7 +609,7 @@ Object.assign(VUES, {
     const lien = ref ? `<a class="bouton principal large" href="#/bible/${[ref.l, ref.c, ref.v].filter(Boolean).join('/')}">Ouvrir ${ref.v ? titreVerset(`${ref.l}.${ref.c}.${ref.v}`) : ref.c ? titreChap(`${ref.l}.${ref.c}`) : nomLivre(ref.l)}</a>` : '';
     el.innerHTML = `<div class="pile">${lien}${aide}<div id="r-reponse"></div>
       ${sujets.length ? `<section class="pile"><h2>${titreSujet(sujets[0])} : ${versetsDe(sujets[0]).length} versets</h2><ul class="liste">${textes.map(([r, x]) => `<li><a class="ligne" href="${lienVerset(r)}"><strong>${titreVerset(r)}</strong><br><span class="bible">${esc(x)}</span></a></li>`).join('')}</ul></section>` : ''}
-      ${sujets.length > 1 ? `<div><h3>Voir aussi</h3><div class="puces">${sujets.slice(1).map(puceSujet).join('')}</div></div>` : ''}${hist.length ? `<section class="pile"><h2>${hist.length > 1 ? 'Des histoires' : 'Une histoire'} à lire</h2><ul class="liste">${hist.map(ligneHistoire).join('')}</ul></section>` : ''}
+      ${sujets.length > 1 ? `<div><h3>Voir aussi</h3><div class="puces">${sujets.slice(1).map(puceSujet).join('')}</div></div>` : ''}${hist.length ? `<section class="pile"><h2>${hist.length > 1 ? 'Des histoires' : 'Une histoire'} à écouter ou à lire</h2>${carteQui(q)}<ul class="liste">${hist.slice(0, 5).map(ligneHistoire).join('')}</ul></section>` : ''}
       ${rs.length ? `${sujets.length || hist.length ? '<h2>Ces mots dans la Bible</h2>' : ''}<p class="doux">${pluriel(rs.length, 'verset')}</p>` : lien || sujets.length || hist.length || aide ? '' : bulleVide('introuvable') + blocSujets()}<div id="liste"></div></div>`;
     // Elle parle aussitôt : ses mots, puis le texte. Après une violence ou une détresse, seulement si on le lui demande : l'entendre pourrait mettre en danger.
     const z = $('#r-reponse'), seule = !aide;
