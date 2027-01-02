@@ -15,8 +15,10 @@ function recitFait(id) { S.hist[id] = { ...S.hist[id], d: jour() }; if (S.histSu
 const recitSuivant = () => RECIT(S.histSuite) || Histoires.TOUTES.find(h => !recitLu(h.id)) || Histoires.TOUTES.reduce((a, h) => S.hist[h.id].d < S.hist[a.id].d ? h : a);
 
 /* ---------- Cartes ---------- */
-/** Le médaillon d'un personnage : l'initiale de son nom. */
-const portrait = k => `<span class="portrait"><b aria-hidden="true">${esc(Histoires.PERSOS[k][0].replace(/^(La|Le|Les|Un|Une) /, '')[0].toUpperCase())}</b></span>`;
+/** Les personnages déjà dessinés : personnages/<clé>.webp. Les autres gardent leur initiale. */
+const DESSINES = new Set('david esther jesus'.split(' '));
+/** Le médaillon d'un personnage : son portrait dessiné, sinon l'initiale de son nom. */
+const portrait = k => `<span class="portrait">${DESSINES.has(k) ? `<img src="personnages/${k}.webp" alt="" width="384" height="384" loading="lazy" decoding="async">` : `<b aria-hidden="true">${esc(Histoires.PERSOS[k][0].replace(/^(La|Le|Les|Un|Une) /, '')[0].toUpperCase())}</b>`}</span>`;
 const vignette = h => `<span class="vignette">${pochette(morceau(h.p[0]).l)}${recitLu(h.id) ? '<i class="lue" role="img" aria-label="Déjà lue">✓</i>' : ''}</span>`;
 
 const ligneHistoire = h => `<li><a class="ligne recit-ligne" href="#/histoire/${h.id}">${vignette(h)}<span class="grandir"><strong>${esc(h.titre)}</strong><span class="doux petit">${refRecit(h)}, ${dureeRecit(h)}</span></span></a></li>`;
@@ -165,7 +167,7 @@ Object.assign(VUES, {
   personnages() {
     const vus = new Set(), noms = Object.keys(Histoires.PERSOS), grille = l => `<div class="persos">${l.map(cartePerso).join('')}</div>`;
     const parts = Histoires.PARTIES.map(p => [p, [...new Set(p.l.flatMap(h => h.qui))].filter(k => !vus.has(k) && vus.add(k))]).filter(x => x[1].length);
-    poser(`<div class="pile-l"><header class="pile"><h1>Les personnages</h1><p class="doux">Rangés selon leur première histoire.</p>${champFiltre('Un nom')}</header><div id="h-res"></div>
+    poser(`<div class="pile-l"><header class="pile"><h1>Les personnages</h1><p class="doux">Rangés selon leur première histoire. Les portraits sont imaginés, créés avec une intelligence artificielle : personne ne connaît leur vrai visage.</p>${champFiltre('Un nom')}</header><div id="h-res"></div>
       <div id="h-tout" class="pile-l">${parts.map(([p, l]) => `<section class="pile"><h2>${esc(p.titre)}</h2>${grille(l)}</section>`).join('')}</div><a class="bouton large" href="#/histoires">Les histoires</a></div>`, { actif: 'bible' });
     filtrer(grille, noms, k => Histoires.PERSOS[k][0]);
   },

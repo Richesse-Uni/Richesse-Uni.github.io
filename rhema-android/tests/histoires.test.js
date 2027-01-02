@@ -31,3 +31,8 @@ test('on les retrouve par un nom ou par leurs mots, et une détresse n’en prop
   for (const q of ['la peur', '', '  ', 'j’ai besoin d’argent', 'je suis malade', 'mon mari me frappe', 'je veux mourir', 'la semaine prochaine', 'c’est mon tour']) assert.deepEqual(H.chercher(q), [], q);
   assert.equal(H.qui('Qui est David ?'), 'david'); assert.equal(H.qui('Marie de Magdala'), Object.keys(H.PERSOS).find(k => H.PERSOS[k][0] === 'Marie de Magdala')); assert.equal(H.qui('la joie'), undefined);
 });
+test('chaque portrait dessiné existe, léger, et son personnage aussi', () => {
+  const d = path.join(R, 'personnages'), l = fs.readFileSync(path.join(R, 'recits.js'), 'utf8').match(/const DESSINES = new Set\('([^']+)'/)[1].split(' ');
+  assert.deepEqual([...l].sort(), fs.readdirSync(d).map(f => f.replace(/\.webp$/, '')).sort());
+  for (const k of l) { assert(H.PERSOS[k], k); assert(fs.statSync(path.join(d, k + '.webp')).size < 60000, k); }
+});

@@ -390,6 +390,7 @@ main .recit, main .perso { color: inherit !important; }
 .recit-ligne strong, .recit-ligne .petit { display: block; }
 .carte.recit-ligne { padding: .75rem; }
 .portrait { flex: none; display: block; aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: #17171b; box-shadow: 0 0 0 2px var(--fond), 0 0 0 3.5px var(--lampe); }
+.portrait img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .portrait b { display: grid; place-content: center; width: 100%; height: 100%; container-type: inline-size; color: #ffc95c; font: 600 1.75rem/1 Cinzel, Georgia, serif; }
 .perso { display: block; text-align: center; text-decoration: none; font-size: .875rem; line-height: 1.25; }
 .perso strong { display: block; margin-top: .625rem; font-weight: 600; overflow-wrap: anywhere; }
