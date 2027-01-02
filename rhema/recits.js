@@ -16,7 +16,7 @@ const recitSuivant = () => RECIT(S.histSuite) || Histoires.TOUTES.find(h => !rec
 
 /* ---------- Cartes ---------- */
 /** Les personnages déjà dessinés : personnages/<clé>.webp. Les autres gardent leur initiale. */
-const DESSINES = new Set('david esther jesus'.split(' '));
+const DESSINES = new Set('abraham daniel david elie esther jesus joseph marie moise noe paul pierre sara'.split(' '));
 /** Le médaillon d'un personnage : son portrait dessiné, sinon l'initiale de son nom. */
 const portrait = k => `<span class="portrait">${DESSINES.has(k) ? `<img src="personnages/${k}.webp" alt="" width="384" height="384" loading="lazy" decoding="async">` : `<b aria-hidden="true">${esc(Histoires.PERSOS[k][0].replace(/^(La|Le|Les|Un|Une) /, '')[0].toUpperCase())}</b>`}</span>`;
 const vignette = h => `<span class="vignette">${pochette(morceau(h.p[0]).l)}${recitLu(h.id) ? '<i class="lue" role="img" aria-label="Déjà lue">✓</i>' : ''}</span>`;

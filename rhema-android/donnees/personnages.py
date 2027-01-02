@@ -29,9 +29,10 @@ elif quoi=='dessiner':
     print('\n',n,'dessins ; il en reste',sum(not fait(k) and not os.path.exists(D+k+'.png') for k in L))
 elif quoi=='planche':
     from PIL import Image,ImageDraw,ImageFont
+    F=next((ImageFont.truetype(f,20) for f in subprocess.run(['fc-match','-f','%{file}','sans:lang=fr'],capture_output=True,text=True).stdout.split('\n') if f),None) or ImageFont.load_default(20)
     l=attente(); m=Image.new('RGB',(300*5,345*((len(l)+4)//5) or 1),'#0b0b0d'); t=ImageDraw.Draw(m); N=json.loads(subprocess.run(['node','-e','console.log(JSON.stringify(require(process.argv[1]).PERSOS))',R+'histoires.js'],capture_output=True,text=True,check=True).stdout)
     for i,k in enumerate(l):
-        x,y=300*(i%5),345*(i//5); m.paste(Image.open(D+k+'.png').convert('RGB').resize((290,290)),(x+5,y+5)); t.text((x+150,y+318),N[k][0],fill='#f0d68c',anchor='mm',font=ImageFont.load_default(20))
+        x,y=300*(i%5),345*(i//5); m.paste(Image.open(D+k+'.png').convert('RGB').resize((290,290)),(x+5,y+5)); t.text((x+150,y+318),N[k][0],fill='#f0d68c',anchor='mm',font=F)
     m.save(A+'/planche.png'); print(len(l),' '.join(l))
 elif quoi=='ranger':
     from PIL import Image
