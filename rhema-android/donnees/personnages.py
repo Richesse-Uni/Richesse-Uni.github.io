@@ -10,6 +10,9 @@ ICI=os.path.dirname(os.path.abspath(__file__)); R=ICI+'/../../rhema/'; P=R+'pers
 quoi,A=sys.argv[1],os.path.abspath(sys.argv[2]); M=A+'/modeles/'; D=A+'/dessins/'; os.makedirs(D,exist_ok=True); os.makedirs(M,exist_ok=True)
 STYLE=('Semi-realistic illustrated character portrait, cinematic digital painting, like a key frame of a serious realistic animated feature film. Realistic facial anatomy, natural-sized eyes and nose, fine skin texture, individually painted hair strands, lifelike fabric, soft golden hour light. '
  '%s Head and shoulders, centred, facing the viewer, fully and modestly dressed in the clothes of the ancient Near East, high neckline. Softly blurred background. No text, no letters, no halo.')
+# À plusieurs sur l'image, le même texte donne des visages trop « dessin animé » : on le rapproche alors de la peinture réaliste.
+GROUPE=STYLE.replace('Semi-realistic illustrated character portrait, cinematic digital painting, like a key frame of a serious realistic animated feature film.','Realistic cinematic digital painting of a biblical scene, lifelike people with the proportions of real adults and children.').replace('Head and shoulders, centred, facing the viewer','Seen from the chest up, close together, faces fully visible')
+style=lambda d: (GROUPE if re.search('together|side by side|small group',d) else STYLE)%d
 fait=lambda k: os.path.exists(P+k+'.webp')
 attente=lambda: sorted((f[:-4] for f in os.listdir(D) if f[:-4] in L and not fait(f[:-4])),key=list(L).index)
 if quoi=='monter':
@@ -25,7 +28,7 @@ elif quoi=='dessiner':
         if fait(k) or os.path.exists(D+k+'.png'): continue
         if time.time()>fin-240: break
         sd=sd or StableDiffusion(diffusion_model_path=M+'image.gguf',llm_path=M+'texte.gguf',vae_path=M+'vae.safetensors',n_threads=os.cpu_count(),diffusion_flash_attn=True,verbose=False)
-        t=time.time(); sd.generate_image(prompt=STYLE%d,width=384,height=384,cfg_scale=1.0,sample_steps=8,seed=int(os.environ.get('GRAINE','7')))[0].save(D+k+'.tmp.png'); os.replace(D+k+'.tmp.png',D+k+'.png'); n+=1; print('\n'+k,round(time.time()-t),'s',flush=True)
+        t=time.time(); sd.generate_image(prompt=style(d),width=384,height=384,cfg_scale=1.0,sample_steps=8,seed=int(os.environ.get('GRAINE','7')))[0].save(D+k+'.tmp.png'); os.replace(D+k+'.tmp.png',D+k+'.png'); n+=1; print('\n'+k,round(time.time()-t),'s',flush=True)
     print('\n',n,'dessins ; il en reste',sum(not fait(k) and not os.path.exists(D+k+'.png') for k in L))
 elif quoi=='planche':
     from PIL import Image,ImageDraw,ImageFont
