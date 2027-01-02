@@ -93,8 +93,8 @@ test('surprise de Nouvel An : sur les deux liens, une fois, puis le site est lib
   const { voeuxActifs } = await import('../src/vues/voeux.mjs');
   process.env.VOEUX = '';
   try {
-    assert.equal(voeuxActifs(Date.parse('2027-01-02T23:59:00+01:00')), true); assert.equal(voeuxActifs(Date.parse('2027-01-03T00:00:00+01:00')), false);
-    process.env.STRIPE_SECRET_KEY = 'sk_x'; assert.equal(voeuxActifs(Date.parse('2027-01-02T23:59:00+01:00')), false); process.env.STRIPE_SECRET_KEY = '';
+    assert.equal(voeuxActifs(Date.parse('2027-01-05T23:59:00+01:00')), true); assert.equal(voeuxActifs(Date.parse('2027-01-06T00:00:00+01:00')), false);
+    process.env.STRIPE_SECRET_KEY = 'sk_x'; assert.equal(voeuxActifs(Date.parse('2027-01-05T23:59:00+01:00')), false); process.env.STRIPE_SECRET_KEY = '';
     if (!voeuxActifs()) return; // la surprise est terminée
     const p = await mobile(), erreurs = []; p.on('pageerror', (e) => erreurs.push(e.message)); p.on('console', (m) => m.type() === 'error' && erreurs.push(m.text()));
     for (const [u, mot] of [['/', /montre déjà l’impact/], ['/admin', /impact va devoir être bien géré/]]) {

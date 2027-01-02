@@ -5,7 +5,7 @@
 import { html } from '../outils.mjs';
 import { config } from '../config.mjs';
 
-const FIN = Date.parse('2027-01-03T00:00:00+01:00');
+const FIN = Date.parse('2027-01-06T00:00:00+01:00');
 export const voeuxActifs = (maintenant = Date.now()) => process.env.VOEUX !== 'non' && config().prestataire === 'simulation' && maintenant < FIN;
 
 export const voeuxTete = (v) => html`<link rel="stylesheet" href="/css/voeux.css?v=${v}"><script src="/js/voeux.js?v=${v}"></script>`;

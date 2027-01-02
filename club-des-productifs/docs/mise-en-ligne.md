@@ -84,4 +84,4 @@ Gardez la démonstration et le vrai site dans deux projets Netlify séparés : l
 
 ### Surprise de Nouvel An (temporaire)
 
-Une carte de vœux à confettis s'affiche sur l'accueil et à l'entrée de l'administration, une fois par onglet. Elle n'existe que sur la démonstration et disparaît seule le 2 janvier 2027 à minuit (heure de Paris). Pour la retirer avant : variable `VOEUX=non`, puis redéployer. Pour la rejouer : ajouter `#fete` à l'adresse.
+Une carte de vœux à confettis s'affiche sur l'accueil et à l'entrée de l'administration, une fois par onglet. Elle n'existe que sur la démonstration et disparaît seule le 5 janvier 2027 à minuit (heure de Paris). Pour la retirer avant : variable `VOEUX=non`, puis redéployer. Pour la rejouer : ajouter `#fete` à l'adresse.
